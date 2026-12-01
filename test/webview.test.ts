@@ -33,6 +33,7 @@ async function loadPage(): Promise<void> {
   state = undefined;
   links = { agents: [], dashboard: false };
   availability = undefined;
+  identity = undefined;
   (globalThis as unknown as { acquireVsCodeApi: () => unknown }).acquireVsCodeApi = () => ({
     postMessage: (m: WebviewMessage) => (m.type === 'shown' ? shown.push(m.text) : sent.push(m)),
     getState: () => state,
@@ -66,6 +67,9 @@ const intervals: ReturnType<typeof setInterval>[] = [];
 /** What the host says about the crew's availability; a test changes it before posting. */
 let availability: StateMessage['availability'];
 
+/** How the host says the crew's door knows who is asking; a test changes it before posting. */
+let identity: StateMessage['identity'];
+
 /** The conversations the host says have something new; a test changes it before posting. */
 let fresh: string[] = [];
 /** Where the host says each conversation stands on the crew; a test changes it before posting. */
@@ -74,7 +78,7 @@ let states: StateMessage['states'] = {};
 let queued: StateMessage['queued'] = {};
 
 function stateMessage(conversation: Conversation, extra: Partial<StateMessage['view']> = {}, history: StateMessage['history'] = []): StateMessage {
-  return { type: 'state', view: { conversation, busy: false, ...extra }, crewTitle: conversation.crewName, history, about: '2 agents', links, availability, fresh, states, queued };
+  return { type: 'state', view: { conversation, busy: false, ...extra }, crewTitle: conversation.crewName, history, about: '2 agents', links, availability, identity, fresh, states, queued };
 }
 
 /** Delivers a message as VS Code's host frame does: with the page's own origin. */
@@ -101,6 +105,38 @@ afterEach(() => {
   for (const p of recorded.panels) p.dispose();
   for (const id of intervals.splice(0)) clearInterval(id);
   vi.useRealTimers();
+});
+
+describe('the chat page of a crew that signs people in', () => {
+  const signedOut: StateMessage['identity'] = { mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: false };
+
+  it('offers Sign in instead of an error, blocks sending, and posts signIn when pressed', () => {
+    identity = signedOut;
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('signin').hidden).toBe(false);
+    expect($('note').textContent).toContain('Sign in to ask it');
+    expect($('send').hidden).toBe(true);
+    expect($('signin-btn').title).toContain(CHAT.signIn.what);
+    expect($('signin-help').title).toContain('https://idp.test/dex');
+    $('signin-btn').click();
+    expect(sent.at(-1)).toEqual({ type: 'signIn' });
+  });
+
+  it('lets the person ask once signed in, and shows no bar for a crew that takes Kubernetes tokens', () => {
+    identity = { ...signedOut, signedIn: true } as StateMessage['identity'];
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('signin').hidden).toBe(true);
+    expect($('note').hidden).toBe(true);
+    identity = { mode: 'kubernetes' };
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('signin').hidden).toBe(true);
+  });
+
+  it('has a tooltip on every control', () => {
+    identity = signedOut;
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect(controlsWithoutTooltip(document.body)).toEqual([]);
+  });
 });
 
 describe('the chat page', () => {

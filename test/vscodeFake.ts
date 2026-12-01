@@ -621,6 +621,16 @@ export const commands = {
   },
 };
 
+/** Authentication providers registered through `vscode.authentication`, by id. */
+export const authenticationProviders = new Map<string, unknown>();
+
+export const authentication = {
+  registerAuthenticationProvider(id: string, _label: string, provider: unknown) {
+    authenticationProviders.set(id, provider);
+    return { dispose: () => authenticationProviders.delete(id) };
+  },
+};
+
 export const env = {
   clipboard: {
     writeText(text: string) {

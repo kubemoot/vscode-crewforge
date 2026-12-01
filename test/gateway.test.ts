@@ -6,7 +6,8 @@ import { KubeConfig } from '@kubernetes/client-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ask, streamTurn } from '../src/discussion/client';
 import type { PodTunnel } from '../src/discussion/forward';
-import { CallerError, explainGateway, GatewayClient, parseServiceAccount, TokenSource, type CallerSettings, type GatewayContext } from '../src/discussion/gateway';
+import { SignInRequiredError } from '../src/identity/errors';
+import { CallerError, explainGateway, GatewayClient, type BearerSource, parseServiceAccount, TokenSource, type CallerSettings, type GatewayContext } from '../src/discussion/gateway';
 import { ConnectionError, KubeError } from '../src/k8s/request';
 import { FakeTransport } from './fakes';
 
@@ -189,11 +190,11 @@ function clusterFor(api: FakeTransport): void {
   );
 }
 
-async function client(config: KubeConfig, settings = NONE) {
+async function client(config: KubeConfig, settings = NONE, identity?: BearerSource) {
   const api = new FakeTransport();
   const tunnel = new DirectTunnel(await startGateway());
   clusterFor(api);
-  const gw = new GatewayClient(api, config, 'team-a', 'demo', settings, { tunnel: () => tunnel });
+  const gw = new GatewayClient(api, config, 'team-a', 'demo', settings, { tunnel: () => tunnel }, identity);
   open.push(() => gw.close());
   return { api, tunnel, gw };
 }
@@ -281,5 +282,52 @@ describe('GatewayClient', () => {
     await gw.close();
     await gw.close();
     await vi.waitFor(() => expect(tunnel.closes).toBe(1));
+  });
+});
+
+describe('a crew whose people sign in at an identity provider', () => {
+  const source = (token: string | undefined | Error): BearerSource => ({
+    bearer: () => (token instanceof Error ? Promise.reject(token) : Promise.resolve(token)),
+    issuer: () => Promise.resolve('https://idp.test/dex'),
+  });
+
+  it("sends the person's ID token instead of the kubeconfig's token, to the door only", async () => {
+    const { gw } = await client(withToken(), NONE, source('person-id-token'));
+    await ask(gw, 'team-a', 'demo', 'hi');
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((s) => s.authorization === 'Bearer person-id-token')).toBe(true);
+  });
+
+  it('keeps the kubeconfig token for a crew that takes Kubernetes tokens', async () => {
+    const { gw } = await client(withToken(), NONE, source(undefined));
+    await ask(gw, 'team-a', 'demo', 'hi');
+    expect(seen.every((s) => s.authorization === 'Bearer kube-token')).toBe(true);
+  });
+
+  it('asks to sign in, as itself and not as a kubeconfig failure, when there is no session', async () => {
+    const { gw } = await client(withToken(), NONE, source(new SignInRequiredError('demo', 'https://idp.test/dex')));
+    const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SignInRequiredError);
+    expect((err as Error).message).toContain('Sign in to ask the crew demo');
+    const streamed = await gw.stream('/x', () => undefined, new AbortController().signal).catch((e: unknown) => e);
+    expect(streamed).toBeInstanceOf(SignInRequiredError);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('says to sign in again when the door refuses the sign-in, without the token', async () => {
+    const { gw } = await client(withToken(), NONE, source('person-id-token'));
+    gatewayStatus = 401;
+    const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
+    expect((err as KubeError).message).toMatch(/did not accept your sign-in at https:\/\/idp\.test\/dex.*Sign in again/);
+    expect(JSON.stringify(err)).not.toContain('person-id-token');
+  });
+});
+
+describe('TokenSource with a sign-in', () => {
+  it('prefers the sign-in, and reports it as what was sent', async () => {
+    const tokens = new TokenSource(new FakeTransport(), withToken(), NONE, Date.now, { bearer: () => Promise.resolve('id'), issuer: () => Promise.resolve(undefined) });
+    expect(await tokens.authorization()).toBe('Bearer id');
+    expect(tokens.sent).toBe(true);
+    expect(tokens.signedIn).toBe(true);
   });
 });

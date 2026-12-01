@@ -1,6 +1,7 @@
 import type { CrewAvailability } from '../discussion/availability';
 import type { RemoteState } from '../discussion/remoteState';
 import type { SessionView } from '../discussion/session';
+import type { IdentityView } from '../identity/crewIdentity';
 import type { ConversationActionId } from '../panels/conversationActions';
 import type { ConversationMeta } from '../store/conversation';
 
@@ -17,6 +18,8 @@ export type StateMessage = {
   links: ChatLinkState;
   /** Whether the crew can take a question now; absent until known, when the page lets the person send. */
   availability?: CrewAvailability;
+  /** How the crew's door knows who is asking, and whether this person is signed in; absent until read. */
+  identity?: IdentityView;
   /** The gateway's ids of the conversations the crew said have something new since they were last opened. */
   fresh: string[];
   /** Where each conversation stands on the crew, by the gateway's id, as the crew's state read says; absent for one it could not read. */
@@ -55,6 +58,8 @@ export type WebviewMessage =
   /** Stops, pauses, resumes or deletes a conversation on the crew; of the conversation shown when `id` is absent, else of the saved conversation `id`. */
   | { type: 'conversationAction'; action: ConversationActionId; id?: string }
   | { type: 'openDashboard' }
+  /** Signs the person in at the identity provider the crew names. */
+  | { type: 'signIn' }
   /** Opens where an agent is defined: the Agent and its PromptModules in the workspace. */
   | { type: 'openAgentSource'; agent: string }
   /** Opens the turn that message `index` ends in the Kubemoot dashboard. */

@@ -160,6 +160,48 @@ Add `crewforge.tokenAudiences` when the crew lists `tokenAudiences`. A refusal s
 is missing: the crew requires a token (401), your identity may not use the crew (403), or the
 conversation is not yours (404).
 
+### Signing in to a crew that checks who is asking
+
+A crew whose `spec.discussion.access.oidc` names an identity provider (`issuerURL`, `audience`,
+and optionally `caBundle`) accepts people who sign in there. Open the chat: the page shows **Sign in**
+instead of an input, with an (i) that says what it does. Press it and CrewForge opens your browser at
+the provider, after a dialog that names the crew, the provider and the audience and asks you to approve
+them (a Crew is writable by anyone with rights in its namespace, so CrewForge never asks a provider for a
+token for it unasked; the approval is kept with the sign-in, and a Crew that later names another audience
+or certificate authority asks again). It uses the authorization code flow with PKCE and returns to a one-time listener on
+`127.0.0.1` (a random port, closed after the first answer; a request with a wrong `state` or another
+Host is refused). CrewForge then sends your ID token as the bearer, to that crew's door only. The
+kubeconfig is still how CrewForge reaches the cluster, and Kubernetes never sees you.
+
+- **Where the sign-in lives.** In VS Code's secret storage (your operating system's keychain), one
+  sign-in per provider, client id and door audience. It is renewed with the refresh token before it ends; when it cannot
+  be, the page asks you to sign in again. Nothing is written to settings or workspace state.
+- **Signing out.** Run **CrewForge: Sign Out of a Crew Identity Provider...**, or use the Accounts menu
+  (**CrewForge Crew Sign-in**).
+- **Crews that take Kubernetes tokens** (no `oidc` block) behave as before.
+- **Limits.** The provider must be an HTTPS URL. A remote VS Code window (SSH, a container) opens the
+  browser on your machine, which cannot reach the extension host's `127.0.0.1`; sign in from a local window.
+
+**What an installer adds at the identity provider.** Register CrewForge as a public client (no secret)
+with the id in the `crewforge.oidcClientId` setting (default `crewforge`), allow the redirect
+`http://127.0.0.1/callback` on any port (a loopback redirect), and let it ask for the scopes `openid
+profile email groups offline_access`. CrewForge also asks for the door's audience through Dex's
+cross-client scope `audience:server:client_id:<audience>` (skipped when the client id is the audience),
+so the door's client must list `crewforge` as a trusted peer. In Dex:
+
+```yaml
+staticClients:
+  - id: crewforge
+    name: CrewForge
+    public: true
+    redirectURIs:
+      - http://127.0.0.1/callback
+  - id: kubemoot-door          # the audience the Crew names
+    name: Kubemoot door
+    secretEnv: DOOR_CLIENT_SECRET
+    trustedPeers: [crewforge]
+```
+
 ### Stopping, pausing, resuming and deleting a conversation
 
 A chat with a crew that has answered at least once can act on the conversation on the crew

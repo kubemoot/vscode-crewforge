@@ -274,6 +274,8 @@ export const CHAT = {
   openDashboard: { label: 'Open the Kubemoot dashboard', what: 'opens the dashboard in your browser' },
   resizer: { label: 'Resize the conversations list', what: 'drag to make the list wider or narrower' },
   freshDot: { label: 'Something new from the crew', what: 'the crew added to this conversation since you last opened it' },
+  signIn: { label: 'Sign in', what: "opens your browser to sign in at the identity provider this crew's door trusts; CrewForge keeps the sign-in in VS Code's secret storage and sends it only to this crew" },
+  signInHelp: { label: 'About signing in', what: "this crew checks who is asking. Sign in once; CrewForge sends your sign-in only to this crew's door, never to Kubernetes. Sign out from the Accounts menu or with the CrewForge: Sign Out command" },
   question: { label: 'Question', what: 'ask the crew anything in its domain; its agents will discuss it' },
 } as const satisfies Record<string, IconAction>;
 

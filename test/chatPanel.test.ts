@@ -41,6 +41,44 @@ afterEach(() => {
   for (const p of recorded.panels) p.dispose();
 });
 
+describe('ChatPanel sign-in', () => {
+  const view = { mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: false } as const;
+
+  function withIdentity(signIn = vi.fn(() => Promise.resolve())) {
+    let signedIn = false;
+    connection = {
+      ...connection,
+      identity: { onDidChange: () => ({ dispose: () => undefined }), view: () => Promise.resolve({ ...view, signedIn }), signIn: () => signIn().then(() => void (signedIn = true)) } as never,
+    };
+    return signIn;
+  }
+
+  it('reads where the sign-in stands when the page is ready, and posts it', async () => {
+    withIdentity();
+    const panel = open();
+    panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).identity).toEqual(view));
+  });
+
+  it('signs in on the page message, then shows the person as signed in', async () => {
+    const signIn = withIdentity();
+    const panel = open();
+    panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).identity).toEqual(view));
+    panel.webview.receive({ type: 'signIn' });
+    await vi.waitFor(() => expect(lastState(panel).identity).toMatchObject({ signedIn: true }));
+    expect(signIn).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the page as it was when the sign-in cannot be read', async () => {
+    connection = { ...connection, identity: { onDidChange: () => ({ dispose: () => undefined }), view: () => Promise.reject(new Error('down')) } as never };
+    const panel = open();
+    panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(panel.webview.posted.length).toBeGreaterThan(0));
+    expect(lastState(panel).identity).toBeUndefined();
+  });
+});
+
 describe('ChatPanel', () => {
   it('opens one panel per crew with a nonce-guarded page', () => {
     const panel = open();

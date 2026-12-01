@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import { GatewayClient, type CallerSettings, type GatewayTransport } from './discussion/gateway';
+import { CrewIdentity, DEFAULT_CLIENT_ID } from './identity/crewIdentity';
+import { currentProvider } from './identity/runtime';
 import { loadKubeconfig } from './k8s/kubeconfig';
 import type { NamespaceScope } from './k8s/crews';
 import { KubeClient } from './k8s/request';
@@ -20,6 +22,13 @@ export interface Connection {
    * carries the caller's Kubernetes token. Close it with the chat that uses it.
    */
   gateway?: (namespace: string, crew: string) => GatewayTransport;
+  /** How a crew's door knows who is asking: the person's sign-in at the identity provider the crew names. */
+  identity?: CrewIdentity;
+}
+
+/** The client id CrewForge presents to an identity provider: a public client, with no secret. */
+export function oidcClientId(): string {
+  return vscode.workspace.getConfiguration('crewforge').get<string>('oidcClientId', DEFAULT_CLIENT_ID).trim() || DEFAULT_CLIENT_ID;
 }
 
 /** Who CrewForge is at a crew's gateway, from the settings. */
@@ -36,13 +45,23 @@ export function connect(contextOverride?: string): Connection {
   const settings = vscode.workspace.getConfiguration('crewforge');
   const { source, config } = loadKubeconfig(settings.get<string>('kubeconfig', ''), contextOverride ?? settings.get<string>('context', ''));
   const client = new KubeClient(config);
+  const provider = currentProvider();
+  const identity = provider && new CrewIdentity(client, provider, oidcClientId);
   return {
     source,
     context: config.getCurrentContext(),
     client,
     server: config.getCurrentCluster()?.server,
     namespace: config.getContextObject(config.getCurrentContext())?.namespace || undefined,
-    gateway: (namespace, crew) => new GatewayClient(client, config, namespace, crew, callerSettings()),
+    identity,
+    gateway: (namespace, crew) =>
+      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && {
+        bearer: () => identity.bearer(namespace, crew),
+        issuer: async () => {
+          const access = await identity.accessFor(namespace, crew);
+          return access.kind === 'oidc' ? access.target.issuerURL : undefined;
+        },
+      }),
   };
 }
 
