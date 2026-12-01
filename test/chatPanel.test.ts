@@ -44,11 +44,22 @@ afterEach(() => {
 describe('ChatPanel sign-in', () => {
   const view = { mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: false } as const;
 
-  function withIdentity(signIn = vi.fn(() => Promise.resolve())) {
+  /** What the page's stub of the crew identity was asked: the listener it was given, the signal of a sign-in, and whether its watch was disposed. */
+  const seen: { listener?: () => unknown; signal?: AbortSignal; disposed: boolean; reads: number } = { disposed: false, reads: 0 };
+
+  function withIdentity(signIn: (signal?: AbortSignal) => Promise<void> = () => Promise.resolve()) {
     let signedIn = false;
+    seen.listener = undefined;
+    seen.signal = undefined;
+    seen.disposed = false;
+    seen.reads = 0;
     connection = {
       ...connection,
-      identity: { onDidChange: () => ({ dispose: () => undefined }), view: () => Promise.resolve({ ...view, signedIn }), signIn: () => signIn().then(() => void (signedIn = true)) } as never,
+      identity: {
+        onDidChange: (listener: () => unknown) => ((seen.listener = listener), { dispose: () => (seen.disposed = true) }),
+        view: () => ((seen.reads += 1), Promise.resolve({ ...view, signedIn })),
+        signIn: (_ns: string, _crew: string, signal?: AbortSignal) => ((seen.signal = signal), signIn(signal).then(() => void (signedIn = true))),
+      } as never,
     };
     return signIn;
   }
@@ -61,13 +72,38 @@ describe('ChatPanel sign-in', () => {
   });
 
   it('signs in on the page message, then shows the person as signed in', async () => {
-    const signIn = withIdentity();
+    const signIn = vi.fn(() => Promise.resolve());
+    withIdentity(signIn);
     const panel = open();
     panel.webview.receive({ type: 'ready' });
     await vi.waitFor(() => expect(lastState(panel).identity).toEqual(view));
     panel.webview.receive({ type: 'signIn' });
     await vi.waitFor(() => expect(lastState(panel).identity).toMatchObject({ signedIn: true }));
     expect(signIn).toHaveBeenCalledOnce();
+  });
+
+  it('stops the sign-in when the person cancels the progress notification', async () => {
+    withIdentity((signal) => new Promise<void>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('cancelled')))));
+    const panel = open();
+    panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).identity).toEqual(view));
+    panel.webview.receive({ type: 'signIn' });
+    await vi.waitFor(() => expect(seen.signal).toBeDefined());
+    expect(seen.signal!.aborted).toBe(false);
+    recorded.cancel!();
+    expect(seen.signal!.aborted).toBe(true);
+    await vi.waitFor(() => expect(recorded.errors.length).toBeGreaterThan(0));
+  });
+
+  it('reads the sign-in again when it changes elsewhere, such as a sign-out in the Accounts menu, and stops watching with the panel', async () => {
+    withIdentity();
+    const panel = open();
+    panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(seen.reads).toBe(1));
+    seen.listener!();
+    await vi.waitFor(() => expect(seen.reads).toBe(2));
+    panel.dispose();
+    expect(seen.disposed).toBe(true);
   });
 
   it('leaves the page as it was when the sign-in cannot be read', async () => {

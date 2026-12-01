@@ -163,6 +163,12 @@ describe('OidcAuthenticationProvider renewal and sign-out', () => {
     expect(removed).toHaveLength(1);
   });
 
+  it('still lists a session whose stored issuer is not a URL, by its whole value', async () => {
+    const { provider, store } = setup();
+    await store.put({ id: 'odd', issuerURL: 'not a url', clientId: 'crewforge', audience: 'door', idToken: 't', expiresAt: 9e15, label: 'alice' });
+    expect((await provider.getSessions()).map((s) => s.account.label)).toEqual(['alice (not a url)']);
+  });
+
   it('lists sessions by scope, and lists all of them without calling a provider when there are no scopes', async () => {
     const now = { t: 1_000_000 };
     const { provider, flow } = await expiring(now);

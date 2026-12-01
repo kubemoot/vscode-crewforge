@@ -83,7 +83,7 @@ export class OidcFlow {
       const response = await oauth.authorizationCodeGrantRequest(server, { client_id: clientId }, oauth.None(), params, loopback.redirectUri, verifier, this.options(target, signal));
       // The token names the door's audience, not this client's, when the provider issues it across clients, so it is checked against the audience.
       const result = await oauth.processAuthorizationCodeResponse(server, { client_id: target.audience }, response, { expectedNonce: nonce });
-      return tokensOf(result, undefined, target.audience);
+      return tokensOf(result, undefined);
     } catch (err) {
       throw describeFailure(err, 'sign you in');
     } finally {
@@ -97,7 +97,7 @@ export class OidcFlow {
     try {
       const response = await oauth.refreshTokenGrantRequest(server, { client_id: clientId }, oauth.None(), refreshToken, this.options(target));
       const result = await oauth.processRefreshTokenResponse(server, { client_id: target.audience }, response);
-      return tokensOf(result, refreshToken, target.audience);
+      return tokensOf(result, refreshToken);
     } catch (err) {
       throw describeFailure(err, 'renew your sign-in');
     }
@@ -136,13 +136,12 @@ export function parseIssuer(value: string): URL {
   return url;
 }
 
-function tokensOf(response: oauth.TokenEndpointResponse, previous: string | undefined, audience: string): SignInTokens {
+function tokensOf(response: oauth.TokenEndpointResponse, previous: string | undefined): SignInTokens {
   const idToken = response.id_token;
   const claims = oauth.getValidatedIdTokenClaims(response);
   if (!idToken || !claims) throw new OidcError('The identity provider returned no ID token.');
+  // The library has checked that the token names `audience` (the door), so a token the door would refuse is never kept.
   const audiences = [claims.aud].flat().filter((a): a is string => typeof a === 'string');
-  // A token the door would refuse is never kept, and never sent anywhere.
-  if (!audiences.includes(audience)) throw new OidcError('The identity provider did not issue a token for this crew\'s door. Ask the installer to let the CrewForge client name the door audience.');
   const label = [claims.email, claims.preferred_username, claims.name].find((v): v is string => typeof v === 'string' && v !== '') ?? claims.sub;
   return { idToken, refreshToken: response.refresh_token ?? previous, expiresAt: (claims.exp ?? 0) * 1000, audiences, label: String(label).slice(0, 64) };
 }

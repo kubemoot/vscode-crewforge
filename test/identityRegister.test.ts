@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROVIDER_ID } from '../src/identity/authProvider';
-import { confirmProvider, externalAddress, registerIdentity, signOut } from '../src/identity/register';
+import { confirmProvider, externalAddress, openInBrowser, registerIdentity, signOut } from '../src/identity/register';
 import { currentProvider } from '../src/identity/runtime';
 import { connect } from '../src/connection';
 import { authenticationProviders, env, recorded, resetFake, Uri } from './vscodeFake';
@@ -63,6 +63,21 @@ describe('signOut', () => {
     const getSessions = () => Promise.resolve([session('a', 'alice'), session('b', 'bob')]);
     await signOut({ getSessions, removeSession });
     expect(removeSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('the browser and the sign-out command', () => {
+  it('opens the sign-in page in the browser VS Code uses', async () => {
+    expect(await openInBrowser('https://idp.test/dex/auth?state=x')).toBe(true);
+    expect(recorded.opened.at(-1)).toContain('https://idp.test/dex/auth');
+  });
+
+  it('runs the registered sign-out command against the provider', async () => {
+    const subscriptions: Array<{ dispose(): unknown }> = [];
+    registerIdentity({ secrets: secrets(), subscriptions } as never);
+    await recorded.commands.get('crewforge.signOut')!();
+    expect(recorded.info.at(-1)).toContain('not signed in');
+    for (const s of subscriptions) s.dispose();
   });
 });
 
