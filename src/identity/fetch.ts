@@ -12,7 +12,7 @@ export type OidcFetch = (url: string, options: { method: string; headers: Record
  * A fetch for the identity provider that speaks HTTPS only, trusts the system's certificate
  * authorities plus the crew's own `caBundle`, follows no redirect and reads at most a megabyte.
  */
-export function providerFetch(caBundle?: string): OidcFetch {
+export function providerFetch(caBundle?: string, timeoutMs = TIMEOUT_MS): OidcFetch {
   const ca = caBundle?.trim() ? [...rootCertificates, caBundle] : undefined;
   return (url, options) =>
     new Promise<Response>((resolve, reject) => {
@@ -22,7 +22,7 @@ export function providerFetch(caBundle?: string): OidcFetch {
         return;
       }
       const body = bodyText(options.body);
-      const req = https.request(target, { method: options.method, headers: options.headers, ca, signal: options.signal, timeout: TIMEOUT_MS }, (res) => {
+      const req = https.request(target, { method: options.method, headers: options.headers, ca, signal: options.signal, timeout: timeoutMs }, (res) => {
         const chunks: Buffer[] = [];
         let size = 0;
         res.on('data', (chunk: Buffer) => {

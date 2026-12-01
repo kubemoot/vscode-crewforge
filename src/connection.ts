@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { GatewayClient, type CallerSettings, type GatewayTransport } from './discussion/gateway';
-import { CrewIdentity, DEFAULT_CLIENT_ID } from './identity/crewIdentity';
+import { bearerSourceFor, CrewIdentity, DEFAULT_CLIENT_ID } from './identity/crewIdentity';
 import { currentProvider } from './identity/runtime';
 import { loadKubeconfig } from './k8s/kubeconfig';
 import type { NamespaceScope } from './k8s/crews';
@@ -55,13 +55,7 @@ export function connect(contextOverride?: string): Connection {
     namespace: config.getContextObject(config.getCurrentContext())?.namespace || undefined,
     identity,
     gateway: (namespace, crew) =>
-      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && {
-        bearer: () => identity.bearer(namespace, crew),
-        issuer: async () => {
-          const access = await identity.accessFor(namespace, crew);
-          return access.kind === 'oidc' ? access.target.issuerURL : undefined;
-        },
-      }),
+      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && bearerSourceFor(identity, namespace, crew)),
   };
 }
 

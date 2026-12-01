@@ -11,7 +11,7 @@ import { SessionStore } from './sessionStore';
 export function registerIdentity(context: vscode.ExtensionContext): void {
   const flow = new OidcFlow(
     realFlowDeps(
-      (url) => vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      openInBrowser,
       // In a remote window (WSL, SSH, a container) VS Code forwards the port and says where the local browser reaches it.
       externalAddress,
     ),
@@ -24,6 +24,11 @@ export function registerIdentity(context: vscode.ExtensionContext): void {
     provider,
     { dispose: () => setProvider(undefined) },
   );
+}
+
+/** Opens the provider's sign-in page in the person's browser; false when VS Code could not. */
+export function openInBrowser(url: string): PromiseLike<boolean> {
+  return vscode.env.openExternal(vscode.Uri.parse(url, true));
 }
 
 /** The address the person's browser reaches a local loopback URL at: the URL itself in a local window, the forwarded one in a remote window. */

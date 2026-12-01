@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import * as http from 'node:http';
 import * as net from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
@@ -153,6 +154,12 @@ describe('startLoopback in a remote window', () => {
       }),
     ).rejects.toThrow('could not forward the sign-in port');
     await expect(visit(`http://127.0.0.1:${port}/callback`)).rejects.toThrow();
+  });
+
+  it('reports a listener that cannot start, and leaves nothing running', async () => {
+    const fake = Object.assign(new EventEmitter(), { listen: () => queueMicrotask(() => fake.emit('error', new Error('EADDRNOTAVAIL'))), close: vi.fn(), closeIdleConnections: vi.fn() });
+    await expect(startLoopback('s', undefined, undefined, undefined, (() => fake) as never)).rejects.toThrow('EADDRNOTAVAIL');
+    expect(fake.close).toHaveBeenCalled();
   });
 
   it('stops waiting for the forward when the sign-in is cancelled', async () => {

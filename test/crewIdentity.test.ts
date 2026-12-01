@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { accessOf, CrewIdentity } from '../src/identity/crewIdentity';
+import { accessOf, bearerSourceFor, CrewIdentity } from '../src/identity/crewIdentity';
 import { SignInRequiredError } from '../src/identity/errors';
 import { KubeError } from '../src/k8s/request';
 import { FakeTransport } from './fakes';
@@ -114,10 +114,19 @@ describe('CrewIdentity', () => {
   it('passes on the provider session changes to a listener', () => {
     const a = setup(crewWith({}));
     const dispose = vi.fn();
-    expect(a.identity.onDidChange(() => undefined)).toBeDefined();
+    expect(() => a.identity.onDidChange(() => undefined).dispose()).not.toThrow();
     const listening = new CrewIdentity(a.api, { ...a.sessions, onDidChangeSessions: () => ({ dispose }) }, () => 'crewforge');
     listening.onDidChange(() => undefined).dispose();
     expect(dispose).toHaveBeenCalled();
+  });
+
+  it('gives the gateway client the bearer and the issuer of the crew, per access mode', async () => {
+    const oidcSource = bearerSourceFor(setup(crewWith({ oidc })).identity, 'team-a', 'demo');
+    expect(await oidcSource.bearer()).toBe('id-token');
+    expect(await oidcSource.issuer()).toBe('https://idp.test/dex');
+    const kube = bearerSourceFor(setup(crewWith({})).identity, 'team-a', 'demo');
+    expect(await kube.bearer()).toBeUndefined();
+    expect(await kube.issuer()).toBeUndefined();
   });
 
   it('puts no token in the sign-in error message', () => {

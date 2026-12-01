@@ -314,6 +314,15 @@ describe('a crew whose people sign in at an identity provider', () => {
     expect(seen).toHaveLength(0);
   });
 
+  it('falls back to the plain refusal when the provider of the crew cannot be named', async () => {
+    const failing: BearerSource = { bearer: () => Promise.resolve('person-id-token'), issuer: () => Promise.reject(new Error('crew unreadable')) };
+    const { gw } = await client(withToken(), NONE, failing);
+    gatewayStatus = 401;
+    const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
+    expect((err as KubeError).message).toMatch(/did not accept your Kubernetes token/);
+    expect(JSON.stringify(err)).not.toContain('person-id-token');
+  });
+
   it('says to sign in again when the door refuses the sign-in, without the token', async () => {
     const { gw } = await client(withToken(), NONE, source('person-id-token'));
     gatewayStatus = 401;

@@ -55,7 +55,7 @@ export function sameSecret(a: string | null, b: string): boolean {
  * answered and ignored, so a stray request cannot end or hijack the sign-in. The listener closes
  * after the first accepted answer, on `signal`, or after `timeoutMs`.
  */
-export async function startLoopback(expectedState: string, signal?: AbortSignal, timeoutMs = SIGN_IN_TIMEOUT_MS, externalize?: Externalize): Promise<Loopback> {
+export async function startLoopback(expectedState: string, signal?: AbortSignal, timeoutMs = SIGN_IN_TIMEOUT_MS, externalize?: Externalize, makeServer: typeof http.createServer = http.createServer): Promise<Loopback> {
   let accept!: (url: URL) => void;
   let refuse!: (err: Error) => void;
   const callback = new Promise<URL>((resolve, reject) => {
@@ -66,7 +66,7 @@ export async function startLoopback(expectedState: string, signal?: AbortSignal,
   let redirectUri: string;
   /** The Host values a request may carry. The listener's own are known as soon as it listens; the forwarded one is added when VS Code has made it. */
   const hosts = new Set<string>();
-  const server = http.createServer((req, res) => {
+  const server = makeServer((req, res) => {
     const reply = (status: number, text: string) => {
       res.writeHead(status, HEADERS);
       res.end(PAGE(text));

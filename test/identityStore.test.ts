@@ -92,6 +92,15 @@ describe('SessionStore', () => {
     expect(await store.list()).toHaveLength(2);
   });
 
+  it('keeps going after a failed approval save', async () => {
+    const s = secrets();
+    s.store.mockRejectedValueOnce(new Error('keychain locked'));
+    const store = new SessionStore(s);
+    await expect(store.approve({ issuerURL: 'https://i', audience: 'a' })).rejects.toThrow('keychain locked');
+    await store.approve({ issuerURL: 'https://i', audience: 'a' });
+    expect(await store.approvals()).toHaveLength(1);
+  });
+
   it('keeps going after a failed save', async () => {
     const s = secrets();
     s.store.mockRejectedValueOnce(new Error('keychain locked'));

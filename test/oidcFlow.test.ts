@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OidcError, redact } from '../src/identity/errors';
-import { OidcFlow, parseIssuer, scopesFor } from '../src/identity/oidcFlow';
+import { OidcFlow, parseIssuer, realFlowDeps, scopesFor } from '../src/identity/oidcFlow';
 import { challengeOf, fakeDeps, fakeProvider, ISSUER } from './fakeProvider';
 
 const target = { issuerURL: ISSUER, audience: 'kubemoot-door' };
@@ -102,6 +102,40 @@ describe('OidcFlow in a remote window', () => {
     const deps = fakeDeps(fakeProvider(), { externalize: async () => 'https://abc-1234.app.github.dev/callback' });
     await expect(new OidcFlow(deps).signIn(target, 'crewforge')).rejects.toThrow('forwarded loopback port');
     expect(deps.opened).toEqual([]);
+  });
+});
+
+describe('realFlowDeps', () => {
+  it('listens on a forwarded address when given one, and on the loopback itself when not', async () => {
+    const local = realFlowDeps(async () => true);
+    const a = await local.listen('s');
+    expect(a.redirectUri).toBe(`http://127.0.0.1:${a.port}/callback`);
+    a.close();
+    const remote = realFlowDeps(async () => true, async () => 'http://localhost:61234/callback');
+    const b = await remote.listen('s');
+    expect(b.redirectUri).toBe('http://localhost:61234/callback');
+    b.close();
+    expect(typeof local.now()).toBe('number');
+    expect(typeof local.fetchFor()).toBe('function');
+  });
+});
+
+describe('OidcFlow failures', () => {
+  it('says the provider could not be reached when discovery fails, naming its address and no response text', async () => {
+    const provider = fakeProvider();
+    const real = provider.fetch;
+    provider.fetch = async (url, options) => (url.endsWith('/.well-known/openid-configuration') ? new Response('secret-body eyJhbGciOiJSUzI1NiJ9.eyJhIjoxfQ.c2ln', { status: 503 }) : real(url, options));
+    const err = await new OidcFlow(fakeDeps(provider)).signIn(target, 'crewforge').catch((e: unknown) => e);
+    expect((err as Error).message).toContain('could not reach the identity provider at https://idp.test');
+    expect((err as Error).message).not.toMatch(/secret-body|eyJ/);
+    await expect(new OidcFlow(fakeDeps(provider)).refresh(target, 'crewforge', 'r')).rejects.toThrow('could not reach the identity provider');
+  });
+
+  it('refuses a token response that carries no ID token', async () => {
+    const provider = fakeProvider();
+    provider.tokenAnswer = () => ({ status: 200, body: { access_token: 'a', token_type: 'Bearer', refresh_token: 'r' } });
+    await expect(new OidcFlow(fakeDeps(provider)).signIn(target, 'crewforge')).rejects.toThrow(OidcError);
+    await expect(new OidcFlow(fakeDeps(provider)).refresh(target, 'crewforge', 'r')).rejects.toThrow(OidcError);
   });
 });
 

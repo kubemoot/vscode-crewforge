@@ -34,6 +34,17 @@ function text(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
 }
 
+/** What the gateway client asks of a crew's sign-in: the bearer to send, and the provider it is from for a message. */
+export function bearerSourceFor(identity: Pick<CrewIdentity, 'bearer' | 'accessFor'>, namespace: string, crew: string) {
+  return {
+    bearer: () => identity.bearer(namespace, crew),
+    issuer: async () => {
+      const access = await identity.accessFor(namespace, crew);
+      return access.kind === 'oidc' ? access.target.issuerURL : undefined;
+    },
+  };
+}
+
 /** What a person's sign-in is, as far as the code that sends the token needs: no session can be read or made without it. */
 export interface SignInSessions {
   sessionFor(target: OidcTarget, clientId: string): PromiseLike<{ accessToken: string; account: { label: string } } | undefined>;
