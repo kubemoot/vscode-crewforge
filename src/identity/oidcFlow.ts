@@ -1,7 +1,7 @@
 import * as oauth from 'oauth4webapi';
 import { describeFailure, OidcError } from './errors';
 import { providerFetch, type OidcFetch } from './fetch';
-import { startLoopback, type Loopback } from './loopback';
+import { startLoopback, type Externalize, type Loopback } from './loopback';
 
 /** What a crew's door says about its identity provider: the Crew's `spec.discussion.access.oidc`. */
 export interface OidcTarget {
@@ -46,11 +46,11 @@ export interface FlowDeps {
   listen: (state: string, signal?: AbortSignal) => Promise<Loopback>;
 }
 
-export const realFlowDeps = (openBrowser: FlowDeps['openBrowser']): FlowDeps => ({
+export const realFlowDeps = (openBrowser: FlowDeps['openBrowser'], externalize?: Externalize): FlowDeps => ({
   openBrowser,
   now: Date.now,
   fetchFor: providerFetch,
-  listen: startLoopback,
+  listen: (state, signal) => startLoopback(state, signal, undefined, externalize),
 });
 
 export class OidcFlow {

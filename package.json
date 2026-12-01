@@ -1200,7 +1200,7 @@
           "type": "string",
           "default": "crewforge",
           "scope": "machine",
-          "markdownDescription": "The client id CrewForge uses to sign you in at the identity provider of a crew that sets `spec.discussion.access.oidc`. A public client with no secret, registered at the provider with the redirect `http://127.0.0.1/callback`."
+          "markdownDescription": "The client id CrewForge uses to sign you in at the identity provider of a crew that sets `spec.discussion.access.oidc`. A public client with no secret, allowed a loopback redirect on any port at the provider (for Dex, a public client with no `redirectURIs`)."
         },
         "crewforge.tokenAudiences": {
           "type": "array",

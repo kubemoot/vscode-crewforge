@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import * as http from 'node:http';
 import type { OidcFetch } from '../src/identity/fetch';
 import type { FlowDeps } from '../src/identity/oidcFlow';
-import { startLoopback } from '../src/identity/loopback';
+import { startLoopback, type Externalize } from '../src/identity/loopback';
 
 export const ISSUER = 'https://idp.test/dex';
 
@@ -90,13 +90,18 @@ export function visit(url: string, headers: Record<string, string> = {}): Promis
  * Flow dependencies where the "browser" is the test: it records the authorization URL and,
  * unless told otherwise, returns to the redirect with the code and the state the request carried.
  */
-export function fakeDeps(provider: FakeProvider, behaviour: { state?: (sent: string) => string; open?: boolean; timeoutMs?: number } = {}): FlowDeps & { opened: string[] } {
+export function fakeDeps(provider: FakeProvider, behaviour: { state?: (sent: string) => string; open?: boolean; timeoutMs?: number; externalize?: Externalize } = {}): FlowDeps & { opened: string[]; localUri?: string } {
   const opened: string[] = [];
-  return {
+  let localUri: string | undefined;
+  const deps: FlowDeps & { opened: string[]; localUri?: string } = {
     opened,
+    get localUri() {
+      return localUri;
+    },
     now: Date.now,
     fetchFor: () => provider.fetch,
-    listen: (state, signal) => startLoopback(state, signal, behaviour.timeoutMs),
+    listen: (state, signal) =>
+      startLoopback(state, signal, behaviour.timeoutMs, behaviour.externalize && ((local) => ((localUri = local), behaviour.externalize!(local)))),
     openBrowser: async (url) => {
       opened.push(url);
       if (behaviour.open === false) return false;
@@ -105,8 +110,11 @@ export function fakeDeps(provider: FakeProvider, behaviour: { state?: (sent: str
       const redirect = new URL(auth.searchParams.get('redirect_uri') ?? '');
       redirect.searchParams.set('code', 'the-code');
       redirect.searchParams.set('state', behaviour.state?.(auth.searchParams.get('state') ?? '') ?? (auth.searchParams.get('state') ?? ''));
-      void visit(redirect.href).catch(() => undefined);
+      // A forwarded request reaches the listener's own port with the Host the browser used.
+      const reach = localUri ? new URL(redirect.pathname + redirect.search, localUri) : redirect;
+      void visit(reach.href, localUri ? { Host: redirect.host } : {}).catch(() => undefined);
       return true;
     },
   };
+  return deps;
 }

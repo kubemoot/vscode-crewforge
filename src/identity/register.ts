@@ -9,7 +9,13 @@ import { SessionStore } from './sessionStore';
  * signs out. The browser is opened with `vscode.env.openExternal`.
  */
 export function registerIdentity(context: vscode.ExtensionContext): void {
-  const flow = new OidcFlow(realFlowDeps((url) => vscode.env.openExternal(vscode.Uri.parse(url, true))));
+  const flow = new OidcFlow(
+    realFlowDeps(
+      (url) => vscode.env.openExternal(vscode.Uri.parse(url, true)),
+      // In a remote window (WSL, SSH, a container) VS Code forwards the port and says where the local browser reaches it.
+      externalAddress,
+    ),
+  );
   const provider = new OidcAuthenticationProvider(new SessionStore(context.secrets), flow, confirmProvider);
   setProvider(provider);
   context.subscriptions.push(
@@ -18,6 +24,11 @@ export function registerIdentity(context: vscode.ExtensionContext): void {
     provider,
     { dispose: () => setProvider(undefined) },
   );
+}
+
+/** The address the person's browser reaches a local loopback URL at: the URL itself in a local window, the forwarded one in a remote window. */
+export async function externalAddress(local: string): Promise<string> {
+  return (await vscode.env.asExternalUri(vscode.Uri.parse(local))).toString();
 }
 
 /** Asks the person to approve a provider and audience a Crew names, before CrewForge asks that provider for a token for it. */

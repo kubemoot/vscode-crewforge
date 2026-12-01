@@ -179,24 +179,37 @@ kubeconfig is still how CrewForge reaches the cluster, and Kubernetes never sees
 - **Signing out.** Run **CrewForge: Sign Out of a Crew Identity Provider...**, or use the Accounts menu
   (**CrewForge Crew Sign-in**).
 - **Crews that take Kubernetes tokens** (no `oidc` block) behave as before.
-- **Limits.** The provider must be an HTTPS URL. A remote VS Code window (SSH, a container) opens the
-  browser on your machine, which cannot reach the extension host's `127.0.0.1`; sign in from a local window.
+- **Remote windows (WSL, SSH, containers).** The extension host runs where the code is and the browser
+  runs on your machine, so CrewForge asks VS Code for the address your browser can reach
+  (`vscode.env.asExternalUri`). VS Code forwards the port, and CrewForge sends that exact address as the
+  `redirect_uri` in both the authorization request and the token exchange. In WSL the forwarded address is
+  `http://localhost:<port>/callback`, usually on a different port than the listener's own. The listener
+  answers only requests whose Host is `127.0.0.1` or `localhost` with its own port or the forwarded one.
+  The listener binds only 127.0.0.1, so `localhost` must reach it through VS Code's forwarder; do not run another service on the forwarded port. A window that forwards to anything else (a public HTTPS address, as in Codespaces) is refused with a
+  message, because the callback would leave the loopback.
+- **Limits.** The provider must be an HTTPS URL.
 
 **What an installer adds at the identity provider.** Register CrewForge as a public client (no secret)
-with the id in the `crewforge.oidcClientId` setting (default `crewforge`), allow the redirect
-`http://127.0.0.1/callback` on any port (a loopback redirect), and let it ask for the scopes `openid
-profile email groups offline_access`. CrewForge also asks for the door's audience through Dex's
-cross-client scope `audience:server:client_id:<audience>` (skipped when the client id is the audience),
-so the door's client must list `crewforge` as a trusted peer. In Dex:
+with the id in the `crewforge.oidcClientId` setting (default `crewforge`), allow a loopback redirect on
+any port (`http://127.0.0.1:<port>/callback` in a local window, `http://localhost:<port>/callback` in a
+remote one), and let it ask for the scopes `openid profile email groups offline_access`. CrewForge also
+asks for the door's audience through Dex's cross-client scope `audience:server:client_id:<audience>`
+(skipped when the client id is the audience), so the door's client must list `crewforge` as a trusted peer.
+
+**Dex.** Dex accepts a loopback redirect on any port and any path (`http`, host `localhost` or a loopback
+address) only for a public client that lists **no** `redirectURIs` at all (`validateRedirectURI` in
+`server/authflow/request.go`, read on Dex master; v2.46.1 was the latest release at the time). A client that lists any
+`redirectURIs` gets an exact-match check, and a random port can never match it. So leave `redirectURIs`
+out of the CrewForge client. If an install must list redirect URIs, list the exact local and forwarded
+addresses, which change on every sign-in, so this is not workable and another provider that supports
+RFC 8252 loopback ports is needed.
 
 ```yaml
 staticClients:
   - id: crewforge
     name: CrewForge
-    public: true
-    redirectURIs:
-      - http://127.0.0.1/callback
-  - id: kubemoot-door          # the audience the Crew names
+    public: true                # no redirectURIs: Dex then allows any loopback port
+  - id: kubemoot-door           # the audience the Crew names
     name: Kubemoot door
     secretEnv: DOOR_CLIENT_SECRET
     trustedPeers: [crewforge]

@@ -77,6 +77,34 @@ describe('OidcFlow.signIn', () => {
   });
 });
 
+describe('OidcFlow in a remote window', () => {
+  /** What VS Code does in WSL: the port is forwarded to another one, and the browser uses localhost. */
+  const forward = (port: number) => async (local: string) => `http://localhost:${port}${new URL(local).pathname}`;
+
+  it('sends the forwarded redirect URI in the authorization request and in the token exchange', async () => {
+    const provider = fakeProvider();
+    const deps = fakeDeps(provider, { externalize: forward(61234) });
+    await new OidcFlow(deps).signIn(target, 'crewforge');
+    expect(deps.localUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    expect(provider.authorization!.searchParams.get('redirect_uri')).toBe('http://localhost:61234/callback');
+    expect(provider.tokenRequests[0].get('redirect_uri')).toBe('http://localhost:61234/callback');
+  });
+
+  it('sends the same redirect URI twice in a local window, where it is the loopback address itself', async () => {
+    const provider = fakeProvider();
+    await new OidcFlow(fakeDeps(provider)).signIn(target, 'crewforge');
+    const sent = provider.authorization!.searchParams.get('redirect_uri')!;
+    expect(sent).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    expect(provider.tokenRequests[0].get('redirect_uri')).toBe(sent);
+  });
+
+  it('refuses a window that forwards the callback to anything but a loopback address, before opening a browser', async () => {
+    const deps = fakeDeps(fakeProvider(), { externalize: async () => 'https://abc-1234.app.github.dev/callback' });
+    await expect(new OidcFlow(deps).signIn(target, 'crewforge')).rejects.toThrow('forwarded loopback port');
+    expect(deps.opened).toEqual([]);
+  });
+});
+
 describe('OidcFlow trust', () => {
   it('keeps no token that does not name the door audience', async () => {
     const provider = fakeProvider();
