@@ -638,6 +638,10 @@ export const env = {
       return Promise.resolve();
     },
   },
+  /** A local window returns the URI as it is; a test of a remote window replaces it. */
+  asExternalUri(uri: Uri): Promise<Uri> {
+    return Promise.resolve(uri);
+  },
   openExternal(uri: Uri) {
     recorded.opened.push(uri.toString());
     return Promise.resolve(true);

@@ -5,13 +5,24 @@ import { OidcError } from './errors';
 
 /** The address the sign-in returns to: the loopback interface only, on a port the system picks. */
 export const LOOPBACK_HOST = '127.0.0.1';
+/** The host names a request to the listener may carry: the loopback address, or `localhost` as a forwarded port shows it. */
+const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost']);
+
+/**
+ * Maps the listener's local URL to the one the person's browser can reach. In a remote window
+ * (WSL, SSH, a container) the browser is on another machine, and VS Code forwards the port and
+ * returns the forwarded URL; in a local window it returns the URL as it is.
+ */
+export type Externalize = (local: string) => PromiseLike<string>;
 const CALLBACK_PATH = '/callback';
 /** How long a person has to finish signing in at the provider. A safety net: the normal path ends at the callback. */
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 
 export interface Loopback {
-  /** The redirect URI to register with the provider and send in the authorization request. */
+  /** The redirect URI to send in the authorization request and the token exchange: the one the browser reaches. */
   redirectUri: string;
+  /** The port the listener is on, on 127.0.0.1. */
+  port: number;
   /** Resolves with the callback URL once the provider's answer arrives with the expected state. */
   callback: Promise<URL>;
   close(): void;
@@ -38,12 +49,13 @@ export function sameSecret(a: string | null, b: string): boolean {
 
 /**
  * Listens on 127.0.0.1 for the one redirect of one sign-in. A request is accepted only when its
- * Host is this listener's own address (a page that rebinds a name to 127.0.0.1 is refused),
+ * Host is exactly this listener's own address or the address the browser was sent to (the
+ * forwarded one in a remote window), so a page that rebinds a name to 127.0.0.1 is refused,
  * its path is the callback, and its `state` equals the one this sign-in sent. Anything else is
  * answered and ignored, so a stray request cannot end or hijack the sign-in. The listener closes
  * after the first accepted answer, on `signal`, or after `timeoutMs`.
  */
-export async function startLoopback(expectedState: string, signal?: AbortSignal, timeoutMs = SIGN_IN_TIMEOUT_MS): Promise<Loopback> {
+export async function startLoopback(expectedState: string, signal?: AbortSignal, timeoutMs = SIGN_IN_TIMEOUT_MS, externalize?: Externalize): Promise<Loopback> {
   let accept!: (url: URL) => void;
   let refuse!: (err: Error) => void;
   const callback = new Promise<URL>((resolve, reject) => {
@@ -51,14 +63,17 @@ export async function startLoopback(expectedState: string, signal?: AbortSignal,
     refuse = reject;
   });
   callback.catch(() => undefined);
-  let redirectUri = '';
+  let redirectUri: string;
+  /** The Host values a request may carry. The listener's own are known as soon as it listens; the forwarded one is added when VS Code has made it. */
+  const hosts = new Set<string>();
   const server = http.createServer((req, res) => {
     const reply = (status: number, text: string) => {
       res.writeHead(status, HEADERS);
       res.end(PAGE(text));
     };
-    const url = new URL(req.url ?? '/', redirectUri);
-    if (req.method !== 'GET' || req.headers.host !== new URL(redirectUri).host || url.pathname !== CALLBACK_PATH) return reply(404, 'Not found.');
+    // Host and method first, then a parse that cannot throw on a request line such as `//` or `//x:99999/`.
+    const url = req.method === 'GET' && hosts.has(req.headers.host ?? '') ? parseTarget(req.url) : undefined;
+    if (url?.pathname !== CALLBACK_PATH) return reply(404, 'Not found.');
     if (!sameSecret(url.searchParams.get('state'), expectedState)) return reply(400, 'This answer does not belong to a sign-in CrewForge started. Close this tab and try again.');
     const failed = url.searchParams.get('error');
     if (failed) {
@@ -89,8 +104,43 @@ export async function startLoopback(expectedState: string, signal?: AbortSignal,
     close();
     throw err;
   }
-  redirectUri = `http://${LOOPBACK_HOST}:${(server.address() as AddressInfo).port}${CALLBACK_PATH}`;
+  const port = (server.address() as AddressInfo).port;
+  for (const name of LOOPBACK_NAMES) hosts.add(`${name}:${port}`);
+  try {
+    // Setting up a forward can take a while: Cancel and the time limit still end it.
+    redirectUri = await Promise.race([forwarded(`http://${LOOPBACK_HOST}:${port}${CALLBACK_PATH}`, externalize), callback.then(() => new Promise<never>(() => undefined))]);
+  } catch (err) {
+    close();
+    throw err;
+  }
+  hosts.add(new URL(redirectUri).host);
   const done = callback.finally(close);
   done.catch(() => undefined);
-  return { redirectUri, callback: done, close };
+  return { redirectUri, port, callback: done, close };
+}
+
+const NOT_LOOPBACK = 'CrewForge can sign in only where the browser reaches VS Code through a forwarded loopback port. This window forwards it elsewhere.';
+
+/** The redirect URI the browser reaches, which must still be a plain HTTP loopback callback. */
+async function forwarded(local: string, externalize?: Externalize): Promise<string> {
+  let uri: string;
+  try {
+    uri = externalize ? await externalize(local) : local;
+  } catch {
+    throw new OidcError('CrewForge could not forward the sign-in port to your browser.');
+  }
+  if (!isLoopbackCallback(uri)) throw new OidcError(NOT_LOOPBACK);
+  // The one string that was checked is the one sent in both requests.
+  return new URL(uri).href;
+}
+
+function isLoopbackCallback(uri: string): boolean {
+  if (!URL.canParse(uri) || /[?#]/.test(uri)) return false;
+  const url = new URL(uri);
+  return url.protocol === 'http:' && !url.username && !url.password && LOOPBACK_NAMES.has(url.hostname) && url.pathname === CALLBACK_PATH;
+}
+
+/** The request target as a URL, or undefined for one that is not a path (`//`, an absolute form). */
+function parseTarget(target: string | undefined): URL | undefined {
+  return target?.startsWith('/') && !target.startsWith('//') && URL.canParse(target, 'http://127.0.0.1') ? new URL(target, 'http://127.0.0.1') : undefined;
 }

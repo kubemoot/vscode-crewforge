@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROVIDER_ID } from '../src/identity/authProvider';
-import { confirmProvider, registerIdentity, signOut } from '../src/identity/register';
+import { confirmProvider, externalAddress, registerIdentity, signOut } from '../src/identity/register';
 import { currentProvider } from '../src/identity/runtime';
 import { connect } from '../src/connection';
-import { authenticationProviders, recorded, resetFake } from './vscodeFake';
+import { authenticationProviders, env, recorded, resetFake, Uri } from './vscodeFake';
 
 const secrets = () => {
   const kept = new Map<string, string>();
@@ -63,6 +63,24 @@ describe('signOut', () => {
     const getSessions = () => Promise.resolve([session('a', 'alice'), session('b', 'bob')]);
     await signOut({ getSessions, removeSession });
     expect(removeSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sign-in callback address', () => {
+  it('is the loopback URL itself in a local window', async () => {
+    expect(await externalAddress('http://127.0.0.1:5555/callback')).toBe('http://127.0.0.1:5555/callback');
+  });
+
+  it('is the address VS Code forwards the port to in a remote window', async () => {
+    const seen: string[] = [];
+    const real = env.asExternalUri;
+    env.asExternalUri = (uri) => (seen.push(uri.toString()), Promise.resolve(Uri.parse('http://localhost:61234/callback')));
+    try {
+      expect(await externalAddress('http://127.0.0.1:5555/callback')).toBe('http://localhost:61234/callback');
+      expect(seen).toEqual(['http://127.0.0.1:5555/callback']);
+    } finally {
+      env.asExternalUri = real;
+    }
   });
 });
 
