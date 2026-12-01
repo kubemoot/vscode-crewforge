@@ -2,6 +2,7 @@ import type * as https from 'node:https';
 import { KubeConfig, PortForward } from '@kubernetes/client-node';
 import { checkName } from '../k8s/paths';
 import { ConnectionError, KubeClient, KubeError, type KubeTransport } from '../k8s/request';
+import { SignInRequiredError } from '../identity/errors';
 import { listenForward, type LocalForward, type PodTunnel } from './forward';
 import { resolveTarget } from './target';
 
@@ -16,6 +17,14 @@ export interface CallerSettings {
   tokenServiceAccount: string;
   /** The audiences a minted token is bound to, for a crew that declares `tokenAudiences`. */
   tokenAudiences: string[];
+}
+
+/** Where a crew's sign-in token comes from, when its door checks people through an identity provider. */
+export interface BearerSource {
+  /** The ID token to send, undefined when the crew takes the Kubernetes token, or throws SignInRequiredError. */
+  bearer(): Promise<string | undefined>;
+  /** The provider's URL when the crew signs people in there. */
+  issuer(): Promise<string | undefined>;
 }
 
 /** How long a minted token lives, and how soon before its end a new one is minted. */
@@ -48,13 +57,24 @@ export class TokenSource {
   private minted?: { token: string; expiresAt: number };
   /** Whether the last request carried a token, to say what a refusal means. */
   sent = false;
+  /** Whether the last token was the person's sign-in at the crew's identity provider. */
+  signedIn = false;
 
   constructor(
     private readonly api: KubeTransport,
     private readonly config: Pick<KubeConfig, 'applyToHTTPSOptions'>,
     private readonly settings: CallerSettings,
     private readonly now: () => number = Date.now,
+    private readonly identity?: BearerSource,
   ) {}
+
+  /**
+   * Asks for the sign-in before a request is made, so a missing one surfaces as itself: an error
+   * thrown while a request is being prepared is reported as a failure of the kubeconfig.
+   */
+  async ready(): Promise<void> {
+    await this.identity?.bearer();
+  }
 
   get usesServiceAccount(): boolean {
     return this.settings.tokenServiceAccount.trim() !== '';
@@ -62,6 +82,12 @@ export class TokenSource {
 
   /** The `Authorization` header value, or undefined when the kubeconfig has no bearer token. */
   async authorization(): Promise<string | undefined> {
+    const idToken = await this.identity?.bearer();
+    this.signedIn = idToken !== undefined;
+    if (idToken !== undefined) {
+      this.sent = true;
+      return `Bearer ${idToken}`;
+    }
     const header = this.usesServiceAccount ? `Bearer ${await this.mint()}` : await this.fromKubeconfig();
     this.sent = header !== undefined;
     return header;
@@ -127,6 +153,8 @@ export interface GatewayContext {
   context: string;
   sentToken: boolean;
   serviceAccount?: string;
+  /** The provider the crew's people sign in at, when the token sent was their sign-in. */
+  signedInAt?: string;
 }
 
 /**
@@ -154,6 +182,9 @@ function refusalMessage(err: KubeError, where: GatewayContext): string | undefin
 }
 
 function unauthorizedMessage(where: GatewayContext): string {
+  if (where.signedInAt) {
+    return `The crew ${where.crew} did not accept your sign-in at ${where.signedInAt}. It may have expired, or the crew expects a token for another audience. Sign in again.`;
+  }
   if (where.serviceAccount) {
     return `The crew ${where.crew} did not accept the token minted for service account ${where.serviceAccount}. If the crew sets tokenAudiences, list them in the crewforge.tokenAudiences setting, and the account needs get on the Crew.`;
   }
@@ -188,8 +219,9 @@ export class GatewayClient implements GatewayTransport {
     private readonly crew: string,
     settings: CallerSettings,
     private readonly parts: GatewayParts = realParts,
+    private readonly identity?: BearerSource,
   ) {
-    this.tokens = new TokenSource(api, config, settings);
+    this.tokens = new TokenSource(api, config, settings, Date.now, identity);
     this.serviceAccount = settings.tokenServiceAccount.trim() || undefined;
   }
 
@@ -197,12 +229,18 @@ export class GatewayClient implements GatewayTransport {
 
   async request(method: string, path: string, body?: unknown, signal?: AbortSignal, headers?: Record<string, string>): Promise<string> {
     const { client } = await this.open();
-    return this.explained(() => client.request(method, path, body, signal, headers));
+    return this.explained(async () => {
+      await this.tokens.ready();
+      return client.request(method, path, body, signal, headers);
+    });
   }
 
   async stream(path: string, onChunk: (text: string) => void, signal: AbortSignal): Promise<void> {
     const { client } = await this.open();
-    return this.explained(() => client.stream(path, onChunk, signal));
+    return this.explained(async () => {
+      await this.tokens.ready();
+      return client.stream(path, onChunk, signal);
+    });
   }
 
   async close(): Promise<void> {
@@ -215,7 +253,9 @@ export class GatewayClient implements GatewayTransport {
     try {
       return await call();
     } catch (err) {
+      if (err instanceof SignInRequiredError) throw err;
       throw explainGateway(err, {
+        signedInAt: this.tokens.signedIn ? await this.identity?.issuer().catch(() => undefined) : undefined,
         namespace: this.namespace,
         crew: this.crew,
         context: this.config.getCurrentContext(),

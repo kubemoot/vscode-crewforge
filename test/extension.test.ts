@@ -17,6 +17,12 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.
 
 let api: FakeApi;
 let storage: string;
+/** An in-memory SecretStorage. */
+function fakeSecrets() {
+  const kept = new Map<string, string>();
+  return { get: (k: string) => Promise.resolve(kept.get(k)), store: (k: string, v: string) => Promise.resolve(void kept.set(k, v)) };
+}
+
 let subscriptions: { dispose(): unknown }[];
 let exported: CrewForgeApi;
 
@@ -28,7 +34,7 @@ beforeEach(() => {
   recorded.settings.set('crewforge.kubeconfig', api.kubeconfig);
   storage = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-ext-'));
   subscriptions = [];
-  exported = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions, workspaceState } as never);
+  exported = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions, workspaceState, secrets: fakeSecrets() } as never);
 });
 
 afterEach(() => {
@@ -66,7 +72,7 @@ describe('activate', () => {
     expect(workspaceState.get('crewforge.groupByNamespace')).toBe(true);
     for (const s of subscriptions) s.dispose();
     deactivate();
-    const again = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions: [], workspaceState } as never);
+    const again = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions: [], workspaceState, secrets: fakeSecrets() } as never);
     expect(again.crews.grouped).toBe(true);
     await run('crewforge.listFlat');
     expect(again.crews.grouped).toBe(false);

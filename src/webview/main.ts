@@ -78,6 +78,8 @@ const els = {
   input: $<HTMLTextAreaElement>('input'),
   send: $<HTMLButtonElement>('send'),
   note: $<HTMLParagraphElement>('note'),
+  signIn: $<HTMLDivElement>('signin'),
+  signInHelp: $<HTMLButtonElement>('signin-help'),
   menu: $<HTMLDetailsElement>('menu'),
   copy: $<HTMLButtonElement>('copy'),
   rename: $<HTMLButtonElement>('rename'),
@@ -117,6 +119,7 @@ els.input.addEventListener('input', () => {
   autoGrow();
   renderSend();
 });
+$('signin-btn').addEventListener('click', () => vscode.postMessage({ type: 'signIn' }));
 $('toggle').addEventListener('click', () => els.sidebar.classList.toggle('hidden'));
 $('new').addEventListener('click', () => vscode.postMessage({ type: 'new' }));
 els.copy.addEventListener('click', () => vscode.postMessage({ type: 'copy' }));
@@ -202,10 +205,18 @@ function submit(fromButton: boolean): void {
 /** What the input offers now: Stop while a turn runs, Send once there is text and the crew can take it, and why not when it cannot. */
 function inputState(): { stop: boolean; canSend: boolean; note?: string } {
   if (state?.view.busy) return { stop: true, canSend: false, note: 'The crew is answering' };
+  const signIn = signInNote();
+  if (signIn) return { stop: false, canSend: false, note: signIn };
   const availability = state?.availability;
   if (availability && availability.state !== 'ready') return { stop: false, canSend: false, note: availability.reason };
   const ahead = queuedAhead();
   return { stop: false, canSend: els.input.value.trim() !== '', note: ahead === undefined ? freshNote() : queueNote(ahead) };
+}
+
+/** Says why a question cannot be sent yet when the crew checks who is asking and this person has not signed in. */
+function signInNote(): string | undefined {
+  const identity = state?.identity;
+  return identity?.mode === 'oidc' && !identity.signedIn ? 'This crew checks who is asking. Sign in to ask it.' : undefined;
 }
 
 /** How many questions wait ahead of the question of the conversation shown, when the crew says it waits in its queue. */
@@ -230,6 +241,9 @@ function renderSend(): void {
   els.send.title = iconTip(sendTip);
   els.send.setAttribute('aria-label', sendTip.label);
   els.send.classList.toggle('stop', input.stop);
+  els.signIn.hidden = signInNote() === undefined;
+  const identity = state?.identity;
+  if (identity?.mode === 'oidc') els.signInHelp.title = `${iconTip(CHAT.signInHelp)}. Provider: ${identity.issuerURL}`;
   els.note.hidden = !input.note;
   els.note.textContent = input.note ?? '';
 }

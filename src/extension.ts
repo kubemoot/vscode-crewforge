@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { connect, type Connection } from './connection';
+import { registerIdentity } from './identity/register';
 import { loadKubeconfig } from './k8s/kubeconfig';
 import type { CrewSummary } from './k8s/crews';
 import { canAnswer } from './k8s/crewState';
@@ -84,6 +85,7 @@ export interface CrewForgeApi {
 }
 
 export function activate(context: vscode.ExtensionContext): CrewForgeApi {
+  registerIdentity(context);
   const store = new ConversationStore(path.join(context.globalStorageUri.fsPath, 'conversations'));
   const tree = new CrewTreeProvider();
   void guard(() => setGrouping(context, tree, context.workspaceState.get<boolean>(GROUP_BY_NAMESPACE, false)));

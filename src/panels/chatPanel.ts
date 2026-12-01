@@ -7,6 +7,7 @@ import { DEFAULT_TIMING } from '../discussion/client';
 import { ConversationEvents, type ConversationNews } from '../discussion/events';
 import { isActive, readConversationState, waitingTurn, type ConversationStatus, type RemoteState } from '../discussion/remoteState';
 import { ChatSession, type SessionView } from '../discussion/session';
+import type { IdentityView } from '../identity/crewIdentity';
 import { KubeError, type KubeTransport } from '../k8s/request';
 import { titleOf } from '../crew/displayName';
 import type { CrewSummary } from '../k8s/crews';
@@ -221,6 +222,7 @@ export class ChatPanel {
   /** What each message from the page does, by type. */
   private readonly handlers: { [K in WebviewMessage['type']]: (m: Extract<WebviewMessage, { type: K }>) => unknown } = {
     ready: () => this.onReady(),
+    signIn: () => this.signIn(),
     shown: (m) => {
       this.shownText = messageText(m.text);
     },
@@ -268,7 +270,39 @@ export class ChatPanel {
     if (this.pageReady) void this.sendPrefill();
   }
 
+  /** Reads whether the crew signs people in and whether this person has; a failed read leaves the page as it was. */
+  private async readIdentity(): Promise<void> {
+    const identity = this.connection.identity;
+    if (!identity || this.disposed) return;
+    try {
+      this.identityView = await identity.view(this.crew.namespace, this.crew.name);
+    } catch {
+      return;
+    }
+    await this.post(this.session.view);
+  }
+
+  /** Signs the person in at the crew's identity provider, then shows that the question can be asked. */
+  private async signIn(): Promise<void> {
+    try {
+      const identity = this.connection.identity;
+      if (identity) {
+        await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Signing in for ${this.crew.name}: finish in your browser`, cancellable: true }, (_progress, token) => {
+          const stop = new AbortController();
+          token.onCancellationRequested(() => stop.abort());
+          return identity.signIn(this.crew.namespace, this.crew.name, stop.signal);
+        });
+      }
+    } finally {
+      await this.readIdentity();
+    }
+  }
+
+  private identityWatch?: { dispose(): unknown };
+
   private async onReady(): Promise<void> {
+    this.identityWatch ??= this.connection.identity?.onDidChange(() => void this.readIdentity());
+    void this.readIdentity();
     await this.post(this.session.view);
     this.pageReady = true;
     await this.sendPrefill();
@@ -460,6 +494,8 @@ export class ChatPanel {
     else this.session.load(newConversation(this.connection.context, this.crew.namespace, this.crew.name));
   }
 
+  /** How the crew's door knows who is asking, once read; undefined when there is no way to read it. */
+  private identityView?: IdentityView;
   private history: ConversationMeta[] = [];
   /** The crew's availability, once read; undefined when there is no way to read it. */
   private availability?: CrewAvailability;
@@ -481,6 +517,7 @@ export class ChatPanel {
     const turnEnded = this.wasBusy && !view.busy;
     this.wasBusy = view.busy;
     if (turnEnded) {
+      void this.readIdentity();
       void this.readAvailability?.();
       const shown = this.session.view.conversation.conversationId;
       if (shown) void this.readStates([shown]);
@@ -497,6 +534,7 @@ export class ChatPanel {
       about: crewAbout(this.crew),
       links,
       availability: this.availability,
+      identity: this.identityView,
       fresh: [...this.fresh],
       states: Object.fromEntries(this.states),
       queued: Object.fromEntries(this.queued),
@@ -506,6 +544,7 @@ export class ChatPanel {
 
   private dispose(): void {
     this.disposed = true;
+    this.identityWatch?.dispose();
     clearTimeout(this.statesTimer);
     if (this.availabilityTimer) clearInterval(this.availabilityTimer);
     this.session.stop();
@@ -561,6 +600,7 @@ export class ChatPanel {
       </details>
     </header>
     <div class="messages" id="messages"></div>
+    <div class="sign-in-bar" id="signin" hidden><button type="button" class="primary" id="signin-btn"${iconAttrs(CHAT.signIn)}>Sign in</button><button type="button" class="help-btn" id="signin-help"${iconAttrs(CHAT.signInHelp)}>i</button></div>
     <p class="input-note" id="note" role="status" hidden></p>
     <form class="input-area" id="form">
       <textarea id="input" rows="1" placeholder="Ask the crew a question..."${tipAttrs(CHAT_TEXT.input)}${htmlAttribute('aria-label', CHAT.question.label)}></textarea>
