@@ -249,8 +249,10 @@ export function retryDelayMs(status: number, retryAfter: string | undefined, att
 /** The `message` of a Kubernetes Status body, or the raw text when it is not one. */
 export function statusMessage(body: string): string {
   try {
-    const parsed = JSON.parse(body) as { message?: unknown };
+    const parsed = JSON.parse(body) as { message?: unknown; error?: unknown };
     if (typeof parsed.message === 'string' && parsed.message) return parsed.message;
+    // A Moot's or crew's door answers `{"error":"..."}`, not a Status.
+    if (typeof parsed.error === 'string' && parsed.error) return parsed.error;
   } catch {
     // Not a Status object.
   }

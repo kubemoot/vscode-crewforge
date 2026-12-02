@@ -4,7 +4,7 @@ import { KubeError } from '../src/k8s/request';
 import type { KubeClient } from '../src/k8s/request';
 import { YamlCommands } from '../src/views/yamlCommands';
 import { CrewTreeProvider, type CrewNode } from '../src/views/crewTree';
-import { groupByNamespace, mootDescription, mootTooltip } from '../src/views/treeModel';
+import { askPickEntries, askPickHeading, groupByNamespace, mootDescription, mootTooltip } from '../src/views/treeModel';
 import { FakeCluster, obj } from './fakeCluster';
 import { recorded, resetFake } from './vscodeFake';
 
@@ -108,6 +108,22 @@ describe('Moot rows', () => {
     const groups = groupByNamespace([], [{ ...summary, namespace: 'b' }]);
     expect(groups).toEqual([{ namespace: 'b', crews: [], moot: { ...summary, namespace: 'b' } }]);
     expect(groupByNamespace([{ name: 'c', namespace: 'a', ready: true, phase: 'Ready' }])).toEqual([{ namespace: 'a', crews: [{ name: 'c', namespace: 'a', ready: true, phase: 'Ready' }] }]);
+  });
+});
+
+describe('the Ask picker', () => {
+  const crew = (name: string, namespace: string) => ({ name, namespace, ready: true, phase: 'Ready' });
+  const mootOf = (namespace: string, extra: Record<string, unknown> = {}) => ({ name: 'moot', namespace, ready: true, doorAddress: 'http://d', conditions: [], crews: 1, ...extra });
+
+  it('lists each namespace with its Moot, then its crews, and leaves out a namespace with no crew', () => {
+    const entries = askPickEntries([crew('b2', 'b'), crew('b1', 'b'), crew('a1', 'a')], [mootOf('b'), mootOf('empty')]);
+    expect(entries.map((e) => (e.kind === 'namespace' ? e.label : e.crew.name))).toEqual(['a', 'a1', 'b · Moot Ready', 'b1', 'b2']);
+  });
+
+  it('says how the Moot stands in the heading', () => {
+    expect(askPickHeading({ namespace: 'x', crews: [] })).toBe('x');
+    expect(askPickHeading({ namespace: 'x', crews: [], moot: mootOf('x', { ready: false }) })).toBe('x · Moot Not ready');
+    expect(askPickHeading({ namespace: 'x', crews: [], moot: mootOf('x', { ready: false, doorAddress: undefined }) })).toBe('x · Moot Starting');
   });
 });
 

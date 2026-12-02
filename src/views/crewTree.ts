@@ -73,6 +73,11 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     return this.crews;
   }
 
+  /** The Moots from the last load, for pickers. */
+  get knownMoots(): MootSummary[] {
+    return this.moots;
+  }
+
   async getChildren(node?: CrewNode): Promise<CrewNode[]> {
     if (!node) return this.reading.track(() => this.loadRoot());
     if (node.kind === 'namespace') return [...(node.group.moot ? [{ kind: 'moot' as const, moot: node.group.moot }] : []), ...node.group.crews.map((crew) => ({ kind: 'crew' as const, crew }))];

@@ -166,6 +166,8 @@ export class MemoryRelay {
     private readonly maxBytes = MEMORY_MAX_BYTES,
   ) {
     this.tokens = new TokenSource(api, config, settings);
+    // The memory service is not a Moot door: it only ever takes the caller's Kubernetes token.
+    this.tokens.bind({ kind: 'kubernetes' });
     this.serviceAccount = settings.tokenServiceAccount.trim() || undefined;
   }
 

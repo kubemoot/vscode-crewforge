@@ -70,6 +70,7 @@ export class FakeStatusBarItem {
   }
 }
 export const ConfigurationTarget = { Global: 1 } as const;
+export const QuickPickItemKind = { Separator: -1, Default: 0 } as const;
 
 export class TreeItem {
   description?: string;

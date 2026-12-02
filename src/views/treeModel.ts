@@ -37,11 +37,31 @@ export function groupByNamespace(crews: CrewSummary[], moots: MootSummary[] = []
     .map(([namespace, list]) => ({ namespace, crews: [...list].sort(byTitle), ...(byNamespace.has(namespace) ? { moot: byNamespace.get(namespace) } : {}) }));
 }
 
+/** How a Moot stands, in a word. */
+function mootState(moot: MootSummary): string {
+  if (moot.ready) return 'Ready';
+  return moot.doorAddress ? 'Not ready' : 'Starting';
+}
+
+/** One line of the Ask picker: a namespace with its Moot, then the crews under it. */
+export type AskPickEntry = { kind: 'namespace'; label: string } | { kind: 'crew'; crew: CrewSummary };
+
+/** What a namespace's heading in the Ask picker says: the namespace, then its Moot and how it stands, or that it has none. */
+export function askPickHeading(group: NamespaceGroup): string {
+  if (!group.moot) return group.namespace;
+  return `${group.namespace} · Moot ${mootState(group.moot)}`;
+}
+
+/** The Ask picker's lines as the dashboard's selector orders them: each namespace with its Moot, then its crews. */
+export function askPickEntries(crews: CrewSummary[], moots: MootSummary[]): AskPickEntry[] {
+  return groupByNamespace(crews, moots)
+    .filter((group) => group.crews.length > 0)
+    .flatMap((group): AskPickEntry[] => [{ kind: 'namespace', label: askPickHeading(group) }, ...group.crews.map((crew): AskPickEntry => ({ kind: 'crew', crew }))]);
+}
+
 /** What the Moot row says beside its name: how it stands, its crews and, in the flat list, its namespace. */
 export function mootDescription(moot: MootSummary, flat = false): string {
-  let state = 'Starting';
-  if (moot.ready) state = 'Ready';
-  else if (moot.doorAddress) state = 'Not ready';
+  const state = mootState(moot);
   const crews = moot.crews === 1 ? '1 crew' : `${moot.crews} crews`;
   return [flat ? moot.namespace : '', state, crews].filter(Boolean).join(' · ');
 }

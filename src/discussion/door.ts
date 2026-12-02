@@ -1,6 +1,6 @@
 import { checkName } from '../k8s/paths';
-import type { KubeTransport } from '../k8s/request';
-import { MootDirectory, type MootObject } from '../k8s/moot';
+import { KubeError, type KubeTransport } from '../k8s/request';
+import { MootDirectory, type MootObject, type MootState } from '../k8s/moot';
 import { GATEWAY_PORT, resolveServiceTarget, type Target } from './target';
 
 /**
@@ -44,14 +44,25 @@ export function serviceOfAddress(address: string, namespace: string): { service:
   return { service: MOOT_DOOR_SERVICE, port };
 }
 
-/** The hint added to a missing crew gateway when the namespace's Moot could not be read. */
-const UNREADABLE_HINT = " If the namespace has a Moot, your account may not read it: the door's address is in the Moot's status, so it needs get on moots.";
-
 /** What is missing when the Service of a door is not in the namespace, in plain words. */
-function missingText(door: DoorService & { unreadable?: boolean }, namespace: string, crew: string): string {
+function missingText(door: DoorService, namespace: string, crew: string): string {
   if (door.kind === 'moot') return `The Moot's door Service ${door.service} is not in namespace ${namespace}. Check that the Moot is Ready.`;
-  const hint = door.unreadable ? UNREADABLE_HINT : '';
-  return `Crew ${crew} has no gateway service ${door.service} in namespace ${namespace}. Check that the crew is Ready and the namespace is right.${hint}`;
+  return `Crew ${crew} has no gateway service ${door.service} in namespace ${namespace}. Check that the crew is Ready and the namespace is right.`;
+}
+
+/** What a person is told when their account may not read the Moot: nothing was sent anywhere. */
+export function mootUnreadable(namespace: string): MootUnreadableError {
+  return new MootUnreadableError(
+    `Your account may not read the Moot of namespace ${namespace}, so CrewForge cannot tell where its door is or how it checks who is asking, and sent nothing. You need get on moots in ${namespace}.`,
+  );
+}
+
+/** A 403 on reading the Moot, kept apart from a refused port-forward, which has its own words. */
+export class MootUnreadableError extends KubeError {
+  constructor(message: string) {
+    super(message, 403);
+    this.name = 'MootUnreadableError';
+  }
 }
 
 /**
@@ -65,17 +76,32 @@ export class Doors {
     readonly moots: MootDirectory = new MootDirectory(api),
   ) {}
 
-  /** The Service that answers for the crew. Throws, in plain words, for a Moot whose door has no address yet. */
-  async service(namespace: string, crew: string): Promise<DoorService & { unreadable?: boolean }> {
+  /** The Service that answers for the crew. Throws, in plain words, for a Moot whose door has no address yet or that the account may not read. */
+  async service(namespace: string, crew: string): Promise<DoorService> {
     const ns = checkName('namespace', namespace);
-    const state = await this.moots.state(ns);
+    return this.serviceFor(await this.moots.state(ns), ns, crew);
+  }
+
+  /** The Service that answers for the crew, by one reading of the Moot the caller already holds. */
+  serviceFor(state: MootState, namespace: string, crew: string): DoorService {
+    const ns = checkName('namespace', namespace);
+    if (state.kind === 'unreadable') throw mootUnreadable(ns);
     if (state.kind === 'moot') return { kind: 'moot', ...this.mootService(state.moot, ns) };
-    return { kind: 'crew', service: `${checkName('crew', crew)}-discussion`, port: GATEWAY_PORT, ...(state.kind === 'unreadable' ? { unreadable: true } : {}) };
+    return { kind: 'crew', service: `${checkName('crew', crew)}-discussion`, port: GATEWAY_PORT };
   }
 
   /** A ready pod behind the crew's door, and the container port its Service leads to. */
   async target(namespace: string, crew: string): Promise<Target> {
-    const door = await this.service(namespace, crew);
+    return this.targetFor(await this.moots.state(checkName('namespace', namespace)), namespace, crew);
+  }
+
+  /**
+   * A ready pod behind the crew's door, from one reading of the Moot the caller holds, so the door
+   * and the identity chosen for it come from the same answer. A Moot that could not be read (403)
+   * names no door at all: a crew's own gateway is used only when the read says there is no Moot.
+   */
+  async targetFor(state: MootState, namespace: string, crew: string): Promise<Target> {
+    const door = this.serviceFor(state, namespace, crew);
     return resolveServiceTarget(this.api, {
       namespace,
       service: door.service,

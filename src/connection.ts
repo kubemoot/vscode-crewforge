@@ -63,7 +63,7 @@ export function connect(contextOverride?: string): Connection {
     identity,
     doors,
     gateway: (namespace, crew) =>
-      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && bearerSourceFor(identity, namespace, crew), doors),
+      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && bearerSourceFor(identity, crew), doors),
   };
 }
 

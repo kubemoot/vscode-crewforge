@@ -42,6 +42,7 @@ import { IGNORED_GLOB } from './source/ignored';
 import { SourceActions } from './source/sourceActions';
 import { ConversationStore } from './store/conversations';
 import { CrewTreeProvider, type CrewNode } from './views/crewTree';
+import { askPickEntries } from './views/treeModel';
 import { ExplorerCrews } from './views/explorer';
 import { MANIFEST_SCHEME, ManifestDocuments } from './views/manifestDocuments';
 import { SchemaProvider } from './schema/schemaProvider';
@@ -476,11 +477,13 @@ export class Commands {
   }
 
   private async pickCrew(): Promise<CrewSummary | undefined> {
-    const choice = await vscode.window.showQuickPick(
-      this.tree.known.map((crew) => ({ label: crew.name, description: crewPickState(crew), crew })),
-      { placeHolder: this.tree.known.length ? 'Ask which crew?' : 'No crews loaded; refresh the Deployed Crews view first' },
+    const items = askPickEntries(this.tree.known, this.tree.knownMoots).map((entry) =>
+      entry.kind === 'namespace'
+        ? { label: entry.label, kind: vscode.QuickPickItemKind.Separator as const }
+        : { label: entry.crew.name, description: crewPickState(entry.crew), crew: entry.crew },
     );
-    return choice?.crew;
+    const choice = await vscode.window.showQuickPick(items, { placeHolder: this.tree.known.length ? 'Ask which crew?' : 'No crews loaded; refresh the Deployed Crews view first' });
+    return choice && 'crew' in choice ? choice.crew : undefined;
   }
 }
 
@@ -506,11 +509,11 @@ async function showCrewBundleYaml(documents: LiveDocuments, node?: CrewNode): Pr
   if (node?.kind === 'crew') return documents.show({ kind: 'bundle', namespace: node.crew.namespace, crew: node.crew.name });
 }
 
-/** A crew's namespace and phase for the picker, with what a crew that cannot answer is waiting for. */
+/** A crew's phase for the picker, under its namespace's heading, with what a crew that cannot answer is waiting for. */
 function crewPickState(crew: CrewSummary): string {
   const answer = canAnswer(crew);
   const waiting = !answer.ok && answer.kind === 'capacity' ? ` · ${answer.reason}` : '';
-  return `${crew.namespace} · ${crew.phase}${waiting}`;
+  return `${crew.phase}${waiting}`;
 }
 
 /** A crew known only from a saved conversation, before the Deployed Crews view has loaded it. */
