@@ -284,6 +284,7 @@ describe('error text', () => {
   it('reads the message of a Status, or the raw text', () => {
     expect(statusMessage('{"message":"denied"}')).toBe('denied');
     expect(statusMessage('plain text\n')).toBe('plain text');
+    expect(statusMessage('{"error":"no conversation"}')).toBe('no conversation');
     expect(statusMessage('{"message":""}')).toBe('{"message":""}');
   });
 

@@ -29,15 +29,13 @@ function text(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
 }
 
-/** What the gateway client asks of a crew's sign-in: the bearer to send, and the provider it is from for a message. */
-export function bearerSourceFor(identity: Pick<CrewIdentity, 'bearer' | 'accessFor'>, namespace: string, crew: string) {
-  return {
-    bearer: () => identity.bearer(namespace, crew),
-    issuer: async () => {
-      const access = await identity.accessFor(namespace, crew);
-      return access.kind === 'oidc' ? access.target.issuerURL : undefined;
-    },
-  };
+/**
+ * What the gateway client asks of a crew's sign-in: the bearer to send for the access the client
+ * already read from the Moot. It never reads the Moot itself, so the token and the door it goes to
+ * come from one answer.
+ */
+export function bearerSourceFor(identity: Pick<CrewIdentity, 'bearerFor'>, crew: string) {
+  return { bearer: (access: CrewAccess) => identity.bearerFor(access, crew) };
 }
 
 /** What a person's sign-in is, as far as the code that sends the token needs: no session can be read or made without it. */
@@ -95,7 +93,11 @@ export class CrewIdentity {
    * that takes the Kubernetes token. Throws SignInRequiredError when there is no sign-in.
    */
   async bearer(namespace: string, crew: string): Promise<string | undefined> {
-    const access = await this.accessFor(namespace, crew);
+    return this.bearerFor(await this.accessFor(namespace, crew), crew);
+  }
+
+  /** The same, for an access the caller already read, so no second read of the Moot can disagree with it. */
+  async bearerFor(access: CrewAccess, crew: string): Promise<string | undefined> {
     if (access.kind === 'blocked') throw new OidcError(access.reason);
     if (access.kind !== 'oidc') return undefined;
     const session = await this.sessions.sessionFor(access.target, this.clientId());

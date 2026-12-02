@@ -120,13 +120,13 @@ describe('CrewIdentity', () => {
     expect(dispose).toHaveBeenCalled();
   });
 
-  it('gives the gateway client the bearer and the issuer of the crew, per access mode', async () => {
-    const oidcSource = bearerSourceFor(setup(mootWith({ oidc })).identity, 'team-a', 'demo');
-    expect(await oidcSource.bearer()).toBe('id-token');
-    expect(await oidcSource.issuer()).toBe('https://idp.test/dex');
-    const kube = bearerSourceFor(setup(mootWith({})).identity, 'team-a', 'demo');
-    expect(await kube.bearer()).toBeUndefined();
-    expect(await kube.issuer()).toBeUndefined();
+  it('gives the gateway client the bearer for an access it already read, and reads no Moot itself', async () => {
+    const a = setup(mootWith({ oidc }));
+    const source = bearerSourceFor(a.identity, 'demo');
+    expect(await source.bearer(accessOf(JSON.parse(mootWith({ oidc }))))).toBe('id-token');
+    expect(await source.bearer({ kind: 'kubernetes' })).toBeUndefined();
+    await expect(source.bearer({ kind: 'blocked', reason: 'no audience' })).rejects.toThrow('no audience');
+    expect(a.api.calls).toHaveLength(0);
   });
 
   it('puts no token in the sign-in error message', () => {

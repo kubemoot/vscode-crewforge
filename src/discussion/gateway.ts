@@ -2,8 +2,10 @@ import type * as https from 'node:https';
 import { KubeConfig, PortForward } from '@kubernetes/client-node';
 import { checkName } from '../k8s/paths';
 import { ConnectionError, KubeClient, KubeError, type KubeTransport } from '../k8s/request';
-import { SignInRequiredError } from '../identity/errors';
-import { Doors } from './door';
+import { OidcError, SignInRequiredError } from '../identity/errors';
+import { accessOf, type CrewAccess } from '../identity/crewIdentity';
+import { readMoot, type MootState } from '../k8s/moot';
+import { Doors, MootUnreadableError } from './door';
 import { listenForward, type LocalForward, type PodTunnel } from './forward';
 import { resolveTarget } from './target';
 
@@ -22,10 +24,8 @@ export interface CallerSettings {
 
 /** Where a crew's sign-in token comes from, when its door checks people through an identity provider. */
 export interface BearerSource {
-  /** The ID token to send, undefined when the crew takes the Kubernetes token, or throws SignInRequiredError. */
-  bearer(): Promise<string | undefined>;
-  /** The provider's URL when the crew signs people in there. */
-  issuer(): Promise<string | undefined>;
+  /** The ID token to send for how the door checks callers, undefined when it takes the Kubernetes token, or throws SignInRequiredError. */
+  bearer(access: CrewAccess): Promise<string | undefined>;
 }
 
 /** How long a minted token lives, and how soon before its end a new one is minted. */
@@ -60,6 +60,17 @@ export class TokenSource {
   sent = false;
   /** Whether the last token was the person's sign-in at the crew's identity provider. */
   signedIn = false;
+  /** How the door the forward leads to checks callers, read from the same Moot that chose the door. Until bound, nothing is sent. */
+  private access: CrewAccess = { kind: 'blocked', reason: 'CrewForge has not yet read how the door checks who is asking, so it sent nothing.' };
+
+  /** The one reading of the door's access, bound when the forward opens, and the issuer of it when people sign in. */
+  bind(access: CrewAccess): void {
+    this.access = access;
+  }
+
+  get issuer(): string | undefined {
+    return this.access.kind === 'oidc' ? this.access.target.issuerURL : undefined;
+  }
 
   constructor(
     private readonly api: KubeTransport,
@@ -74,7 +85,16 @@ export class TokenSource {
    * thrown while a request is being prepared is reported as a failure of the kubeconfig.
    */
   async ready(): Promise<void> {
-    await this.identity?.bearer();
+    await this.idToken();
+  }
+
+  /** The person's sign-in for a door that signs people in; never falls back to the Kubernetes token for one. */
+  private async idToken(): Promise<string | undefined> {
+    const access = this.access;
+    if (access.kind === 'blocked') throw new OidcError(access.reason);
+    if (access.kind === 'kubernetes') return undefined;
+    if (!this.identity) throw new OidcError(`The Moot signs people in at ${access.target.issuerURL}, and CrewForge has no sign-in here, so it sent nothing.`);
+    return this.identity.bearer(access);
   }
 
   get usesServiceAccount(): boolean {
@@ -83,7 +103,7 @@ export class TokenSource {
 
   /** The `Authorization` header value, or undefined when the kubeconfig has no bearer token. */
   async authorization(): Promise<string | undefined> {
-    const idToken = await this.identity?.bearer();
+    const idToken = await this.idToken();
     this.signedIn = idToken !== undefined;
     if (idToken !== undefined) {
       this.sent = true;
@@ -156,6 +176,8 @@ export interface GatewayContext {
   serviceAccount?: string;
   /** The provider the crew's people sign in at, when the token sent was their sign-in. */
   signedInAt?: string;
+  /** Which door answered: the namespace's Moot, or a crew's own gateway; a crew's own when not said. */
+  door?: 'moot' | 'crew';
 }
 
 /**
@@ -173,24 +195,29 @@ export function explainGateway(err: unknown, where: GatewayContext): unknown {
   return message ? new KubeError(message, err.status, err.detail) : err;
 }
 
+/** The door as a noun phrase, as kmctl says it. */
+function doorName(where: GatewayContext): string {
+  return where.door === 'moot' ? `The Moot door of namespace ${where.namespace}` : `The crew ${where.crew}`;
+}
+
 function refusalMessage(err: KubeError, where: GatewayContext): string | undefined {
   if (err.status === 401) return unauthorizedMessage(where);
-  if (err.status === 403) return `The crew ${where.crew} refused your identity. Using a crew needs get on the Crew ${where.crew} in ${where.namespace}.`;
+  if (err.status === 403) return `${doorName(where)} refused your identity. Using a crew needs get on the Crew ${where.crew} in ${where.namespace}.`;
   if (err.status === 404 && /conversation not found/i.test(err.detail ?? '')) {
-    return `Conversation not found on crew ${where.crew}. It does not exist, has expired, or belongs to another caller.`;
+    return `No conversation with that id that you may see on crew ${where.crew}. It does not exist, has expired, or belongs to another caller.`;
   }
   return undefined;
 }
 
 function unauthorizedMessage(where: GatewayContext): string {
   if (where.signedInAt) {
-    return `The crew ${where.crew} did not accept your sign-in at ${where.signedInAt}. It may have expired, or the crew expects a token for another audience. Sign in again.`;
+    return `${doorName(where)} did not accept your sign-in at ${where.signedInAt}. It may have expired, or the crew expects a token for another audience. Sign in again.`;
   }
   if (where.serviceAccount) {
-    return `The crew ${where.crew} did not accept the token minted for service account ${where.serviceAccount}. If the crew sets tokenAudiences, list them in the crewforge.tokenAudiences setting, and the account needs get on the Crew.`;
+    return `${doorName(where)} did not accept the token minted for service account ${where.serviceAccount}. If the crew sets tokenAudiences, list them in the crewforge.tokenAudiences setting, and the account needs get on the Crew.`;
   }
   if (where.sentToken) {
-    return `The crew ${where.crew} did not accept your Kubernetes token. It may have expired; get a fresh kubeconfig. A kubeconfig token cannot carry an audience, so for a crew that sets tokenAudiences use the crewforge.tokenServiceAccount setting.`;
+    return `${doorName(where)} did not accept your Kubernetes token. It may have expired; get a fresh kubeconfig. A kubeconfig token cannot carry an audience, so for a crew that sets tokenAudiences use the crewforge.tokenServiceAccount setting.`;
   }
   return `The crew ${where.crew} requires a Kubernetes token, and your kubeconfig has none (it signs in with a client certificate). Set the crewforge.tokenServiceAccount setting to NAMESPACE/NAME of a ServiceAccount you may create tokens for.`;
 }
@@ -212,6 +239,8 @@ const realParts: GatewayParts = { tunnel: (config) => new PortForward(config) };
 export class GatewayClient implements GatewayTransport {
   private opened?: Promise<{ forward: LocalForward; client: KubeClient }>;
   private readonly tokens: TokenSource;
+  /** Which door the open forward leads to. */
+  private door?: 'moot' | 'crew';
 
   constructor(
     private readonly api: KubeTransport,
@@ -220,7 +249,7 @@ export class GatewayClient implements GatewayTransport {
     private readonly crew: string,
     settings: CallerSettings,
     private readonly parts: GatewayParts = realParts,
-    private readonly identity?: BearerSource,
+    identity?: BearerSource,
     /** Where doors are found: the namespace's Moot when it has one. Without it the crew's own gateway is used. */
     private readonly doors?: Doors,
   ) {
@@ -258,7 +287,8 @@ export class GatewayClient implements GatewayTransport {
     } catch (err) {
       if (err instanceof SignInRequiredError) throw err;
       throw explainGateway(err, {
-        signedInAt: this.tokens.signedIn ? await this.identity?.issuer().catch(() => undefined) : undefined,
+        signedInAt: this.tokens.signedIn ? this.tokens.issuer : undefined,
+        door: this.door,
         namespace: this.namespace,
         crew: this.crew,
         context: this.config.getCurrentContext(),
@@ -266,6 +296,11 @@ export class GatewayClient implements GatewayTransport {
         serviceAccount: this.serviceAccount,
       });
     }
+  }
+
+  /** The namespace's Moot, read fresh; a client with no doors has no Moot to read. */
+  private readState(): Promise<MootState> {
+    return this.doors ? readMoot(this.api, this.namespace) : Promise.resolve({ kind: 'none' });
   }
 
   /** Opens the forward once; a failed open is forgotten so the next call tries again. */
@@ -279,9 +314,15 @@ export class GatewayClient implements GatewayTransport {
 
   private async openNow(): Promise<{ forward: LocalForward; client: KubeClient }> {
     if (this.serviceAccount) parseServiceAccount(this.serviceAccount);
-    const target = await (this.doors?.target(this.namespace, this.crew) ?? resolveTarget(this.api, this.namespace, this.crew)).catch((err: unknown) => {
+    // The Moot is read once, and that one answer chooses both the door and how to sign in at it, so
+    // a Moot that changes between two reads can never pair a Kubernetes token with a crew gateway.
+    const state = await this.readState();
+    const access = accessOf(state.kind === 'moot' ? state.moot : undefined);
+    const target = await (this.doors?.targetFor(state, this.namespace, this.crew) ?? resolveTarget(this.api, this.namespace, this.crew)).catch((err: unknown) => {
       throw explainForward(err, this.namespace);
     });
+    this.tokens.bind(access);
+    this.door = state.kind === 'moot' ? 'moot' : 'crew';
     const forward = await listenForward(this.parts.tunnel(this.config), this.namespace, target.pod, target.port);
     const config = new GatewayConfig(this.config.getCurrentContext(), forward.port, this.tokens);
     return { forward, client: new KubeClient(config) };
@@ -290,7 +331,7 @@ export class GatewayClient implements GatewayTransport {
 
 /** A refusal to read the Service or its pods, said as what the port-forward needs. */
 function explainForward(err: unknown, namespace: string): unknown {
-  if (err instanceof KubeError && err.status === 403) {
+  if (err instanceof KubeError && err.status === 403 && !(err instanceof MootUnreadableError)) {
     return new KubeError(`Your account may not reach the crew's gateway. The port-forward needs get on services, list on pods, and create on pods/portforward in ${namespace}.`, 403, err.detail);
   }
   return err;

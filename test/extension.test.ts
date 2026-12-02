@@ -122,9 +122,10 @@ describe('commands', () => {
   it('askCrew without a crew offers the loaded crews, and does nothing when none is picked', async () => {
     const provider = recorded.treeViews[0].options.treeDataProvider as { getChildren: () => Promise<unknown> };
     await provider.getChildren();
-    recorded.quickPicks.push((items: { crew: unknown }[]) => items[0]);
+    recorded.quickPicks.push((items: { crew?: unknown }[]) => items.find((i) => i.crew));
     await run('crewforge.askCrew');
     expect(recorded.panels).toHaveLength(1);
+    expect(recorded.quickPickPlaceholders.at(-1)).toBe('Ask which crew?');
     recorded.quickPicks.push(undefined);
     await run('crewforge.askCrew');
     expect(recorded.panels).toHaveLength(1);
@@ -138,7 +139,7 @@ describe('commands', () => {
       document: { uri: Uri.file('/w/src/app.ts'), languageId: 'typescript', getText: (range) => (range === 'sel' ? 'const a = 1;' : 'everything') },
       selection: 'sel',
     };
-    recorded.quickPicks.push((items: { crew: unknown }[]) => items[0]);
+    recorded.quickPicks.push((items: { crew?: unknown }[]) => items.find((i) => i.crew));
     await run('crewforge.askAboutSelection');
     const panel = recorded.panels[0];
     expect(panel.title).toMatch(/^Ask /);
