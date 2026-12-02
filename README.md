@@ -150,19 +150,20 @@ port-forward` does, and sends your kubeconfig's bearer token with each request. 
 service proxy would strip it.) The door is the namespace's Moot door: CrewForge reads the Moot's
 `status.doorAddress` and forwards to that Service, and every request names the crew it asks
 (`/api/v1/discussions/<crew>`). The Moot's `spec.door.access` decides who may ask, so the door
-uses the token to know who you are and keeps each conversation for the caller that started it. A
-namespace with no Moot keeps one gateway per crew (`<crew>-discussion`), which takes Kubernetes
-tokens and nothing else; CrewForge uses that gateway for such a namespace. A Moot that has no door
-address yet is reported as not ready, and CrewForge does not fall back to a crew gateway then.
+uses the token to know who you are and keeps each conversation for the caller that started it.
+Every namespace with a crew has a Moot, and a crew's Moot is its namespace's Moot: the operator
+creates one when none is declared. Until it exists CrewForge reports "the Moot is being created"
+and sends nothing, and a Moot that has no door address yet is reported as not ready.
 CrewForge never shows or logs the token. The port-forward needs `get` on services, `list` on
 pods, and `create` on `pods/portforward` in the crew's namespace, and `get` on `moots` to find
-the door. An account that may not read the Moot is treated as if the namespace had none, and the
-message for a missing gateway says so.
+the door. An account that may not read the Moot sends nothing, and the message says it needs `get` on
+`moots` in the namespace.
 
 Behind a Moot's door the chat's conversation list covers every crew of the namespace, not one:
 a conversation belongs to the Moot and may continue with another crew, so each entry names the
 crews that answered it (from the door's `GET /api/v1/conversations`), and a conversation begun with
-one crew goes on with the crew whose chat you are in. Without a Moot the list is the crew's own.
+one crew goes on with the crew whose chat you are in. While the Moot is being created the list is the
+crew's own.
 
 A kubeconfig that signs in with a client certificate (Talos, kind, k3s) has no bearer token. When
 the crew requires one, set `crewforge.tokenServiceAccount` to `NAMESPACE/NAME` of a ServiceAccount
@@ -206,7 +207,7 @@ kubeconfig is still how CrewForge reaches the cluster, and Kubernetes never sees
   be, the page asks you to sign in again. Nothing is written to settings or workspace state.
 - **Signing out.** Run **CrewForge: Sign Out of a Crew Identity Provider...**, or use the Accounts menu
   (**CrewForge Crew Sign-in**).
-- **Namespaces that take Kubernetes tokens** (no Moot, or a Moot with no `oidc` block) behave as before.
+- **Namespaces that take Kubernetes tokens** (a Moot with no `oidc` block) behave as before.
 - **Remote windows (WSL, SSH, containers).** The extension host runs where the code is and the browser
   runs on your machine, so CrewForge asks VS Code for the address your browser can reach
   (`vscode.env.asExternalUri`). VS Code forwards the port, and CrewForge sends that exact address as the
@@ -331,7 +332,7 @@ script runs in jsdom against the page the panel generates.
 To record a new one:
 
 ```bash
-P=/api/v1/namespaces/<ns>/services/<crew>-discussion:80/proxy/api/v1/discussions/<crew>
+P=/api/v1/namespaces/<ns>/services/moot-door:80/proxy/api/v1/discussions/<crew>
 ID=$(kubectl create --raw $P -f <(printf '{"message":"<question>","conversationId":""}') | jq -r .conversationId)
 kubectl get --raw $P/$ID/stream > test/fixtures/<name>.sse
 ```

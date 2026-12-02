@@ -195,9 +195,9 @@ describe('MootCommands', () => {
       expect(await commands.edit()).toBeUndefined();
     });
 
-    it('says a namespace has no Moot, and that a Moot cannot be read', async () => {
+    it('says a namespace whose Moot is not there yet is being created, and that a Moot cannot be read', async () => {
       expect(await commands.edit({ kind: 'namespace', group: { namespace: 'team-a' } })).toBeUndefined();
-      expect(recorded.info.at(-1)).toContain('has no Moot');
+      expect(recorded.info.at(-1)).toContain('is being created');
       api.answers[MOOT_PATH] = new KubeError('forbidden', 403);
       await expect(commands.edit({ kind: 'namespace', group: { namespace: 'team-a' } })).rejects.toThrow('get on moots');
     });

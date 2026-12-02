@@ -59,8 +59,8 @@ export class MootCommands {
     if (!namespace) return undefined;
     const state = await readMoot(this.deps.connection().client, namespace);
     if (state.kind === 'unreadable') throw new Error(`Your account may not read the Moot of ${namespace}. It needs get on moots there.`);
-    if (state.kind === 'none') {
-      void vscode.window.showInformationMessage(`Namespace ${namespace} has no Moot. Create one with Create Moot.`);
+    if (state.kind === 'creating') {
+      void vscode.window.showInformationMessage(`The Moot of namespace ${namespace} is being created. Try again in a moment, or declare your own with Create Moot.`);
       return undefined;
     }
     return this.save(editableMootYaml(state.moot, namespace, this.deps.yamlFormat()));

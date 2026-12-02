@@ -10,6 +10,7 @@ import { SignInRequiredError } from '../src/identity/errors';
 import { CallerError, explainGateway, GatewayClient, type BearerSource, parseServiceAccount, TokenSource, type CallerSettings, type GatewayContext } from '../src/discussion/gateway';
 import { ConnectionError, KubeError } from '../src/k8s/request';
 import { Doors } from '../src/discussion/door';
+import { MootBeingCreatedError } from '../src/k8s/moot';
 import { FakeTransport } from './fakes';
 import { moot, MOOT_PATH, PathTransport, serviceAndPod } from './mootClient';
 
@@ -115,12 +116,12 @@ describe('explainGateway', () => {
     expect((explainGateway(refused(404, 'conversation not found'), where()) as KubeError).message).toMatch(/No conversation with that id that you may see on crew demo.*belongs to another caller/);
   });
 
-  it('names the Moot door when the Moot answered, as kmctl does', () => {
-    const moot = where({ door: 'moot' });
+  it('names the Moot door, as kmctl does', () => {
+    const moot = where();
     expect((explainGateway(refused(403), moot) as KubeError).message).toBe('The Moot door of namespace team-a refused your identity. Using a crew needs get on the Crew demo in team-a.');
     expect((explainGateway(refused(401), moot) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept your Kubernetes token/);
-    expect((explainGateway(refused(401), where({ door: 'moot', signedInAt: 'https://idp.test/dex' })) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept your sign-in at https:\/\/idp\.test\/dex/);
-    expect((explainGateway(refused(401), where({ door: 'moot', serviceAccount: 'ops/op' })) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept the token minted/);
+    expect((explainGateway(refused(401), where({ signedInAt: 'https://idp.test/dex' })) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept your sign-in at https:\/\/idp\.test\/dex/);
+    expect((explainGateway(refused(401), where({ serviceAccount: 'ops/op' })) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept the token minted/);
     expect((explainGateway(refused(404, '{"error":"conversation not found"}'), moot) as KubeError).message).toMatch(/^No conversation with that id that you may see on crew demo/);
   });
 
@@ -129,7 +130,7 @@ describe('explainGateway', () => {
     const tunnel = new DirectTunnel(await startGateway());
     gatewayStatus = 400;
     gatewayBody = '{"error":"question is empty"}';
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel });
     open.push(() => gw.close());
     const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
     expect((err as KubeError).message).toContain('question is empty');
@@ -214,9 +215,10 @@ class DirectTunnel extends EventEmitter implements PodTunnel {
   }
 }
 
-/** The API server's answers for finding the gateway: its Service and one ready pod. */
+/** The API server's answers for finding the door: the namespace's Moot, its Service and one ready pod. */
 function clusterFor(api: FakeTransport): void {
   api.responses.push(
+    moot('http://moot-door.team-a.svc.cluster.local'),
     JSON.stringify({ spec: { selector: { app: 'gw' }, ports: [{ port: 80, targetPort: 8080 }] } }),
     JSON.stringify({ items: [{ metadata: { name: 'gw-0' }, status: { phase: 'Running', conditions: [{ type: 'Ready', status: 'True' }] } }] }),
   );
@@ -226,7 +228,7 @@ async function client(config: KubeConfig, settings = NONE, identity?: BearerSour
   const api = new FakeTransport();
   const tunnel = new DirectTunnel(await startGateway());
   clusterFor(api);
-  const gw = new GatewayClient(api, config, 'team-a', 'demo', settings, { tunnel: () => tunnel }, identity);
+  const gw = new GatewayClient(api, config, 'team-a', 'demo', settings, new Doors(api), { tunnel: () => tunnel }, identity);
   open.push(() => gw.close());
   return { api, tunnel, gw };
 }
@@ -247,7 +249,7 @@ describe('GatewayClient', () => {
   it("reaches the Moot's door at the address in the Moot's status, and still names the crew in each call", async () => {
     const api = new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc.cluster.local'), ...serviceAndPod('team-a', 'moot-door') });
     const tunnel = new DirectTunnel(await startGateway());
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel });
     open.push(() => gw.close());
     const queued = await ask(gw, 'team-a', 'demo', 'hi');
     await streamTurn(gw, 'team-a', 'demo', queued, () => undefined, new AbortController().signal);
@@ -256,18 +258,21 @@ describe('GatewayClient', () => {
     expect(api.calls.some((c) => c.includes('demo-discussion'))).toBe(false);
   });
 
-  it("falls back to the crew's own gateway when the namespace has no Moot", async () => {
+  it("sends nothing, opens no forward and looks for no gateway of the crew's own while the namespace's Moot is being created", async () => {
     const api = new PathTransport(serviceAndPod('team-a', 'demo-discussion'));
     const tunnel = new DirectTunnel(await startGateway());
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel });
     open.push(() => gw.close());
-    await ask(gw, 'team-a', 'demo', 'hi');
-    expect(tunnel.calls[0]).toEqual({ namespace: 'team-a', pod: 'demo-discussion-0', ports: [8080] });
-    expect(seen[0].url).toBe('/api/v1/discussions/demo');
+    const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MootBeingCreatedError);
+    expect((err as Error).message).toMatch(/Moot of namespace team-a is being created, so CrewForge sent nothing/);
+    expect(seen).toHaveLength(0);
+    expect(tunnel.calls).toEqual([]);
+    expect(api.calls.some((c) => c.includes('/services/') || c.includes('/pods'))).toBe(false);
   });
 
   it('reads the Moot once per open, so a Moot that changes meanwhile never pairs a Kubernetes token with a crew gateway', async () => {
-    // First read: a Moot that signs people in. Every later read: no Moot at all.
+    // First read: a Moot that signs people in. Every later read: a Moot that is not there (being created).
     const api = new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc', OIDC), ...serviceAndPod('team-a', 'moot-door'), ...serviceAndPod('team-a', 'demo-discussion') });
     const reads = () => api.calls.filter((c) => c.endsWith('/moots/moot'));
     const request = api.request.bind(api);
@@ -277,7 +282,7 @@ describe('GatewayClient', () => {
       return out;
     };
     const tunnel = new DirectTunnel(await startGateway());
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, { bearer: () => Promise.resolve('person-id-token') }, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel }, { bearer: () => Promise.resolve('person-id-token') });
     open.push(() => gw.close());
     await ask(gw, 'team-a', 'demo', 'one');
     await ask(gw, 'team-a', 'demo', 'two');
@@ -286,22 +291,21 @@ describe('GatewayClient', () => {
     expect(seen.every((s) => s.authorization === 'Bearer person-id-token')).toBe(true);
   });
 
-  it('pairs the crew gateway with the Kubernetes token when that one read says there is no Moot', async () => {
-    const api = new PathTransport(serviceAndPod('team-a', 'demo-discussion'));
+  it('asks for no sign-in and sends no token while the Moot is being created', async () => {
+    const api = new PathTransport();
     const bearer = vi.fn(() => Promise.resolve('person-id-token'));
     const tunnel = new DirectTunnel(await startGateway());
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, { bearer }, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel }, { bearer });
     open.push(() => gw.close());
-    await ask(gw, 'team-a', 'demo', 'hi');
-    expect(tunnel.calls[0].pod).toBe('demo-discussion-0');
-    expect(seen[0].authorization).toBe('Bearer kube-token');
+    await expect(ask(gw, 'team-a', 'demo', 'hi')).rejects.toBeInstanceOf(MootBeingCreatedError);
     expect(bearer).not.toHaveBeenCalled();
+    expect(seen).toHaveLength(0);
   });
 
   it('sends nothing, and does not try the crew gateway, when the account may not read the Moot (403)', async () => {
     const api = new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403), ...serviceAndPod('team-a', 'demo-discussion') });
     const tunnel = new DirectTunnel(await startGateway());
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel });
     open.push(() => gw.close());
     const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(KubeError);
@@ -317,7 +321,7 @@ describe('GatewayClient', () => {
 
   it('fails without a request when the Moot read itself fails, rather than guess a door', async () => {
     const api = new PathTransport({ [MOOT_PATH]: new KubeError('down', 500), ...serviceAndPod('team-a', 'demo-discussion') });
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => new DirectTunnel(0) }, undefined, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => new DirectTunnel(0) });
     await expect(ask(gw, 'team-a', 'demo', 'hi')).rejects.toThrow('down');
     expect(seen).toHaveLength(0);
   });
@@ -325,7 +329,7 @@ describe('GatewayClient', () => {
   it('says a Moot has no door yet, and opens no forward', async () => {
     const api = new PathTransport({ [MOOT_PATH]: moot(undefined) });
     const tunnel = new DirectTunnel(0);
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel });
     await expect(ask(gw, 'team-a', 'demo', 'hi')).rejects.toThrow('has no door address yet');
     expect(tunnel.calls).toEqual([]);
   });
@@ -380,16 +384,16 @@ describe('GatewayClient', () => {
 
   it('tries again after a failed open, and says what a refused port-forward needs', async () => {
     const api = new FakeTransport();
-    api.responses.push(new KubeError('forbidden', 403));
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => new DirectTunnel(0) });
+    api.responses.push(moot('http://moot-door.team-a.svc'), new KubeError('forbidden', 403));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => new DirectTunnel(0) });
     await expect(gw.request('GET', '/x')).rejects.toThrow(/port-forward needs get on services, list on pods, and create on pods\/portforward in team-a/);
-    api.responses.push(new KubeError('missing', 404));
-    await expect(gw.request('GET', '/x')).rejects.toThrow(/no gateway service demo-discussion/);
+    api.responses.push(moot('http://moot-door.team-a.svc'), new KubeError('missing', 404));
+    await expect(gw.request('GET', '/x')).rejects.toThrow(/door Service moot-door is not in namespace team-a/);
   });
 
   it('rejects a malformed service account setting before opening anything', async () => {
     const api = new FakeTransport();
-    const gw = new GatewayClient(api, withCertificate(), 'team-a', 'demo', { tokenServiceAccount: 'no-slash', tokenAudiences: [] }, { tunnel: () => new DirectTunnel(0) });
+    const gw = new GatewayClient(api, withCertificate(), 'team-a', 'demo', { tokenServiceAccount: 'no-slash', tokenAudiences: [] }, new Doors(api), { tunnel: () => new DirectTunnel(0) });
     await expect(gw.request('GET', '/x')).rejects.toThrow(/NAMESPACE\/NAME/);
     expect(api.calls).toHaveLength(0);
   });
@@ -409,7 +413,7 @@ const OIDC = { issuerURL: 'https://idp.test/dex', audience: 'door' };
 async function oidcClient(source?: BearerSource) {
   const api = new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc', OIDC), ...serviceAndPod('team-a', 'moot-door') });
   const tunnel = new DirectTunnel(await startGateway());
-  const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, source, new Doors(api));
+  const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel }, source);
   open.push(() => gw.close());
   return { api, gw, tunnel };
 }
@@ -431,7 +435,7 @@ describe('a crew whose people sign in at an identity provider', () => {
     const api = new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc'), ...serviceAndPod('team-a', 'moot-door') });
     const bearer = vi.fn(() => Promise.resolve('person-id-token'));
     const tunnel = new DirectTunnel(await startGateway());
-    const kube = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, { bearer }, new Doors(api));
+    const kube = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel }, { bearer });
     open.push(() => kube.close());
     await ask(kube, 'team-a', 'demo', 'hi');
     expect(seen.every((s) => s.authorization === 'Bearer kube-token')).toBe(true);
@@ -448,7 +452,7 @@ describe('a crew whose people sign in at an identity provider', () => {
   it('sends nothing for a Moot whose sign-in settings are unusable, rather than the Kubernetes token', async () => {
     const api = new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test/dex' }), ...serviceAndPod('team-a', 'moot-door') });
     const tunnel = new DirectTunnel(await startGateway());
-    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, { bearer: () => Promise.resolve('x') }, new Doors(api));
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => tunnel }, { bearer: () => Promise.resolve('x') });
     open.push(() => gw.close());
     await expect(ask(gw, 'team-a', 'demo', 'hi')).rejects.toThrow(/will not send your Kubernetes token/);
     expect(seen).toHaveLength(0);

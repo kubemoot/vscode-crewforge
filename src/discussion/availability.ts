@@ -39,11 +39,11 @@ export function unreachable(err: unknown): CrewAvailability {
 
 /**
  * Reads a crew's availability from the cluster: its Crew, its Agents, and the endpoints
- * of the door that answers for it: the Service of the namespace's Moot door, or, in a namespace
- * with no Moot, its own gateway Service (`<crew>-discussion`). An account that may not read
+ * of the door that answers for it: the Service of the namespace's Moot door. A Moot that is not
+ * there yet has no door up, so the crew is not available. An account that may not read
  * Agents or Endpoints is judged on what it can read.
  */
-export async function readAvailability(client: KubeTransport, kinds: Map<string, KubemootKind>, namespace: string, crew: string, doors?: Doors): Promise<CrewAvailability> {
+export async function readAvailability(client: KubeTransport, kinds: Map<string, KubemootKind>, namespace: string, crew: string, doors: Doors): Promise<CrewAvailability> {
   try {
     const found = (await listCrews(client, [namespace])).find((c) => c.name === crew);
     const [agents, gateway] = await Promise.all([agentsOf(client, kinds, namespace, crew), gatewayUp(client, namespace, crew, doors)]);
@@ -67,9 +67,8 @@ interface Endpoints {
   subsets?: { addresses?: unknown[] }[];
 }
 
-/** The Service that answers for the crew: the Moot's door when the namespace has one, else the crew's own gateway. A Moot with no door address yet answers for nobody. */
-async function doorService(namespace: string, crew: string, doors?: Doors): Promise<string | undefined> {
-  if (!doors) return `${crew}-discussion`;
+/** The Service that answers for the crew: its namespace's Moot door. A Moot that is not there yet, or has no door address yet, answers for nobody. */
+async function doorService(namespace: string, crew: string, doors: Doors): Promise<string | undefined> {
   try {
     return (await doors.service(namespace, crew)).service;
   } catch (err) {
@@ -80,7 +79,7 @@ async function doorService(namespace: string, crew: string, doors?: Doors): Prom
 }
 
 /** True when the door's Service has a ready address; undefined when the account may not tell. */
-async function gatewayUp(client: KubeTransport, namespace: string, crew: string, doors?: Doors): Promise<boolean | undefined> {
+async function gatewayUp(client: KubeTransport, namespace: string, crew: string, doors: Doors): Promise<boolean | undefined> {
   try {
     const service = await doorService(namespace, crew, doors);
     if (service === undefined) return false;
