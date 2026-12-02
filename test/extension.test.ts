@@ -404,6 +404,18 @@ describe('the inner loop in the extension', () => {
     expect(recorded.modalErrors[0]).toContain('needs kmctl');
   });
 
+  it('registers the Moot commands, which do nothing when the person cancels or has no Moot manifest open', async () => {
+    for (const id of ['crewforge.createMoot', 'crewforge.editMoot', 'crewforge.applyMoot']) expect(recorded.commands.has(id), id).toBe(true);
+    recorded.inputs.push(undefined);
+    await run('crewforge.createMoot');
+    recorded.inputs.push(undefined);
+    await run('crewforge.editMoot');
+    recorded.activeEditor = undefined;
+    await run('crewforge.applyMoot');
+    expect(recorded.info.at(-1)).toBe('Open the Moot manifest to apply it.');
+    expect(recorded.errors).toEqual([]);
+  });
+
   it('links a chat to the agents of the crew source open in the workspace', async () => {
     await loadBundle();
     await run('crewforge.askCrew', { kind: 'crew', crew: { name: 'demo', namespace: 'somewhere', ready: true, phase: 'Ready' } });

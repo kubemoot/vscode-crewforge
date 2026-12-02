@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { listMoots } from '../src/k8s/moot';
+import { KubeError } from '../src/k8s/request';
+import type { KubeClient } from '../src/k8s/request';
+import { YamlCommands } from '../src/views/yamlCommands';
+import { CrewTreeProvider, type CrewNode } from '../src/views/crewTree';
+import { groupByNamespace, mootDescription, mootTooltip } from '../src/views/treeModel';
+import { FakeCluster, obj } from './fakeCluster';
+import { recorded, resetFake } from './vscodeFake';
+
+const moot = (namespace: string, extra: Record<string, unknown> = {}) => ({
+  ...obj('Moot', 'moot', namespace, extra.spec as Record<string, unknown> | undefined),
+  status: { doorAddress: `http://moot-door.${namespace}.svc.cluster.local`, conditions: [{ type: 'Ready', status: 'True' }], crews: [{ name: 'a', lifetime: 'standing' }] },
+});
+
+function tree(cluster: FakeCluster, grouped: boolean, namespace?: string) {
+  const t = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient, namespace }));
+  t.grouped = grouped;
+  return t;
+}
+
+const kindsOf = (nodes: CrewNode[]) => nodes.map((n) => n.kind);
+
+beforeEach(() => {
+  resetFake();
+  recorded.settings.set('crewforge.namespaces', ['*']);
+});
+
+describe('the Deployed Crews view with a Moot', () => {
+  const cluster = () => new FakeCluster().add(obj('Crew', 'a', 'team-a'), moot('team-a'), obj('Crew', 'b', 'team-b'), moot('empty'));
+
+  it("shows a namespace's Moot first under the namespace, and a namespace that has only a Moot", async () => {
+    const t = tree(cluster(), true);
+    const roots = await t.getChildren();
+    expect(roots.map((n) => (n.kind === 'namespace' ? n.group.namespace : n.kind))).toEqual(['empty', 'team-a', 'team-b']);
+    const [empty, a, b] = roots;
+    expect(kindsOf(await t.getChildren(empty))).toEqual(['moot']);
+    expect(kindsOf(await t.getChildren(a))).toEqual(['moot', 'crew']);
+    expect(kindsOf(await t.getChildren(b))).toEqual(['crew']);
+  });
+
+  it('lists Moots before the crews in the flat list, with their namespace', async () => {
+    const t = tree(cluster(), false);
+    const roots = await t.getChildren();
+    expect(kindsOf(roots)).toEqual(['moot', 'moot', 'crew', 'crew']);
+    const item = t.getTreeItem(roots[1]);
+    expect(item.label).toBe('Moot');
+    expect(item.description).toBe('team-a · Ready · 1 crew');
+  });
+
+  it('describes a Moot: ready, its door, who signs in where, and opens its live YAML', async () => {
+    const t = tree(cluster(), true);
+    const [, a] = await t.getChildren();
+    const [mootNode] = await t.getChildren(a);
+    const item = t.getTreeItem(mootNode);
+    expect(item.description).toBe('Ready · 1 crew');
+    expect(item.contextValue).toBe('moot');
+    expect(item.id).toBe('moot:team-a');
+    expect(item.tooltip).toContain('Door: http://moot-door.team-a.svc.cluster.local');
+    expect(item.tooltip).toContain('Kubernetes tokens');
+    expect(item.command).toMatchObject({ command: 'crewforge.showLiveYaml' });
+    expect(t.getParent(mootNode)).toMatchObject({ kind: 'namespace', group: { namespace: 'team-a' } });
+    expect(tree(cluster(), false).getParent(mootNode)).toBeUndefined();
+  });
+
+  it('says which crews belong to a namespace without a Moot as before, and shows no Moot for a cluster that serves none', async () => {
+    const plain = new FakeCluster().add(obj('Crew', 'a', 'team-a'));
+    expect(kindsOf(await tree(plain, false).getChildren())).toEqual(['crew']);
+    const refused = new FakeCluster().add(obj('Crew', 'a', 'team-a'), moot('team-a'));
+    refused.failures.set('/apis/kubemoot.ai/v1alpha1/moots', new KubeError('forbidden', 403));
+    expect(kindsOf(await tree(refused, false).getChildren())).toEqual(['crew']);
+  });
+
+  it('reads the Moots of the namespaces the crews were read from', async () => {
+    recorded.settings.set('crewforge.namespaces', ['team-a']);
+    const c = cluster();
+    const roots = await tree(c, false, 'team-a').getChildren();
+    expect(kindsOf(roots)).toEqual(['moot', 'crew']);
+    expect(c.calls.map((x) => x.path)).toContain('/apis/kubemoot.ai/v1alpha1/namespaces/team-a/moots');
+  });
+
+  it('opens a Moot as live YAML through the same commands as a crew', async () => {
+    const shown: unknown[] = [];
+    const commands = new YamlCommands({} as never, { show: async (t: unknown) => void shown.push(t), targetOf: () => undefined } as never, {} as never);
+    await commands.showLive({ kind: 'moot', moot: { name: 'moot', namespace: 'team-a' } } as never, true);
+    expect(shown).toEqual([{ kind: 'object', ref: { kind: 'Moot', name: 'moot', namespace: 'team-a' }, raw: true }]);
+  });
+});
+
+describe('Moot rows', () => {
+  const summary = { name: 'moot', namespace: 'n', ready: false, conditions: [], crews: 2 };
+
+  it('says how a Moot stands, and how many crews it has', () => {
+    expect(mootDescription({ ...summary, ready: true })).toBe('Ready · 2 crews');
+    expect(mootDescription({ ...summary, doorAddress: 'http://d' })).toBe('Not ready · 2 crews');
+    expect(mootDescription(summary, true)).toBe('n · Starting · 2 crews');
+  });
+
+  it('names the door and the sign-in in the tooltip', () => {
+    expect(mootTooltip(summary)).toContain('Door: not up yet');
+    const text = mootTooltip({ ...summary, issuer: 'https://idp.test', created: '2026-12-01', doorAddress: 'http://d', conditions: [{ type: 'Authentication', status: 'True', reason: 'OIDC' }] });
+    expect(text).toContain('People sign in at: https://idp.test');
+    expect(text).toContain('Created: 2026-12-01');
+    expect(text).toContain('Authentication=True (OIDC)');
+  });
+
+  it('groups a Moot with its namespace, and leaves a namespace without one as it was', () => {
+    const groups = groupByNamespace([], [{ ...summary, namespace: 'b' }]);
+    expect(groups).toEqual([{ namespace: 'b', crews: [], moot: { ...summary, namespace: 'b' } }]);
+    expect(groupByNamespace([{ name: 'c', namespace: 'a', ready: true, phase: 'Ready' }])).toEqual([{ namespace: 'a', crews: [{ name: 'c', namespace: 'a', ready: true, phase: 'Ready' }] }]);
+  });
+});
+
+describe('listMoots', () => {
+  it('lists the Moots of a cluster in one call', async () => {
+    const c = new FakeCluster().add(moot('b'), moot('a'));
+    const list = await listMoots(c, []);
+    expect(list.map((m) => m.namespace)).toEqual(['a', 'b']);
+    expect(c.calls).toHaveLength(1);
+  });
+});

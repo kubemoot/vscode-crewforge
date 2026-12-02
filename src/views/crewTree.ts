@@ -7,18 +7,20 @@ import { readToolCatalog, type ToolCatalog } from '../crew/toolCatalog';
 import { scenariosDiffer } from '../fitness/deployed';
 import { titleOf } from '../crew/displayName';
 import { listCrewsEach, type CrewListing, type CrewSummary } from '../k8s/crews';
+import { listMoots, type MootSummary } from '../k8s/moot';
 import { canAnswer } from '../k8s/crewState';
 import { channelOf } from '../source/deployments';
 import { discoverKinds, type KubemootKind } from '../source/live';
 import { memberItem, membersOf, readyIcon, sectionItem, sectionsOf, type DetailNode } from './crewDetailsTree';
 import { errorDetail, errorItems, errorLabel, errorText, type MessageNode } from './errors';
 import { ReadingNotice } from './readingNotice';
-import { crewDescription, crewTooltip, groupByNamespace, sortCrews, type NamespaceGroup } from './treeModel';
+import { crewDescription, crewTooltip, groupByNamespace, mootDescription, mootTooltip, sortCrews, type NamespaceGroup } from './treeModel';
 
 export type CrewNode =
   | { kind: 'connection'; label: string; tooltip: string }
   | { kind: 'namespace'; group: NamespaceGroup }
   | { kind: 'crew'; crew: CrewSummary }
+  | { kind: 'moot'; moot: MootSummary }
   | DetailNode
   | MessageNode;
 
@@ -34,6 +36,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   private readonly changed = new vscode.EventEmitter<CrewNode | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private crews: CrewSummary[] = [];
+  private moots: MootSummary[] = [];
   private kinds?: Promise<Map<string, KubemootKind>>;
   private readonly details = new Map<string, CrewDetails>();
   /** The tool catalog read for a crew's details, once per read of them. */
@@ -72,7 +75,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
 
   async getChildren(node?: CrewNode): Promise<CrewNode[]> {
     if (!node) return this.reading.track(() => this.loadRoot());
-    if (node.kind === 'namespace') return node.group.crews.map((crew) => ({ kind: 'crew', crew }));
+    if (node.kind === 'namespace') return [...(node.group.moot ? [{ kind: 'moot' as const, moot: node.group.moot }] : []), ...node.group.crews.map((crew) => ({ kind: 'crew' as const, crew }))];
     if (node.kind === 'crew') return this.reading.track(() => this.loadCrew(node.crew));
     if (node.kind === 'section') return node.section === 'tools' && node.details.tools.length ? this.reading.track(() => this.toolMembers(node)) : membersOf(node);
     return [];
@@ -96,8 +99,9 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   /** A crew's namespace, so a crew can be revealed, and a group's crew; namespaces and messages are roots. */
   getParent(node: CrewNode): CrewNode | undefined {
     if (node.kind === 'section') return { kind: 'crew', crew: node.crew };
-    if (node.kind !== 'crew' || !this.grouped) return undefined;
-    const group = groupByNamespace(this.crews).find((g) => g.namespace === node.crew.namespace);
+    if ((node.kind !== 'crew' && node.kind !== 'moot') || !this.grouped) return undefined;
+    const namespace = node.kind === 'crew' ? node.crew.namespace : node.moot.namespace;
+    const group = groupByNamespace(this.crews, this.moots).find((g) => g.namespace === namespace);
     return group && { kind: 'namespace', group };
   }
 
@@ -114,6 +118,8 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
         return connectionItem(node);
       case 'namespace':
         return namespaceItem(node.group);
+      case 'moot':
+        return mootItem(node.moot, !this.grouped);
       case 'crew':
         return crewItem(node.crew, { archetype: this.details.get(crewKey(node.crew))?.archetype, busy: this.fitnessBusy(node.crew.namespace, node.crew.name), sourceOpen: this.sourceOpen?.(node.crew), flat: !this.grouped });
       case 'section':
@@ -168,25 +174,32 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
 
   private async loadRoot(): Promise<CrewNode[]> {
     let failed: CrewListing['failed'];
+    let scope: string;
     try {
       this.connection = this.connectTo();
       this.kinds = undefined;
-      let scope: string;
       ({ crews: this.crews, failed, scope } = await listCrewsEach(this.connection.client, namespaceScope(this.connection)));
       this.onScope(scope);
     } catch (err) {
       this.crews = [];
+      this.moots = [];
       this.onScope(undefined);
       return errorItems(err);
     }
     const connection = this.connectionItem();
     const head: CrewNode[] = connection ? [{ kind: 'connection', ...connection }] : [];
     const unread = failed.map(({ namespace, error }): CrewNode => ({ kind: 'message', text: `Cannot read namespace ${namespace}: ${errorLabel(errorText(error))}`, detail: errorDetail(error) }));
+    this.moots = await listMoots(this.connection.client, mootNamespaces(this.connection, scope)).catch((): MootSummary[] => []);
     const crews = this.grouped
-      ? groupByNamespace(this.crews).map((group): CrewNode => ({ kind: 'namespace', group }))
-      : sortCrews(this.crews).map((crew): CrewNode => ({ kind: 'crew', crew }));
+      ? groupByNamespace(this.crews, this.moots).map((group): CrewNode => ({ kind: 'namespace', group }))
+      : [...this.moots.map((moot): CrewNode => ({ kind: 'moot', moot })), ...sortCrews(this.crews).map((crew): CrewNode => ({ kind: 'crew', crew }))];
     return [...head, ...unread, ...crews];
   }
+}
+
+/** The namespaces to read Moots from: those the crews were read from, or every namespace when the crews were read from all of them. */
+function mootNamespaces(connection: Connection, scope: string): string[] {
+  return scope.startsWith('all namespaces') ? [] : namespaceScope(connection).namespaces;
 }
 
 function connectionItem(node: Extract<CrewNode, { kind: 'connection' }>): vscode.TreeItem {
@@ -207,6 +220,17 @@ function namespaceItem(group: NamespaceGroup): vscode.TreeItem {
   item.tooltip = `Namespace ${group.namespace}: ${crews}\n${TERMS.namespace}`;
   item.iconPath = new vscode.ThemeIcon('symbol-namespace');
   item.contextValue = 'namespace';
+  return item;
+}
+
+function mootItem(moot: MootSummary, flat: boolean): vscode.TreeItem {
+  const item = new vscode.TreeItem('Moot', vscode.TreeItemCollapsibleState.None);
+  item.id = `moot:${moot.namespace}`;
+  item.description = mootDescription(moot, flat);
+  item.tooltip = mootTooltip(moot);
+  item.iconPath = new vscode.ThemeIcon(moot.ready ? 'broadcast' : 'warning');
+  item.contextValue = 'moot';
+  item.command = { command: 'crewforge.showLiveYaml', title: 'Show Live YAML', arguments: [{ kind: 'moot', moot }] };
   return item;
 }
 

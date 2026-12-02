@@ -63,6 +63,8 @@ export interface ConversationMeta {
   context: string;
   /** The gateway's id for the conversation, once a question has reached it. */
   conversationId?: string;
+  /** The crews the Moot's door says answered it, when it was asked; a conversation may span crews. Never saved. */
+  crews?: string[];
 }
 
 export function newConversation(context: string, namespace: string, crewName: string, now = new Date()): Conversation {

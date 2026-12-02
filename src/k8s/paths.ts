@@ -32,3 +32,19 @@ export function crewPath(namespace: string, crew: string): string {
 export function namespacedCrewsPath(namespace: string): string {
   return `/apis/kubemoot.ai/v1alpha1/namespaces/${checkName('namespace', namespace)}/crews`;
 }
+
+/** The one name a Moot has: a namespace holds at most one, and the API server refuses any other. */
+export const MOOT_NAME = 'moot';
+
+/** The Moot of a namespace. */
+export function mootPath(namespace: string): string {
+  return `${namespacedMootsPath(namespace)}/${MOOT_NAME}`;
+}
+
+/** Moots in one namespace. */
+export function namespacedMootsPath(namespace: string): string {
+  return `/apis/kubemoot.ai/v1alpha1/namespaces/${checkName('namespace', namespace)}/moots`;
+}
+
+/** Every Moot the credentials can list, across namespaces. */
+export const MOOTS_PATH = '/apis/kubemoot.ai/v1alpha1/moots';

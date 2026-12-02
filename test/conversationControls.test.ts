@@ -468,3 +468,101 @@ describe('live updates', () => {
     expect(gateway.calls.filter((c) => c.method === 'GET')).toHaveLength(1);
   });
 });
+
+describe('a conversation that went on with several crews, behind a Moot', () => {
+  const doors = (kind: 'moot' | 'crew') => ({ service: () => Promise.resolve({ kind, service: 'moot-door', port: 80 }) }) as never;
+  const sent = (c: { method: string; path: string }) => `${c.method} ${c.path}`;
+  const erased = { conversationId: 'conv-9', deleted: { history: 1, owner: 1, discussionMessages: 0, workspaceObjects: 0, coordinatorEvents: 0, scheduled: 0, memoryFacts: 0 }, kept: [] };
+
+  /** A conversation begun with net-ops, shown in the lab-ops chat of a namespace with a Moot whose door says lab-ops answered it too. */
+  async function mootChat(kind: 'moot' | 'crew' = 'moot') {
+    const c = newConversation('ctx', 'team-a', 'net-ops', new Date('2026-11-21T01:00:09Z'));
+    c.title = 'Which routes?';
+    c.conversationId = 'conv-9';
+    c.messages.push({ role: 'user', content: 'Which routes?', timestamp: c.startedAt });
+    await store.save(c);
+    gateway.responses.push(JSON.stringify({ conversations: [{ conversationId: 'conv-9', startedAt: '', lastTurnAt: '', turns: 2, crews: ['net-ops', 'lab-ops'] }] }));
+    ChatPanel.show(Uri.file('/ext') as never, { ...connection(), doors: doors(kind) }, crew, store);
+    const panel = recorded.panels.at(-1)!;
+    await panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).scope).toBe(kind === 'moot' ? 'moot' : 'crew'));
+    return { panel, id: c.id };
+  }
+
+  it('stops it at each crew that holds it, passing over the one that has none of it', async () => {
+    const { panel, id } = await mootChat();
+    gateway.responses.push(JSON.stringify({ conversationId: 'conv-9', action: 'stop', threads: ['t1'], outcome: 'stopped' }), failure(404, '{"error":"conversation not found"}', 'not found'));
+    await act(panel, 'stop', id);
+    expect(gateway.calls.filter((c) => c.method === 'POST').map(sent).sort()).toEqual(['POST /api/v1/discussions/lab-ops/conv-9/stop', 'POST /api/v1/discussions/net-ops/conv-9/stop']);
+    expect(recorded.errors).toEqual([]);
+    expect(recorded.info.some((m) => m.includes('Stopped'))).toBe(true);
+  });
+
+  it('deletes it at each crew that holds it, after one confirmation', async () => {
+    const { panel, id } = await mootChat();
+    gateway.responses.push(JSON.stringify(erased), JSON.stringify(erased));
+    recorded.warningAnswers.push('Delete from crew');
+    await act(panel, 'erase', id);
+    expect(recorded.warnings).toHaveLength(1);
+    expect(gateway.calls.filter((c) => c.method === 'DELETE').map(sent).sort()).toEqual(['DELETE /api/v1/discussions/lab-ops/conv-9', 'DELETE /api/v1/discussions/net-ops/conv-9']);
+  });
+
+  it('asks for a reason once and sends it to each crew', async () => {
+    const { panel, id } = await mootChat();
+    gateway.responses.push(failure(400, REASON_REQUIRED), '{"conversationId":"conv-9","action":"stop","threads":["t1"]}', '{"conversationId":"conv-9","action":"stop","threads":["t2"]}');
+    recorded.inputs.push('retention request 8812');
+    await act(panel, 'stop', id);
+    expect(recorded.inputTitles).toHaveLength(1);
+    const posts = gateway.calls.filter((c) => c.method === 'POST');
+    expect(posts.at(-1)?.path).toMatch(/\/stop$/);
+    expect(posts.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('says so when one crew failed an action that another took, and still reports it taken', async () => {
+    const { panel, id } = await mootChat();
+    gateway.responses.push('{"conversationId":"conv-9","action":"stop","threads":["t1"],"outcome":"stopped"}', failure(500, '{"error":"boom"}'));
+    await act(panel, 'stop', id);
+    expect(recorded.errors).toEqual([]);
+    expect(recorded.warnings.at(-1)).toContain('did not finish at every crew');
+    expect(recorded.warnings.at(-1)).toContain('failed to stop');
+  });
+
+  it('goes on to the next crew when a delete fails at one, and says so', async () => {
+    const { panel, id } = await mootChat();
+    gateway.responses.push(failure(500, '{"error":"boom"}'), JSON.stringify(erased));
+    recorded.warningAnswers.push('Delete from crew');
+    await act(panel, 'erase', id);
+    expect(gateway.calls.filter((c) => c.method === 'DELETE')).toHaveLength(2);
+    expect(recorded.warnings.at(-1)).toContain('did not finish at every crew');
+    expect(recorded.errors).toEqual([]);
+  });
+
+  it('stops at the crew where the person declines, and says nothing was taken when none was', async () => {
+    const { panel, id } = await mootChat();
+    gateway.responses.push(failure(400, REASON_REQUIRED));
+    await act(panel, 'stop', id);
+    expect(gateway.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    expect(recorded.errors).toEqual([]);
+  });
+
+  it('says what went wrong when no crew took the action, preferring a failure that is not "not found"', async () => {
+    const { panel, id } = await mootChat();
+    gateway.responses.push(failure(404, '{"error":"conversation not found"}', 'not found'), failure(500, '{"error":"boom"}'));
+    await act(panel, 'stop', id);
+    expect(recorded.errors.join('\n')).toContain('failed to stop');
+  });
+
+  it('reads where it stands from each crew that holds it', async () => {
+    gateway.states['conv-9'] = { conversationId: 'conv-9', state: 'running', turns: [{ state: 'running' }] };
+    const { panel } = await mootChat();
+    await vi.waitFor(() => expect(lastState(panel).states['conv-9']).toBe('running'));
+    expect(gateway.stateReads.some((p) => p.includes('/net-ops/conv-9/state'))).toBe(true);
+    expect(gateway.stateReads.some((p) => p.includes('/lab-ops/conv-9/state'))).toBe(true);
+  });
+
+  it('acts at its own crew only in a namespace with no Moot', async () => {
+    const { panel } = await mootChat('crew');
+    expect(lastState(panel).scope).toBe('crew');
+    expect(gateway.calls.map((c) => c.path)).not.toContain('/api/v1/conversations');
+  });
+});

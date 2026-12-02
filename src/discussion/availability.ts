@@ -2,6 +2,7 @@ import { CREW_LABEL, toAgent, type AgentInfo } from '../crew/details';
 import { listCrews } from '../k8s/crews';
 import { canAnswer } from '../k8s/crewState';
 import { KubeError, type KubeTransport } from '../k8s/request';
+import type { Doors } from './door';
 import { listKind, type KubemootKind } from '../source/live';
 import { failedReason, type CrewReadiness } from '../loop/ready';
 import { unreachableReason } from '../views/errors';
@@ -38,13 +39,14 @@ export function unreachable(err: unknown): CrewAvailability {
 
 /**
  * Reads a crew's availability from the cluster: its Crew, its Agents, and the endpoints
- * of its gateway Service (`<crew>-discussion`). An account that may not read
+ * of the door that answers for it: the Service of the namespace's Moot door, or, in a namespace
+ * with no Moot, its own gateway Service (`<crew>-discussion`). An account that may not read
  * Agents or Endpoints is judged on what it can read.
  */
-export async function readAvailability(client: KubeTransport, kinds: Map<string, KubemootKind>, namespace: string, crew: string): Promise<CrewAvailability> {
+export async function readAvailability(client: KubeTransport, kinds: Map<string, KubemootKind>, namespace: string, crew: string, doors?: Doors): Promise<CrewAvailability> {
   try {
     const found = (await listCrews(client, [namespace])).find((c) => c.name === crew);
-    const [agents, gateway] = await Promise.all([agentsOf(client, kinds, namespace, crew), gatewayUp(client, namespace, crew)]);
+    const [agents, gateway] = await Promise.all([agentsOf(client, kinds, namespace, crew), gatewayUp(client, namespace, crew, doors)]);
     return availabilityOf({ crew: found, agents, gateway });
   } catch (err) {
     return unreachable(err);
@@ -65,10 +67,23 @@ interface Endpoints {
   subsets?: { addresses?: unknown[] }[];
 }
 
-/** True when the gateway Service has a ready address; undefined when the account may not tell. */
-async function gatewayUp(client: KubeTransport, namespace: string, crew: string): Promise<boolean | undefined> {
+/** The Service that answers for the crew: the Moot's door when the namespace has one, else the crew's own gateway. A Moot with no door address yet answers for nobody. */
+async function doorService(namespace: string, crew: string, doors?: Doors): Promise<string | undefined> {
+  if (!doors) return `${crew}-discussion`;
   try {
-    const service = `${crew}-discussion`;
+    return (await doors.service(namespace, crew)).service;
+  } catch (err) {
+    // A cluster that cannot be read says nothing of the door; an address CrewForge will not use is a door it cannot reach.
+    if (err instanceof KubeError) throw err;
+    return undefined;
+  }
+}
+
+/** True when the door's Service has a ready address; undefined when the account may not tell. */
+async function gatewayUp(client: KubeTransport, namespace: string, crew: string, doors?: Doors): Promise<boolean | undefined> {
+  try {
+    const service = await doorService(namespace, crew, doors);
+    if (service === undefined) return false;
     const body = JSON.parse(await client.request('GET', `/api/v1/namespaces/${encodeURIComponent(namespace)}/endpoints/${encodeURIComponent(service)}`)) as Endpoints;
     return (body.subsets ?? []).some((s) => (s.addresses ?? []).length > 0);
   } catch (err) {

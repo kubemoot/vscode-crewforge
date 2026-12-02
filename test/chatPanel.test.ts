@@ -478,3 +478,101 @@ describe('ChatPanel links into the workspace and the dashboard', () => {
     empty.dispose();
   });
 });
+
+describe('ChatPanel behind a Moot door', () => {
+  const list = (conversations: unknown[]) => JSON.stringify({ conversations });
+
+  async function savedFor(crewName: string, title: string, at: string, conversationId?: string) {
+    const c = newConversation('ctx', 'team-a', crewName, new Date(at));
+    c.title = title;
+    if (conversationId) c.conversationId = conversationId;
+    await store.save(c);
+    return c;
+  }
+
+  function withDoor(kind: 'moot' | 'crew' | Error) {
+    connection = { ...connection, doors: { service: () => (kind instanceof Error ? Promise.reject(kind) : Promise.resolve({ kind, service: 'door', port: 80 })) } as never };
+  }
+
+  it("lists the namespace's conversations with every crew, saying which crews answered each", async () => {
+    await savedFor('lab-ops', 'Which nodes?', '2026-12-01T10:00:00Z', 'c-1');
+    await savedFor('net-ops', 'Which routes?', '2026-12-01T11:00:00Z', 'c-2');
+    withDoor('moot');
+    transport.responses.push(list([{ conversationId: 'c-1', startedAt: '', lastTurnAt: '', turns: 2, crews: ['lab-ops', 'net-ops'] }]));
+    const panel = open();
+    await panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).scope).toBe('moot'));
+    expect(lastState(panel).history.map((h) => [h.title, h.crews])).toEqual([
+      ['Which routes?', undefined],
+      ['Which nodes?', ['lab-ops', 'net-ops']],
+    ]);
+    expect(transport.calls.map((c) => c.path)).toContain('/api/v1/conversations');
+  });
+
+  it("goes on with the panel's crew when a conversation begun with another crew is opened, in the same conversation", async () => {
+    const other = await savedFor('net-ops', 'Which routes?', '2026-12-01T11:00:00Z', 'c-2');
+    withDoor('moot');
+    transport.responses.push(list([]));
+    const panel = open();
+    await panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).scope).toBe('moot'));
+    await panel.webview.receive({ type: 'open', id: other.id });
+    await vi.waitFor(() => expect(lastState(panel).view.conversation.title).toBe('Which routes?'));
+    transport.responses.push('{"conversationId":"c-2"}');
+    transport.streams.push(fixture('turn1.sse'));
+    await panel.webview.receive({ type: 'send', text: 'And the nodes?' });
+    await vi.waitFor(() => expect(lastState(panel).view.busy).toBe(false), { timeout: 5000 });
+    const post = transport.calls.find((c) => c.method === 'POST')!;
+    expect(post.path).toBe('/api/v1/discussions/lab-ops');
+    expect(post.body).toMatchObject({ conversationId: 'c-2' });
+  });
+
+  it("keeps this crew's conversations when the namespace has no Moot, and asks the door for no list", async () => {
+    await savedFor('lab-ops', 'Mine', '2026-12-01T10:00:00Z');
+    await savedFor('net-ops', 'Theirs', '2026-12-01T11:00:00Z');
+    withDoor('crew');
+    const panel = open();
+    await panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).history.length).toBeGreaterThan(0));
+    expect(lastState(panel).scope).toBe('crew');
+    expect(lastState(panel).history.map((h) => h.title)).toEqual(['Mine']);
+    expect(transport.calls.map((c) => c.path)).not.toContain('/api/v1/conversations');
+  });
+
+  it("goes back to this crew's own conversations when the namespace stops having a Moot", async () => {
+    await savedFor('lab-ops', 'Mine', '2026-12-01T10:00:00Z', 'c-1');
+    const theirs = await savedFor('net-ops', 'Theirs', '2026-12-01T11:00:00Z', 'c-2');
+    let kind: 'moot' | 'crew' = 'moot';
+    connection = { ...connection, doors: { service: () => Promise.resolve({ kind, service: 'door', port: 80 }) } as never };
+    transport.responses.push(list([{ conversationId: 'c-1', startedAt: '', lastTurnAt: '', turns: 1, crews: ['lab-ops', 'net-ops'] }]));
+    const panel = open();
+    await panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).scope).toBe('moot'));
+    expect(lastState(panel).history.map((h) => h.title)).toEqual(['Theirs', 'Mine']);
+    kind = 'crew';
+    await panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(lastState(panel).scope).toBe('crew'));
+    expect(lastState(panel).history.map((h) => [h.title, h.crews])).toEqual([['Mine', undefined]]);
+    // a conversation of another crew that the list no longer holds is not opened as if it were this crew's
+    await panel.webview.receive({ type: 'open', id: theirs.id });
+    expect(lastState(panel).view.conversation.title).not.toBe('Theirs');
+  });
+
+  it("keeps this crew's conversations when the door cannot say, or the Moot cannot be read", async () => {
+    await savedFor('lab-ops', 'Mine', '2026-12-01T10:00:00Z');
+    await savedFor('net-ops', 'Theirs', '2026-12-01T11:00:00Z');
+    withDoor('moot');
+    transport.responses.push(new Error('not found'));
+    const down = open();
+    await down.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(transport.calls.map((c) => c.path)).toContain('/api/v1/conversations'));
+    expect(lastState(down).scope).toBe('crew');
+    expect(lastState(down).history.map((h) => h.title)).toEqual(['Mine']);
+    for (const p of recorded.panels) p.dispose();
+    withDoor(new Error('cannot read the Moot'));
+    const unread = open();
+    await unread.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(unread.webview.posted.length).toBeGreaterThan(0));
+    expect(lastState(unread).scope).toBe('crew');
+  });
+});

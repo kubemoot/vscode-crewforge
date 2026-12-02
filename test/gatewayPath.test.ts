@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startPath, streamPath } from '../src/discussion/gatewayPath';
+import { conversationsPath, startPath, streamPath } from '../src/discussion/gatewayPath';
 import { CREWS_PATH, namespacedCrewsPath } from '../src/k8s/paths';
 
 describe('gateway paths', () => {
@@ -18,6 +18,12 @@ describe('gateway paths', () => {
     expect(streamPath('ns', 'c', 'conv', { since: '2026-09-30T19:36:36.05Z' })).toBe(`${base}?since=2026-09-30T19%3A36%3A36.05Z`);
     expect(streamPath('ns', 'c', 'conv', { lastEventId: 'da5be99e:42' })).toBe(`${base}?lastEventId=da5be99e%3A42`);
     expect(streamPath('ns', 'c', 'conv', { since: 'T', lastEventId: 'A:1' })).toBe(`${base}?since=T&lastEventId=A%3A1`);
+  });
+
+  it('builds the Moot door\'s list of conversations, with a limit when one is given', () => {
+    expect(conversationsPath()).toBe('/api/v1/conversations');
+    expect(conversationsPath(20)).toBe('/api/v1/conversations?limit=20');
+    expect(conversationsPath(0.4)).toBe('/api/v1/conversations?limit=1');
   });
 
   it('rejects names that are not Kubernetes names', () => {

@@ -62,6 +62,11 @@ export function erasePath(namespace: string, crew: string, conversationId: strin
   return `${gatewayBase(namespace, crew)}/${encodeURIComponent(conversationId)}${force ? '?force=true' : ''}`;
 }
 
+/** GET here for the caller's conversations with every crew of the Moot's namespace, newest first; each names the crews that answered it. Only a Moot's door serves it. */
+export function conversationsPath(limit?: number): string {
+  return limit === undefined ? '/api/v1/conversations' : `/api/v1/conversations?limit=${Math.max(1, Math.floor(limit))}`;
+}
+
 /** GET here for the crew's conversation events, resuming after `lastEventId` when there is one. */
 export function eventsPath(namespace: string, crew: string, lastEventId = ''): string {
   const search = lastEventId ? `?${new URLSearchParams({ lastEventId }).toString()}` : '';

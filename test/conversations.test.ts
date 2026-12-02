@@ -19,6 +19,15 @@ describe('ConversationStore', () => {
     expect(fs.readdirSync(path.dirname(s.file(c)))).toEqual(['2026-09-27T01-02-03-456Z.json']);
   });
 
+  it("lists every crew of one namespace of a context newest first, and nothing of another namespace or context", async () => {
+    const s = store();
+    const a = newConversation('ctx', 'ns', 'a', new Date('2026-09-01T00:00:00Z'));
+    const b = newConversation('ctx', 'ns', 'b', new Date('2026-09-02T00:00:00Z'));
+    await Promise.all([s.save(a), s.save(b), s.save(newConversation('ctx', 'other', 'c')), s.save(newConversation('ctx2', 'ns', 'd'))]);
+    expect((await s.listNamespace('ctx', 'ns')).map((m) => m.crewName)).toEqual(['b', 'a']);
+    expect(await s.listNamespace('ctx', 'nothing-here')).toEqual([]);
+  });
+
   it('lists one crew newest first and everything with listAll', async () => {
     const s = store();
     const older = newConversation('ctx', 'ns', 'a', new Date('2026-09-01T00:00:00Z'));

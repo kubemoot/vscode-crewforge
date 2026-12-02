@@ -205,6 +205,24 @@
         "icon": "$(add)"
       },
       {
+        "command": "crewforge.createMoot",
+        "title": "Create Moot...",
+        "category": "CrewForge",
+        "icon": "$(add)"
+      },
+      {
+        "command": "crewforge.editMoot",
+        "title": "Edit Moot Manifest...",
+        "category": "CrewForge",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "crewforge.applyMoot",
+        "title": "Apply Moot to the Cluster...",
+        "category": "CrewForge",
+        "icon": "$(cloud-upload)"
+      },
+      {
         "command": "crewforge.newCrewHere",
         "title": "New Kubemoot Crew Here",
         "category": "CrewForge",
@@ -515,6 +533,10 @@
           "when": "view == crewforge.crews"
         },
         {
+          "command": "crewforge.createMoot",
+          "when": "view == crewforge.crews"
+        },
+        {
           "command": "crewforge.openConversationsFolder",
           "when": "view == crewforge.crews"
         },
@@ -629,6 +651,26 @@
           "command": "crewforge.showLiveYaml",
           "when": "view == crewforge.crews && viewItem =~ /^liveObject/",
           "group": "inline"
+        },
+        {
+          "command": "crewforge.createMoot",
+          "when": "view == crewforge.crews && viewItem == namespace",
+          "group": "moot@1"
+        },
+        {
+          "command": "crewforge.editMoot",
+          "when": "view == crewforge.crews && viewItem == moot",
+          "group": "inline@1"
+        },
+        {
+          "command": "crewforge.showLiveYaml",
+          "when": "view == crewforge.crews && viewItem == moot",
+          "group": "yaml@1"
+        },
+        {
+          "command": "crewforge.showLiveYamlRaw",
+          "when": "view == crewforge.crews && viewItem == moot",
+          "group": "yaml@2"
         },
         {
           "command": "crewforge.showLiveYaml",
@@ -1138,6 +1180,11 @@
           "command": "crewforge.viewInCrewForge",
           "when": "(explorerResourceIsFolder && resourcePath in crewforge.crewRoots) || (!explorerResourceIsFolder && resourceDirname in crewforge.crewRoots)",
           "group": "crewforge@2"
+        },
+        {
+          "command": "crewforge.applyMoot",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /moot.*\\.ya?ml$/i",
+          "group": "crewforge@3"
         }
       ],
       "editor/title": [
@@ -1194,20 +1241,20 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "`NAMESPACE/NAME` of a ServiceAccount to mint a ten-minute token for when you ask a crew, for a kubeconfig that signs in with a client certificate and so has no bearer token of its own (Talos, kind, k3s). You need `create` on `serviceaccounts/token` for it; the crew then sees that ServiceAccount as the caller. Empty sends the kubeconfig's own token. Only a crew that sets `spec.discussion.access` uses it."
+          "markdownDescription": "`NAMESPACE/NAME` of a ServiceAccount to mint a ten-minute token for when you ask a crew, for a kubeconfig that signs in with a client certificate and so has no bearer token of its own (Talos, kind, k3s). You need `create` on `serviceaccounts/token` for it; the crew then sees that ServiceAccount as the caller. Empty sends the kubeconfig's own token. Only a door that checks who is asking (a Moot's `spec.door.access`, or a namespace's per-crew door) uses it."
         },
         "crewforge.oidcClientId": {
           "type": "string",
           "default": "crewforge",
           "scope": "machine",
-          "markdownDescription": "The client id CrewForge uses to sign you in at the identity provider of a crew that sets `spec.discussion.access.oidc`. A public client with no secret, allowed a loopback redirect on any port at the provider (for Dex, a public client with no `redirectURIs`)."
+          "markdownDescription": "The client id CrewForge uses to sign you in at the identity provider that the Moot of a crew's namespace names in `spec.door.access.oidc`. A public client with no secret, allowed a loopback redirect on any port at the provider (for Dex, a public client with no `redirectURIs`)."
         },
         "crewforge.tokenAudiences": {
           "type": "array",
           "scope": "machine",
           "items": { "type": "string" },
           "default": [],
-          "markdownDescription": "Audiences the minted token is bound to, for a crew that lists `tokenAudiences` in `spec.discussion.access`. Used only with `crewforge.tokenServiceAccount`."
+          "markdownDescription": "Audiences the minted token is bound to, for a door whose Moot lists `tokenAudiences` in `spec.door.access`. Used only with `crewforge.tokenServiceAccount`."
         },
         "crewforge.yamlFormat": {
           "type": "string",

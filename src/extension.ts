@@ -2,7 +2,8 @@ import { VIEW_DESCRIPTIONS } from './definitions';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { connect, type Connection } from './connection';
+import { connect, yamlFormat, type Connection } from './connection';
+import { MootCommands, type MootTarget } from './moot/commands';
 import { registerIdentity } from './identity/register';
 import { loadKubeconfig } from './k8s/kubeconfig';
 import type { CrewSummary } from './k8s/crews';
@@ -98,8 +99,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       return entry ? agentSourceMap(await service.located(entry)) : new Map();
     },
     availability: async (crew) => {
-      const { client } = tree.connection ?? connect();
-      return readAvailability(client, await service.kinds(client), crew.namespace, crew.name);
+      const { client, doors } = tree.connection ?? connect();
+      return readAvailability(client, await service.kinds(client), crew.namespace, crew.name, doors);
     },
   };
   const commands = new Commands(context.extensionUri, tree, view, store, links);
@@ -152,6 +153,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     scenarios: (crew) => readDeployedScenarios((tree.connection ?? connect()).client, crew.namespace, crew.name),
     refresh: () => tree.refresh(),
   });
+  const moots = new MootCommands({ connection: () => tree.connection ?? connect(), exec: execProgram, yamlFormat, refresh: () => tree.refresh() });
   const live = new LiveCrewActions({
     sources: async () => (sources.known.length ? sources.known : service.load()),
     deploy,
@@ -286,6 +288,13 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.showLiveYamlRaw', (target?: YamlTarget) => guard(() => yaml.showLive(target, true))),
     output,
     vscode.commands.registerCommand('crewforge.createCrew', () => guard(() => createCrewCommand(execProgram, currentConnection(tree), created))),
+    vscode.commands.registerCommand('crewforge.createMoot', (node?: MootTarget) => guard(async () => {
+        await moots.create(node);
+      })),
+    vscode.commands.registerCommand('crewforge.editMoot', (node?: MootTarget) => guard(async () => {
+        await moots.edit(node);
+      })),
+    vscode.commands.registerCommand('crewforge.applyMoot', (file?: vscode.Uri) => guard(() => moots.apply(file))),
     vscode.commands.registerCommand('crewforge.newCrewHere', (folder?: vscode.Uri) => guard(() => createCrewCommand(execProgram, currentConnection(tree), created, folder?.fsPath))),
     vscode.commands.registerCommand('crewforge.deploySource', (node?: SourceNode) => guard(() => deploy.deploySource(node))),
     vscode.commands.registerCommand('crewforge.updateDeployment', either((crew) => live.update(crew), (node) => deploy.updateDeployment(node))),

@@ -43,6 +43,13 @@ export class ConversationStore {
     return newestFirst(await readDir(this.dir(context, namespace, crew)));
   }
 
+  /** The conversations of every crew in one namespace of a context, newest first: a Moot's conversation may continue with any of its crews. */
+  async listNamespace(context: string, namespace: string): Promise<ConversationMeta[]> {
+    const dirs = await subdirs(path.join(this.root, safeSegment(context), safeSegment(namespace)), 1);
+    const lists = await Promise.all(dirs.map(readDir));
+    return newestFirst(lists.flat());
+  }
+
   /** Every saved conversation, newest first. */
   async listAll(): Promise<ConversationMeta[]> {
     const dirs = await subdirs(this.root, 3);

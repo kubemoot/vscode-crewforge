@@ -114,8 +114,9 @@ describe('calls made opening the views on a thirty-namespace cluster', () => {
       recorded.settings.delete(SETTING);
       return open(workshop(), 'team-4');
     })();
-    expect(before).toEqual({ crews: WORKSHOP, calls: 1 + 1 + 1 + WORKSHOP });
-    expect(after).toEqual({ crews: 1, calls: 1 + 1 + 1 + 1 });
+    // One more call than before: the Moots, in one list.
+    expect(before).toEqual({ crews: WORKSHOP, calls: 1 + 1 + 1 + WORKSHOP + 1 });
+    expect(after).toEqual({ crews: 1, calls: 1 + 1 + 1 + 1 + 1 });
   });
 });
 

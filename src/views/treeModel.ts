@@ -1,4 +1,5 @@
 import type { CrewCondition, CrewSummary } from '../k8s/crews';
+import type { MootSummary } from '../k8s/moot';
 import { capacityLine, retentionLines } from '../k8s/crewState';
 import { TERMS } from '../definitions';
 import { titleOf } from '../crew/displayName';
@@ -7,6 +8,8 @@ import { provenanceOf } from '../source/provenance';
 export interface NamespaceGroup {
   namespace: string;
   crews: CrewSummary[];
+  /** The namespace's Moot, when it has one. */
+  moot?: MootSummary;
 }
 
 /** Crews in namespace order, then by the name people read, then by technical name: the flat list's order. */
@@ -16,17 +19,39 @@ export function sortCrews(crews: CrewSummary[]): CrewSummary[] {
 
 const byTitle = (a: CrewSummary, b: CrewSummary) => titleOf(a).localeCompare(titleOf(b)) || a.name.localeCompare(b.name);
 
-/** Groups crews by namespace, namespaces in name order, crews by the name people read, then by technical name. */
-export function groupByNamespace(crews: CrewSummary[]): NamespaceGroup[] {
+/**
+ * Groups crews by namespace, namespaces in name order, crews by the name people read, then by
+ * technical name. A namespace that has a Moot shows it, and a namespace with a Moot and no crew is a group of its own.
+ */
+export function groupByNamespace(crews: CrewSummary[], moots: MootSummary[] = []): NamespaceGroup[] {
   const groups = new Map<string, CrewSummary[]>();
   for (const crew of crews) {
     const list = groups.get(crew.namespace) ?? [];
     list.push(crew);
     groups.set(crew.namespace, list);
   }
+  for (const moot of moots) if (!groups.has(moot.namespace)) groups.set(moot.namespace, []);
+  const byNamespace = new Map(moots.map((m) => [m.namespace, m]));
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([namespace, list]) => ({ namespace, crews: [...list].sort(byTitle) }));
+    .map(([namespace, list]) => ({ namespace, crews: [...list].sort(byTitle), ...(byNamespace.has(namespace) ? { moot: byNamespace.get(namespace) } : {}) }));
+}
+
+/** What the Moot row says beside its name: how it stands, its crews and, in the flat list, its namespace. */
+export function mootDescription(moot: MootSummary, flat = false): string {
+  let state = 'Starting';
+  if (moot.ready) state = 'Ready';
+  else if (moot.doorAddress) state = 'Not ready';
+  const crews = moot.crews === 1 ? '1 crew' : `${moot.crews} crews`;
+  return [flat ? moot.namespace : '', state, crews].filter(Boolean).join(' · ');
+}
+
+/** The hover text of a Moot: where its door is, who signs in where, and its conditions. */
+export function mootTooltip(moot: MootSummary): string {
+  const lines = [`Moot ${moot.namespace}/${moot.name}`, TERMS.mootResource, `Door: ${moot.doorAddress ?? 'not up yet'}`];
+  lines.push(moot.issuer ? `People sign in at: ${moot.issuer}` : 'People sign in with Kubernetes tokens');
+  if (moot.created) lines.push(`Created: ${moot.created}`);
+  return [...lines, ...conditionLines(moot.conditions)].join('\n');
 }
 
 /**
