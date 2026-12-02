@@ -15,27 +15,47 @@ export interface MootCondition {
   message?: string;
 }
 
-/** What a namespace's Moot is as far as CrewForge can tell: it has one, it has none, or it cannot be told. */
-export type MootState = { kind: 'moot'; moot: MootObject } | { kind: 'none' } | { kind: 'unreadable' };
+/**
+ * What a namespace's Moot is as far as CrewForge can tell: it has one, it is not there yet, or it cannot be told.
+ * Every namespace with a crew has a Moot (the operator creates it when none is declared), so one that is not
+ * there is on its way: CrewForge sends nothing to it and says so.
+ */
+export type MootState = { kind: 'moot'; moot: MootObject } | { kind: 'creating' } | { kind: 'unreadable' };
 
-/** A Moot being deleted has handed its crews their own doors back, as the operator treats it. */
+/** A Moot being deleted is not one to send to. */
 function inUse(moot: MootObject): boolean {
   return !moot.metadata?.deletionTimestamp;
 }
 
 /**
- * The Moot of a namespace. A 404 is "no Moot" (the crews keep their own doors); a 403 is "cannot
- * tell", which the caller says so rather than taking it for no Moot. Any other failure is thrown, so
+ * The Moot of a namespace. A 404 is "being created" (the operator makes the namespace's Moot when a crew appears); a 403 is "cannot
+ * tell", which the caller says so rather than taking it for a Moot that is not there. Any other failure is thrown, so
  * a failed read never opens or closes a door.
  */
 export async function readMoot(api: KubeTransport, namespace: string): Promise<MootState> {
   try {
     const moot = JSON.parse(await api.request('GET', mootPath(namespace))) as MootObject;
-    return inUse(moot) ? { kind: 'moot', moot } : { kind: 'none' };
+    return inUse(moot) ? { kind: 'moot', moot } : { kind: 'creating' };
   } catch (err) {
-    if (err instanceof KubeError && err.status === 404) return { kind: 'none' };
+    if (err instanceof KubeError && err.status === 404) return { kind: 'creating' };
     if (err instanceof KubeError && err.status === 403) return { kind: 'unreadable' };
     throw err;
+  }
+}
+
+
+/** What a person is told when the namespace's Moot is not there yet: nothing was sent anywhere. */
+export function mootBeingCreated(namespace: string): MootBeingCreatedError {
+  return new MootBeingCreatedError(
+    `The Moot of namespace ${namespace} is being created, so CrewForge sent nothing. The operator makes it when a crew appears; try again in a moment.`,
+  );
+}
+
+/** The Moot of a namespace is not there yet. Not a refusal and not a failure to read: a state to wait out. */
+export class MootBeingCreatedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MootBeingCreatedError';
   }
 }
 
@@ -45,8 +65,9 @@ export const MOOT_TTL_MS = 30_000;
 /**
  * Each namespace's Moot, read once for a while. A Moot that was read is not forgotten because a
  * later read fails or is refused (403): only a 404 says it is gone, and any other failure with
- * nothing read before is thrown. Only a Moot is kept across a failure, never "none" or "cannot
- * tell", so a Moot that appeared meanwhile is never missed on the strength of an old answer.
+ * nothing read before is thrown. Only a Moot is kept across a failure, never "creating" or "cannot
+ * tell", so a Moot that appeared meanwhile is never missed on the strength of an old answer. A Moot that
+ * is not there yet is not kept at all.
  */
 export class MootDirectory {
   private readonly cache = new Map<string, { at: number; state: MootState }>();
@@ -69,7 +90,9 @@ export class MootDirectory {
     try {
       const read = await readMoot(this.api, namespace);
       const state = read.kind === 'unreadable' && last?.kind === 'moot' ? last : read;
-      this.cache.set(namespace, { at: this.now(), state });
+      // A Moot that is not there yet is never kept: it is on its way, and a caller that asks again must see it the moment it exists.
+      if (state.kind === 'creating') this.cache.delete(namespace);
+      else this.cache.set(namespace, { at: this.now(), state });
       return state;
     } catch (err) {
       if (last?.kind === 'moot') return last;

@@ -50,16 +50,28 @@ type Reply = { status: number; body: string; type?: string };
 
 const json = (value: unknown, status = 200): Reply => ({ status, body: JSON.stringify(value) });
 
-/** The fixed routes: the version, the operator, and the Service and pod a port-forward to a crew's gateway resolves. */
+/** The fixed routes: the version, the operator, a namespace's Moot, and the Service and pod a port-forward to its door resolves. */
 function fixedRoute(method: string, url: string, cluster?: FakeCluster): Reply | undefined {
   const route = url.split('?')[0];
   if (route === '/version') return json({ gitVersion: 'v1.31.0-fake' });
   if (route === '/apis/apps/v1/deployments' && url.includes('kubemoot-operator')) return json(OPERATOR);
   if (!cluster && route.endsWith('/apis/kubemoot.ai/v1alpha1/crews')) return json(CREWS);
-  const gateway = /^\/api\/v1\/namespaces\/[^/]+\/(services\/[^/]+-discussion|pods)$/.exec(route);
-  if (method === 'GET' && gateway) return json(gateway[1] === 'pods' ? GATEWAY_PODS : GATEWAY_SERVICE);
-  return undefined;
+  return method === 'GET' ? doorRoute(route, cluster) : undefined;
 }
+
+/** A namespace's Moot, and the Service and pod a port-forward to its door resolves. */
+function doorRoute(route: string, cluster?: FakeCluster): Reply | undefined {
+  const namespace = /^\/apis\/kubemoot\.ai\/v1alpha1\/namespaces\/([^/]+)\/moots\/moot$/.exec(route);
+  if (!cluster && namespace) return json(moot(namespace[1]));
+  const gateway = /^\/api\/v1\/namespaces\/[^/]+\/(services\/moot-door|pods)$/.exec(route);
+  return gateway ? json(gateway[1] === 'pods' ? GATEWAY_PODS : GATEWAY_SERVICE) : undefined;
+}
+
+/** The Moot every namespace has, with the door address the operator reports. */
+const moot = (namespace: string) => ({
+  metadata: { name: 'moot', namespace },
+  status: { doorAddress: `http://moot-door.${namespace}.svc.cluster.local`, conditions: [{ type: 'Ready', status: 'True' }] },
+});
 
 const GATEWAY_SERVICE = { spec: { selector: { app: 'gw' }, ports: [{ port: 80, targetPort: 8080 }] } };
 const GATEWAY_PODS = { items: [{ metadata: { name: 'gw-0' }, status: { phase: 'Running', conditions: [{ type: 'Ready', status: 'True' }] } }] };

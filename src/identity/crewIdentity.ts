@@ -1,4 +1,4 @@
-import { MootDirectory, type MootObject } from '../k8s/moot';
+import { MootDirectory, mootBeingCreated, type MootObject } from '../k8s/moot';
 import type { KubeTransport } from '../k8s/request';
 import { OidcError, SignInRequiredError } from './errors';
 import type { OidcTarget } from './oidcFlow';
@@ -12,8 +12,8 @@ export const DEFAULT_CLIENT_ID = 'crewforge';
 
 /**
  * Reads how a Moot's door checks who is asking: an `oidc` block in `spec.door.access` with an issuer
- * and an audience means people sign in at that provider; anything else, including no Moot at all (a
- * crew's own door takes Kubernetes tokens), keeps the Kubernetes token CrewForge has always sent.
+ * and an audience means people sign in at that provider; anything else, including a Moot this account may not read (the
+ * door then takes Kubernetes tokens), keeps the Kubernetes token CrewForge has always sent.
  */
 export function accessOf(moot: MootObject | undefined): CrewAccess {
   const oidc = moot?.spec?.door?.access?.oidc;
@@ -71,12 +71,13 @@ export class CrewIdentity {
 
   /**
    * How the door that answers for the crew checks callers: the Moot's `oidc` block, else the
-   * Kubernetes token. A namespace with no Moot, or a Moot this account may not read, takes the
-   * Kubernetes token; any other failure to read it stops, so a door that signs people in is never
-   * downgraded because a read failed.
+   * Kubernetes token. A Moot this account may not read takes the Kubernetes token; a Moot that is
+   * not there yet is "being created" and stops, as does any other failure to read it, so a door that
+   * signs people in is never downgraded because a read failed.
    */
   async accessFor(namespace: string, _crew: string): Promise<CrewAccess> {
     const state = await this.moots.state(namespace);
+    if (state.kind === 'creating') throw mootBeingCreated(namespace);
     return accessOf(state.kind === 'moot' ? state.moot : undefined);
   }
 

@@ -7,7 +7,6 @@ import { accessOf, type CrewAccess } from '../identity/crewIdentity';
 import { readMoot, type MootState } from '../k8s/moot';
 import { Doors, MootUnreadableError } from './door';
 import { listenForward, type LocalForward, type PodTunnel } from './forward';
-import { resolveTarget } from './target';
 
 /** A transport to the door that answers for one crew, which can be closed when the chat is. */
 export interface GatewayTransport extends KubeTransport {
@@ -176,8 +175,6 @@ export interface GatewayContext {
   serviceAccount?: string;
   /** The provider the crew's people sign in at, when the token sent was their sign-in. */
   signedInAt?: string;
-  /** Which door answered: the namespace's Moot, or a crew's own gateway; a crew's own when not said. */
-  door?: 'moot' | 'crew';
 }
 
 /**
@@ -197,7 +194,7 @@ export function explainGateway(err: unknown, where: GatewayContext): unknown {
 
 /** The door as a noun phrase, as kmctl says it. */
 function doorName(where: GatewayContext): string {
-  return where.door === 'moot' ? `The Moot door of namespace ${where.namespace}` : `The crew ${where.crew}`;
+  return `The Moot door of namespace ${where.namespace}`;
 }
 
 function refusalMessage(err: KubeError, where: GatewayContext): string | undefined {
@@ -232,26 +229,23 @@ const realParts: GatewayParts = { tunnel: (config) => new PortForward(config) };
 /**
  * A client for the door that answers for one crew, reached over a port-forward to its pod (the
  * API server's service proxy strips the `Authorization` header). The door is the namespace's
- * Moot door when the namespace has a Moot, else the crew's own gateway; every request names the
- * crew in its path. The forward opens on first use and closes with `close()`. Every request carries
+ * Moot door, which serves every crew of the namespace; every request names the crew in its path.
+ * A namespace whose Moot is not there yet is "being created" and nothing is sent. The forward opens on first use and closes with `close()`. Every request carries
  * the caller's sign-in or Kubernetes token, which the door uses to know who is asking.
  */
 export class GatewayClient implements GatewayTransport {
   private opened?: Promise<{ forward: LocalForward; client: KubeClient }>;
   private readonly tokens: TokenSource;
-  /** Which door the open forward leads to. */
-  private door?: 'moot' | 'crew';
-
   constructor(
     private readonly api: KubeTransport,
     private readonly config: KubeConfig,
     private readonly namespace: string,
     private readonly crew: string,
     settings: CallerSettings,
+    /** Where the door is found: the namespace's Moot. */
+    private readonly doors: Doors,
     private readonly parts: GatewayParts = realParts,
     identity?: BearerSource,
-    /** Where doors are found: the namespace's Moot when it has one. Without it the crew's own gateway is used. */
-    private readonly doors?: Doors,
   ) {
     this.tokens = new TokenSource(api, config, settings, Date.now, identity);
     this.serviceAccount = settings.tokenServiceAccount.trim() || undefined;
@@ -288,7 +282,6 @@ export class GatewayClient implements GatewayTransport {
       if (err instanceof SignInRequiredError) throw err;
       throw explainGateway(err, {
         signedInAt: this.tokens.signedIn ? this.tokens.issuer : undefined,
-        door: this.door,
         namespace: this.namespace,
         crew: this.crew,
         context: this.config.getCurrentContext(),
@@ -298,9 +291,9 @@ export class GatewayClient implements GatewayTransport {
     }
   }
 
-  /** The namespace's Moot, read fresh; a client with no doors has no Moot to read. */
+  /** The namespace's Moot, read fresh. */
   private readState(): Promise<MootState> {
-    return this.doors ? readMoot(this.api, this.namespace) : Promise.resolve({ kind: 'none' });
+    return readMoot(this.api, this.namespace);
   }
 
   /** Opens the forward once; a failed open is forgotten so the next call tries again. */
@@ -318,11 +311,10 @@ export class GatewayClient implements GatewayTransport {
     // a Moot that changes between two reads can never pair a Kubernetes token with a crew gateway.
     const state = await this.readState();
     const access = accessOf(state.kind === 'moot' ? state.moot : undefined);
-    const target = await (this.doors?.targetFor(state, this.namespace, this.crew) ?? resolveTarget(this.api, this.namespace, this.crew)).catch((err: unknown) => {
+    const target = await this.doors.targetFor(state, this.namespace, this.crew).catch((err: unknown) => {
       throw explainForward(err, this.namespace);
     });
     this.tokens.bind(access);
-    this.door = state.kind === 'moot' ? 'moot' : 'crew';
     const forward = await listenForward(this.parts.tunnel(this.config), this.namespace, target.pod, target.port);
     const config = new GatewayConfig(this.config.getCurrentContext(), forward.port, this.tokens);
     return { forward, client: new KubeClient(config) };

@@ -470,22 +470,22 @@ describe('live updates', () => {
 });
 
 describe('a conversation that went on with several crews, behind a Moot', () => {
-  const doors = (kind: 'moot' | 'crew') => ({ service: () => Promise.resolve({ kind, service: 'moot-door', port: 80 }) }) as never;
+  const doors = () => ({ service: () => Promise.resolve({ service: 'moot-door', port: 80 }) }) as never;
   const sent = (c: { method: string; path: string }) => `${c.method} ${c.path}`;
   const erased = { conversationId: 'conv-9', deleted: { history: 1, owner: 1, discussionMessages: 0, workspaceObjects: 0, coordinatorEvents: 0, scheduled: 0, memoryFacts: 0 }, kept: [] };
 
   /** A conversation begun with net-ops, shown in the lab-ops chat of a namespace with a Moot whose door says lab-ops answered it too. */
-  async function mootChat(kind: 'moot' | 'crew' = 'moot') {
+  async function mootChat() {
     const c = newConversation('ctx', 'team-a', 'net-ops', new Date('2026-11-21T01:00:09Z'));
     c.title = 'Which routes?';
     c.conversationId = 'conv-9';
     c.messages.push({ role: 'user', content: 'Which routes?', timestamp: c.startedAt });
     await store.save(c);
     gateway.responses.push(JSON.stringify({ conversations: [{ conversationId: 'conv-9', startedAt: '', lastTurnAt: '', turns: 2, crews: ['net-ops', 'lab-ops'] }] }));
-    ChatPanel.show(Uri.file('/ext') as never, { ...connection(), doors: doors(kind) }, crew, store);
+    ChatPanel.show(Uri.file('/ext') as never, { ...connection(), doors: doors() }, crew, store);
     const panel = recorded.panels.at(-1)!;
     await panel.webview.receive({ type: 'ready' });
-    await vi.waitFor(() => expect(lastState(panel).scope).toBe(kind === 'moot' ? 'moot' : 'crew'));
+    await vi.waitFor(() => expect(lastState(panel).scope).toBe('moot'));
     return { panel, id: c.id };
   }
 
@@ -558,11 +558,5 @@ describe('a conversation that went on with several crews, behind a Moot', () => 
     await vi.waitFor(() => expect(lastState(panel).states['conv-9']).toBe('running'));
     expect(gateway.stateReads.some((p) => p.includes('/net-ops/conv-9/state'))).toBe(true);
     expect(gateway.stateReads.some((p) => p.includes('/lab-ops/conv-9/state'))).toBe(true);
-  });
-
-  it('acts at its own crew only in a namespace with no Moot', async () => {
-    const { panel } = await mootChat('crew');
-    expect(lastState(panel).scope).toBe('crew');
-    expect(gateway.calls.map((c) => c.path)).not.toContain('/api/v1/conversations');
   });
 });

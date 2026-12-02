@@ -1,3 +1,4 @@
+import { mootBeingCreated } from '../src/k8s/moot';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -490,14 +491,14 @@ describe('ChatPanel behind a Moot door', () => {
     return c;
   }
 
-  function withDoor(kind: 'moot' | 'crew' | Error) {
-    connection = { ...connection, doors: { service: () => (kind instanceof Error ? Promise.reject(kind) : Promise.resolve({ kind, service: 'door', port: 80 })) } as never };
+  function withDoor(unavailable?: Error) {
+    connection = { ...connection, doors: { service: () => (unavailable ? Promise.reject(unavailable) : Promise.resolve({ service: 'door', port: 80 })) } as never };
   }
 
   it("lists the namespace's conversations with every crew, saying which crews answered each", async () => {
     await savedFor('lab-ops', 'Which nodes?', '2026-12-01T10:00:00Z', 'c-1');
     await savedFor('net-ops', 'Which routes?', '2026-12-01T11:00:00Z', 'c-2');
-    withDoor('moot');
+    withDoor();
     transport.responses.push(list([{ conversationId: 'c-1', startedAt: '', lastTurnAt: '', turns: 2, crews: ['lab-ops', 'net-ops'] }]));
     const panel = open();
     await panel.webview.receive({ type: 'ready' });
@@ -511,7 +512,7 @@ describe('ChatPanel behind a Moot door', () => {
 
   it("goes on with the panel's crew when a conversation begun with another crew is opened, in the same conversation", async () => {
     const other = await savedFor('net-ops', 'Which routes?', '2026-12-01T11:00:00Z', 'c-2');
-    withDoor('moot');
+    withDoor();
     transport.responses.push(list([]));
     const panel = open();
     await panel.webview.receive({ type: 'ready' });
@@ -527,10 +528,10 @@ describe('ChatPanel behind a Moot door', () => {
     expect(post.body).toMatchObject({ conversationId: 'c-2' });
   });
 
-  it("keeps this crew's conversations when the namespace has no Moot, and asks the door for no list", async () => {
+  it("keeps this crew's conversations while the namespace's Moot is being created, and asks the door for no list", async () => {
     await savedFor('lab-ops', 'Mine', '2026-12-01T10:00:00Z');
     await savedFor('net-ops', 'Theirs', '2026-12-01T11:00:00Z');
-    withDoor('crew');
+    withDoor(mootBeingCreated('team-a'));
     const panel = open();
     await panel.webview.receive({ type: 'ready' });
     await vi.waitFor(() => expect(lastState(panel).history.length).toBeGreaterThan(0));
@@ -539,29 +540,27 @@ describe('ChatPanel behind a Moot door', () => {
     expect(transport.calls.map((c) => c.path)).not.toContain('/api/v1/conversations');
   });
 
-  it("goes back to this crew's own conversations when the namespace stops having a Moot", async () => {
+  it("keeps the namespace's list when a later read finds the Moot being created, and asks the door for nothing more", async () => {
     await savedFor('lab-ops', 'Mine', '2026-12-01T10:00:00Z', 'c-1');
-    const theirs = await savedFor('net-ops', 'Theirs', '2026-12-01T11:00:00Z', 'c-2');
-    let kind: 'moot' | 'crew' = 'moot';
-    connection = { ...connection, doors: { service: () => Promise.resolve({ kind, service: 'door', port: 80 }) } as never };
+    await savedFor('net-ops', 'Theirs', '2026-12-01T11:00:00Z', 'c-2');
+    const door: { unavailable?: Error } = {};
+    connection = { ...connection, doors: { service: () => (door.unavailable ? Promise.reject(door.unavailable) : Promise.resolve({ service: 'door', port: 80 })) } as never };
     transport.responses.push(list([{ conversationId: 'c-1', startedAt: '', lastTurnAt: '', turns: 1, crews: ['lab-ops', 'net-ops'] }]));
     const panel = open();
     await panel.webview.receive({ type: 'ready' });
     await vi.waitFor(() => expect(lastState(panel).scope).toBe('moot'));
-    expect(lastState(panel).history.map((h) => h.title)).toEqual(['Theirs', 'Mine']);
-    kind = 'crew';
+    const listReads = () => transport.calls.filter((c) => c.path === '/api/v1/conversations').length;
+    const before = listReads();
+    door.unavailable = mootBeingCreated('team-a');
     await panel.webview.receive({ type: 'ready' });
-    await vi.waitFor(() => expect(lastState(panel).scope).toBe('crew'));
-    expect(lastState(panel).history.map((h) => [h.title, h.crews])).toEqual([['Mine', undefined]]);
-    // a conversation of another crew that the list no longer holds is not opened as if it were this crew's
-    await panel.webview.receive({ type: 'open', id: theirs.id });
-    expect(lastState(panel).view.conversation.title).not.toBe('Theirs');
+    expect(lastState(panel).scope).toBe('moot');
+    expect(listReads()).toBe(before);
   });
 
   it("keeps this crew's conversations when the door cannot say, or the Moot cannot be read", async () => {
     await savedFor('lab-ops', 'Mine', '2026-12-01T10:00:00Z');
     await savedFor('net-ops', 'Theirs', '2026-12-01T11:00:00Z');
-    withDoor('moot');
+    withDoor();
     transport.responses.push(new Error('not found'));
     const down = open();
     await down.webview.receive({ type: 'ready' });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KubeError } from '../src/k8s/request';
-import { GATEWAY_PORT, resolveTarget } from '../src/discussion/target';
+import { GATEWAY_PORT, resolveServiceTarget } from '../src/discussion/target';
 import { FakeTransport } from './fakes';
 
 const service = (targetPort: number | string | undefined, selector: Record<string, string> | undefined = { app: 'gw', tier: 'x' }) =>
@@ -13,13 +13,17 @@ const pod = (name: string, ready: boolean, extra: object = {}) => ({
   ...extra,
 });
 
-describe('resolveTarget', () => {
+/** The Moot door's Service in a namespace, as the Doors finds it. */
+const resolveTarget = (api: FakeTransport, namespace: string, _crew: string) =>
+  resolveServiceTarget(api, { namespace, service: 'moot-door', port: GATEWAY_PORT, missing: `The Moot's door Service moot-door is not in namespace ${namespace}.`, notReady: 'Check that the Moot is Ready.' });
+
+describe('resolveServiceTarget', () => {
   it('finds a ready pod and the Service target port, listing pods by the Service selector', async () => {
     const t = new FakeTransport();
     t.responses.push(service(8080), JSON.stringify({ items: [pod('b-0', false), pod('c-0', true), pod('a-0', true)] }));
     expect(await resolveTarget(t, 'team-a', 'lab-ops')).toEqual({ pod: 'a-0', port: 8080 });
     expect(t.calls.map((c) => c.path)).toEqual([
-      '/api/v1/namespaces/team-a/services/lab-ops-discussion',
+      '/api/v1/namespaces/team-a/services/moot-door',
       '/api/v1/namespaces/team-a/pods?labelSelector=app%3Dgw%2Ctier%3Dx',
     ]);
   });
@@ -43,7 +47,7 @@ describe('resolveTarget', () => {
   it('fails clearly for a missing Service, a Service without a selector, an unknown port name, and no port 80', async () => {
     const t = new FakeTransport();
     t.responses.push(new KubeError('Not found', 404));
-    await expect(resolveTarget(t, 'ns', 'c')).rejects.toThrow(/no gateway service c-discussion in namespace ns/);
+    await expect(resolveTarget(t, 'ns', 'c')).rejects.toThrow(/door Service moot-door is not in namespace ns/);
     t.responses.push(service(8080, {}));
     await expect(resolveTarget(t, 'ns', 'c')).rejects.toThrow(/selects no pods/);
     t.responses.push(service('nope'), JSON.stringify({ items: [pod('a', true)] }));
@@ -57,6 +61,5 @@ describe('resolveTarget', () => {
     t.responses.push(new KubeError('forbidden', 403));
     await expect(resolveTarget(t, 'ns', 'c')).rejects.toMatchObject({ status: 403 });
     await expect(resolveTarget(t, 'Bad NS', 'c')).rejects.toThrow(/namespace/);
-    await expect(resolveTarget(t, 'ns', '../x')).rejects.toThrow(/crew/);
   });
 });

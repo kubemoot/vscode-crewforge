@@ -557,24 +557,17 @@ export class ChatPanel {
     this.history = this.withCrews(await this.savedConversations());
   }
 
-  /** The namespace has no Moot any more: the list is this crew's again. */
-  private async leaveMoot(): Promise<void> {
-    if (this.scope === 'crew') return;
-    this.scope = 'crew';
-    this.crewsOf = new Map();
-    if (!this.session.busy) await this.post(this.session.view);
-  }
-
   /**
-   * Behind a Moot's door, reads the caller's conversations with the whole namespace, so the list
-   * shows every crew's and says which crews answered each. A door of one crew has no such list and
-   * the chat keeps its own crew's saved conversations.
+   * Behind the namespace's Moot door, reads the caller's conversations with the whole namespace, so
+   * the list shows every crew's and says which crews answered each. A door that has no such list (an
+   * older one) leaves the chat on its own crew's saved conversations, and so does a Moot that is not
+   * there yet.
    */
   private async readMootConversations(): Promise<void> {
     const doors = this.connection.doors;
     if (!doors || this.disposed) return;
     try {
-      if ((await doors.service(this.crew.namespace, this.crew.name)).kind !== 'moot') return this.leaveMoot();
+      await doors.service(this.crew.namespace, this.crew.name);
     } catch {
       return;
     }

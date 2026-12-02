@@ -20,9 +20,8 @@ export interface Connection {
   /** The namespace the kubeconfig's context sets, as `kubectl config set-context --namespace` does. */
   namespace?: string;
   /**
-   * A client for the door that answers for a crew (its namespace's Moot door, or the crew's own
-   * gateway when the namespace has no Moot), reached over a port-forward so the request carries
-   * the caller's token. Close it with the chat that uses it.
+   * A client for the door that answers for a crew (its namespace's Moot door), reached over a
+   * port-forward so the request carries the caller's token. Close it with the chat that uses it.
    */
   gateway?: (namespace: string, crew: string) => GatewayTransport;
   /** How a door knows who is asking: the person's sign-in at the identity provider the namespace's Moot names. */
@@ -63,7 +62,7 @@ export function connect(contextOverride?: string): Connection {
     identity,
     doors,
     gateway: (namespace, crew) =>
-      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && bearerSourceFor(identity, crew), doors),
+      new GatewayClient(client, config, namespace, crew, callerSettings(), doors, undefined, identity && bearerSourceFor(identity, crew)),
   };
 }
 

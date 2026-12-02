@@ -9,9 +9,9 @@ describe('readMoot', () => {
     expect(state).toMatchObject({ kind: 'moot', moot: { status: { doorAddress: 'http://moot-door.team-a.svc.cluster.local' } } });
   });
 
-  it('says there is none for a namespace without one (404) and for one being deleted', async () => {
-    expect(await readMoot(new PathTransport(), 'team-a')).toEqual({ kind: 'none' });
-    expect(await readMoot(new PathTransport({ [MOOT_PATH]: moot('http://x', undefined, { deletionTimestamp: '2026-12-01T01:00:00Z' }) }), 'team-a')).toEqual({ kind: 'none' });
+  it('says it is being created for a namespace without a Moot (404) and for one being deleted', async () => {
+    expect(await readMoot(new PathTransport(), 'team-a')).toEqual({ kind: 'creating' });
+    expect(await readMoot(new PathTransport({ [MOOT_PATH]: moot('http://x', undefined, { deletionTimestamp: '2026-12-01T01:00:00Z' }) }), 'team-a')).toEqual({ kind: 'creating' });
   });
 
   it('says it cannot tell when the account may not read Moots (403), and throws any other failure', async () => {
@@ -53,19 +53,27 @@ describe('MootDirectory', () => {
     expect((await directory.state('team-a')).kind).toBe('moot');
     delete api.answers[MOOT_PATH];
     now += MOOT_TTL_MS + 1;
-    expect((await directory.state('team-a')).kind).toBe('none');
+    expect((await directory.state('team-a')).kind).toBe('creating');
   });
 
-  it('does not carry a "none" or a refusal across a failed read, so a Moot that appeared meanwhile is not missed', async () => {
+  it('does not carry a "creating" or a refusal across a failed read, so a Moot that appeared meanwhile is not missed', async () => {
     for (const first of [undefined, new KubeError('forbidden', 403)]) {
       const api = new PathTransport(first ? { [MOOT_PATH]: first } : {});
       let now = 0;
       const directory = new MootDirectory(api, () => now);
-      expect((await directory.state('team-a')).kind).toBe(first ? 'unreadable' : 'none');
+      expect((await directory.state('team-a')).kind).toBe(first ? 'unreadable' : 'creating');
       api.answers[MOOT_PATH] = new KubeError('down', 500);
       now += MOOT_TTL_MS + 1;
       await expect(directory.state('team-a')).rejects.toThrow('down');
     }
+  });
+
+  it('does not keep a Moot that is not there yet: one that appears is seen at once', async () => {
+    const api = new PathTransport();
+    const directory = new MootDirectory(api, () => 0);
+    expect((await directory.state('team-a')).kind).toBe('creating');
+    api.answers[MOOT_PATH] = moot('http://moot-door.team-a.svc');
+    expect((await directory.state('team-a')).kind).toBe('moot');
   });
 
   it('reads once for callers that ask at the same time', async () => {

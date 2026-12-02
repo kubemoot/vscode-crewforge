@@ -63,7 +63,7 @@ describe('the Deployed Crews view with a Moot', () => {
     expect(tree(cluster(), false).getParent(mootNode)).toBeUndefined();
   });
 
-  it('says which crews belong to a namespace without a Moot as before, and shows no Moot for a cluster that serves none', async () => {
+  it('says which crews belong to a namespace whose Moot is not listed, and shows no Moot for a cluster that serves none', async () => {
     const plain = new FakeCluster().add(obj('Crew', 'a', 'team-a'));
     expect(kindsOf(await tree(plain, false).getChildren())).toEqual(['crew']);
     const refused = new FakeCluster().add(obj('Crew', 'a', 'team-a'), moot('team-a'));

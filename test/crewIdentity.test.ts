@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { accessOf, bearerSourceFor, CrewIdentity } from '../src/identity/crewIdentity';
 import { SignInRequiredError } from '../src/identity/errors';
+import { MootBeingCreatedError } from '../src/k8s/moot';
 import { KubeError } from '../src/k8s/request';
 import { FakeTransport } from './fakes';
 
@@ -41,6 +42,20 @@ describe('accessOf', () => {
 });
 
 describe('CrewIdentity', () => {
+  it('stops with "the Moot is being created" while the namespace has no Moot, and asks for no sign-in', async () => {
+    for (const call of [
+      (i: CrewIdentity) => i.accessFor('team-a', 'demo'),
+      (i: CrewIdentity) => i.view('team-a', 'demo'),
+      (i: CrewIdentity) => i.bearer('team-a', 'demo'),
+      (i: CrewIdentity) => i.signIn('team-a', 'demo'),
+    ]) {
+      const { identity, sessions } = setup(new KubeError('moot not found', 404));
+      await expect(call(identity)).rejects.toBeInstanceOf(MootBeingCreatedError);
+      expect(sessions.sessionFor).not.toHaveBeenCalled();
+      expect(sessions.signIn).not.toHaveBeenCalled();
+    }
+  });
+
   it('chooses the bearer by the crew access mode: the ID token for oidc, nothing for tokenReview', async () => {
     const a = setup(mootWith({ oidc }));
     expect(await a.identity.bearer('team-a', 'demo')).toBe('id-token');

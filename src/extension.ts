@@ -19,6 +19,7 @@ import { LiveCrewActions, sourceForCrew } from './deploy/liveCrew';
 import { registerLoop } from './loop/register';
 import { agentSourceMap } from './source/declared';
 import { readAvailability } from './discussion/availability';
+import { Doors } from './discussion/door';
 import { LIVE_SCHEME, LiveDocuments, showToolDetails } from './views/liveDocuments';
 import { SourceDefinitions } from './source/defineCommands';
 import type { NeedsPreset } from './source/needsQuestions';
@@ -101,7 +102,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     },
     availability: async (crew) => {
       const { client, doors } = tree.connection ?? connect();
-      return readAvailability(client, await service.kinds(client), crew.namespace, crew.name, doors);
+      return readAvailability(client, await service.kinds(client), crew.namespace, crew.name, doors ?? new Doors(client));
     },
   };
   const commands = new Commands(context.extensionUri, tree, view, store, links);

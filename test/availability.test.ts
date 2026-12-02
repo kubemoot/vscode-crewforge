@@ -55,8 +55,11 @@ describe('availabilityOf and capacity', () => {
 class ClusterWithEndpoints extends FakeCluster {
   endpoints?: unknown;
   async request(method: string, p: string, body?: unknown): Promise<string> {
-    if (p === '/api/v1/namespaces/crew-demo/endpoints/demo-discussion') {
-      if (this.endpoints === undefined) throw new KubeError('endpoints "demo-discussion" not found', 404);
+    if (p === '/apis/kubemoot.ai/v1alpha1/namespaces/crew-demo/moots/moot') {
+      return JSON.stringify({ metadata: { name: 'moot', namespace: 'crew-demo' }, status: { doorAddress: 'http://moot-door.crew-demo.svc.cluster.local' } });
+    }
+    if (p === '/api/v1/namespaces/crew-demo/endpoints/moot-door') {
+      if (this.endpoints === undefined) throw new KubeError('endpoints "moot-door" not found', 404);
       if (this.endpoints instanceof Error) throw this.endpoints;
       return JSON.stringify(this.endpoints);
     }
@@ -93,7 +96,7 @@ describe('readAvailability through a Moot', () => {
     return new MootCluster().add(c);
   }
 
-  it("judges the crew by the Moot's door Service, not by a gateway of its own, and by the crew's own when there is no Moot", async () => {
+  it("judges the crew by the Moot's door Service, never by a gateway of its own, and a Moot that is not there yet answers for nobody", async () => {
     const withMoot = cluster();
     withMoot.bodies.set(mootPath, mootBody('http://moot-door.crew-demo.svc.cluster.local'));
     withMoot.endpoints = { 'moot-door': { subsets: [{ addresses: [{}] }] } };
@@ -101,8 +104,8 @@ describe('readAvailability through a Moot', () => {
     withMoot.endpoints = { 'demo-discussion': { subsets: [{ addresses: [{}] }] } };
     expect(await readAvailability(withMoot, new Map(), 'crew-demo', 'demo', new Doors(withMoot))).toMatchObject({ state: 'unreachable' });
     const none = cluster();
-    none.endpoints = { 'demo-discussion': { subsets: [{ addresses: [{}] }] } };
-    expect(await readAvailability(none, new Map(), 'crew-demo', 'demo', new Doors(none))).toEqual({ state: 'ready' });
+    none.endpoints = { 'moot-door': { subsets: [{ addresses: [{}] }] }, 'demo-discussion': { subsets: [{ addresses: [{}] }] } };
+    expect(await readAvailability(none, new Map(), 'crew-demo', 'demo', new Doors(none))).toMatchObject({ state: 'unreachable' });
   });
 
   it('is unreachable for a Moot with no door address yet, and when its address cannot be used', async () => {
@@ -135,25 +138,25 @@ describe('readAvailability', () => {
   it('reads the Crew, its agents, and the gateway endpoints', async () => {
     const kinds = await discoverKinds(cluster);
     cluster.endpoints = { subsets: [{ addresses: [{ ip: '10.0.0.1' }] }] };
-    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo')).toEqual({ state: 'ready' });
+    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo', new Doors(cluster))).toEqual({ state: 'ready' });
     cluster.endpoints = { subsets: [{ notReadyAddresses: [{}] }, {}] };
-    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo')).toMatchObject({ state: 'unreachable' });
+    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo', new Doors(cluster))).toMatchObject({ state: 'unreachable' });
     cluster.endpoints = {};
-    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo')).toMatchObject({ state: 'unreachable' });
+    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo', new Doors(cluster))).toMatchObject({ state: 'unreachable' });
     cluster.endpoints = undefined;
-    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo')).toMatchObject({ state: 'unreachable' });
+    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo', new Doors(cluster))).toMatchObject({ state: 'unreachable' });
     cluster.endpoints = new KubeError('forbidden', 403);
-    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo')).toEqual({ state: 'ready' });
+    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo', new Doors(cluster))).toEqual({ state: 'ready' });
   });
 
   it('judges on the Crew alone when Agents cannot be read, and says when the cluster cannot be reached', async () => {
     cluster.endpoints = new KubeError('forbidden', 403);
     const kinds = await discoverKinds(cluster);
-    expect(await readAvailability(cluster, new Map(), 'crew-demo', 'demo')).toEqual({ state: 'ready' });
+    expect(await readAvailability(cluster, new Map(), 'crew-demo', 'demo', new Doors(cluster))).toEqual({ state: 'ready' });
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/crew-demo/agents', new Error('forbidden'));
-    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo')).toEqual({ state: 'ready' });
+    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo', new Doors(cluster))).toEqual({ state: 'ready' });
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/crew-demo/crews', new Error('connect ECONNREFUSED'));
-    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo')).toEqual({ state: 'unreachable', reason: 'Cannot reach the cluster: connect ECONNREFUSED' });
+    expect(await readAvailability(cluster, kinds, 'crew-demo', 'demo', new Doors(cluster))).toEqual({ state: 'unreachable', reason: 'Cannot reach the cluster: connect ECONNREFUSED' });
   });
 });
 

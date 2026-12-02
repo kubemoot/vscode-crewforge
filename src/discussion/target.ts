@@ -48,19 +48,6 @@ export async function resolveServiceTarget(api: KubeTransport, q: ServiceQuery):
   return { pod: pod.metadata.name, port: containerPort(service, pod, `${ns}/${name}`, q.port) };
 }
 
-/** Finds a ready pod behind the crew's gateway Service `<crew>-discussion` and the container port its port 80 leads to. */
-export async function resolveTarget(api: KubeTransport, namespace: string, crew: string): Promise<Target> {
-  const ns = checkName('namespace', namespace);
-  const name = `${checkName('crew', crew)}-discussion`;
-  return resolveServiceTarget(api, {
-    namespace: ns,
-    service: name,
-    port: GATEWAY_PORT,
-    missing: `Crew ${crew} has no gateway service ${name} in namespace ${ns}. Check that the crew is Ready and the namespace is right.`,
-    notReady: 'Check that the crew is Ready.',
-  });
-}
-
 async function readJson<T>(api: KubeTransport, path: string, notFound: () => string): Promise<T> {
   try {
     return JSON.parse(await api.request('GET', path)) as T;

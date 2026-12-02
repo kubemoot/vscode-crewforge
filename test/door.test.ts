@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Doors, MOOT_DOOR_SERVICE, serviceOfAddress } from '../src/discussion/door';
+import { MootBeingCreatedError } from '../src/k8s/moot';
 import { KubeError } from '../src/k8s/request';
 import { moot, MOOT_PATH, PathTransport, serviceAndPod } from './mootClient';
 
@@ -34,18 +35,29 @@ describe('Doors', () => {
     expect(api.calls.some((c) => c.includes('demo-discussion'))).toBe(false);
   });
 
-  it("finds the crew's own gateway when the namespace has no Moot", async () => {
+  it("a namespace whose Moot is not there yet is being created: nothing is sent, and no gateway of the crew's own is looked for", async () => {
     const api = new PathTransport(serviceAndPod('team-a', 'demo-discussion'));
     const doors = new Doors(api);
-    expect(await doors.service('team-a', 'demo')).toEqual({ kind: 'crew', service: 'demo-discussion', port: 80 });
-    expect(await doors.target('team-a', 'demo')).toEqual({ pod: 'demo-discussion-0', port: 8080 });
+    await expect(doors.service('team-a', 'demo')).rejects.toBeInstanceOf(MootBeingCreatedError);
+    await expect(doors.target('team-a', 'demo')).rejects.toThrow(/Moot of namespace team-a is being created, so CrewForge sent nothing/);
+    expect(api.calls.some((c) => c.includes('services/'))).toBe(false);
   });
 
-  it('says what is missing for a Moot door and for a crew gateway', async () => {
+  it('a Moot being deleted is not one to send to either', async () => {
+    const deleting = moot('http://moot-door.team-a.svc', undefined, { deletionTimestamp: '2026-12-02T00:00:00Z' });
+    const api = new PathTransport({ [MOOT_PATH]: deleting, ...serviceAndPod('team-a', 'moot-door') });
+    await expect(new Doors(api).target('team-a', 'demo')).rejects.toBeInstanceOf(MootBeingCreatedError);
+    expect(api.calls.some((c) => c.includes('services/'))).toBe(false);
+  });
+
+  it('names the door Service for a crew of the namespace', async () => {
+    const doors = new Doors(new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc') }));
+    expect(await doors.service('team-a', 'demo')).toEqual({ service: 'moot-door', port: 80 });
+  });
+
+  it('says what is missing for the Moot door', async () => {
     const withMoot = new Doors(new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc') }));
     await expect(withMoot.target('team-a', 'demo')).rejects.toThrow(/door Service moot-door is not in namespace team-a.*Moot is Ready/);
-    const none = new Doors(new PathTransport());
-    await expect(none.target('team-a', 'demo')).rejects.toThrow(/Crew demo has no gateway service demo-discussion in namespace team-a/);
   });
 
   it('refuses, in plain words, a Moot whose door has no address yet, and does not fall back to a crew gateway', async () => {

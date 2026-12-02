@@ -46,7 +46,7 @@ function mootState(moot: MootSummary): string {
 /** One line of the Ask picker: a namespace with its Moot, then the crews under it. */
 export type AskPickEntry = { kind: 'namespace'; label: string } | { kind: 'crew'; crew: CrewSummary };
 
-/** What a namespace's heading in the Ask picker says: the namespace, then its Moot and how it stands, or that it has none. */
+/** What a namespace's heading in the Ask picker says: the namespace, then its Moot and how it stands when the Moot is listed. */
 export function askPickHeading(group: NamespaceGroup): string {
   if (!group.moot) return group.namespace;
   return `${group.namespace} · Moot ${mootState(group.moot)}`;

@@ -1,6 +1,6 @@
 import { checkName } from '../k8s/paths';
 import { KubeError, type KubeTransport } from '../k8s/request';
-import { MootDirectory, type MootObject, type MootState } from '../k8s/moot';
+import { MootDirectory, mootBeingCreated, type MootObject, type MootState } from '../k8s/moot';
 import { GATEWAY_PORT, resolveServiceTarget, type Target } from './target';
 
 /**
@@ -12,8 +12,6 @@ export const MOOT_DOOR_SERVICE = 'moot-door';
 
 /** The Service behind a door, and the port of it a client reaches. */
 export interface DoorService {
-  /** Whether a Moot answers for the crew, or the crew keeps a gateway of its own (a namespace with no Moot). */
-  kind: 'moot' | 'crew';
   service: string;
   port: number;
 }
@@ -44,12 +42,6 @@ export function serviceOfAddress(address: string, namespace: string): { service:
   return { service: MOOT_DOOR_SERVICE, port };
 }
 
-/** What is missing when the Service of a door is not in the namespace, in plain words. */
-function missingText(door: DoorService, namespace: string, crew: string): string {
-  if (door.kind === 'moot') return `The Moot's door Service ${door.service} is not in namespace ${namespace}. Check that the Moot is Ready.`;
-  return `Crew ${crew} has no gateway service ${door.service} in namespace ${namespace}. Check that the crew is Ready and the namespace is right.`;
-}
-
 /** What a person is told when their account may not read the Moot: nothing was sent anywhere. */
 export function mootUnreadable(namespace: string): MootUnreadableError {
   return new MootUnreadableError(
@@ -66,9 +58,9 @@ export class MootUnreadableError extends KubeError {
 }
 
 /**
- * Where a crew's door is: the Moot's door when the namespace has a Moot (the address from the
- * Moot's status, never a name worked out from the crew), else the crew's own gateway Service
- * `<crew>-discussion` in a namespace with no Moot.
+ * Where a crew's door is: its namespace's Moot door (the address from the Moot's status, never a
+ * name worked out from the crew). A crew's Moot is its namespace's Moot, and every namespace with a
+ * crew has one; one that is not there yet is "being created" and nothing is sent.
  */
 export class Doors {
   constructor(
@@ -76,9 +68,10 @@ export class Doors {
     readonly moots: MootDirectory = new MootDirectory(api),
   ) {}
 
-  /** The Service that answers for the crew. Throws, in plain words, for a Moot whose door has no address yet or that the account may not read. */
+  /** The Service that answers for the crew. Throws, in plain words, for a Moot that is being created, whose door has no address yet, or that the account may not read. */
   async service(namespace: string, crew: string): Promise<DoorService> {
     const ns = checkName('namespace', namespace);
+    checkName('crew', crew);
     return this.serviceFor(await this.moots.state(ns), ns, crew);
   }
 
@@ -86,19 +79,22 @@ export class Doors {
   serviceFor(state: MootState, namespace: string, crew: string): DoorService {
     const ns = checkName('namespace', namespace);
     if (state.kind === 'unreadable') throw mootUnreadable(ns);
-    if (state.kind === 'moot') return { kind: 'moot', ...this.mootService(state.moot, ns) };
-    return { kind: 'crew', service: `${checkName('crew', crew)}-discussion`, port: GATEWAY_PORT };
+    if (state.kind === 'creating') throw mootBeingCreated(ns);
+    checkName('crew', crew);
+    return this.mootService(state.moot, ns);
   }
 
   /** A ready pod behind the crew's door, and the container port its Service leads to. */
   async target(namespace: string, crew: string): Promise<Target> {
-    return this.targetFor(await this.moots.state(checkName('namespace', namespace)), namespace, crew);
+    const ns = checkName('namespace', namespace);
+    checkName('crew', crew);
+    return this.targetFor(await this.moots.state(ns), ns, crew);
   }
 
   /**
    * A ready pod behind the crew's door, from one reading of the Moot the caller holds, so the door
    * and the identity chosen for it come from the same answer. A Moot that could not be read (403)
-   * names no door at all: a crew's own gateway is used only when the read says there is no Moot.
+   * or is not there yet names no door at all.
    */
   async targetFor(state: MootState, namespace: string, crew: string): Promise<Target> {
     const door = this.serviceFor(state, namespace, crew);
@@ -106,8 +102,8 @@ export class Doors {
       namespace,
       service: door.service,
       port: door.port,
-      missing: missingText(door, namespace, crew),
-      notReady: door.kind === 'moot' ? 'Check that the Moot is Ready.' : 'Check that the crew is Ready.',
+      missing: `The Moot's door Service ${door.service} is not in namespace ${namespace}. Check that the Moot is Ready.`,
+      notReady: 'Check that the Moot is Ready.',
     });
   }
 
