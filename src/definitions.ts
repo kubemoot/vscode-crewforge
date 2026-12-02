@@ -40,6 +40,7 @@ export const TERMS = {
   deployment: 'A deployment is a crew running in one namespace of the cluster, put there by Helm, a bundle, or Flux.',
   channel: 'The channel is how a deployment reaches the cluster: Helm, a bundle applied with kubectl, or Flux from git.',
   namespace: 'A Kubernetes namespace is a named area of the cluster; each crew lives in one.',
+  mootResource: "A Moot is a namespace's front door and shared layer: who may ask its crews, how people sign in, and what the crews share. A namespace holds one.",
   context: 'The Kubernetes context is the cluster, user, and namespace default your kubeconfig selects; CrewForge reads through it.',
   drift: 'Drift is how a deployed object differs from what its source renders.',
   overview: 'The crews overview is the summary of every crew CrewForge can read on the cluster you are connected to.',
@@ -65,6 +66,7 @@ export const KIND_TERMS: Record<string, string> = {
   MCPQualityPolicy: 'A quality policy is a set of allow and block rules for MCP servers found in catalogs.',
   MCPServerReport: 'An MCP report is the test history and reliability verdict for one MCP server.',
   CrewSchedulingPolicy: TERMS.policy,
+  Moot: TERMS.mootResource,
   MootArchetype: TERMS.archetype,
   NotificationSink: TERMS.notificationSink,
   CrewFitness: TERMS.fitnessRun,
@@ -96,7 +98,7 @@ export const HEADINGS: Record<string, string> = {
   'Left out': 'Memory entries the export did not include, with the reason. Credentials are never exported as memory.',
   Fitness: TERMS.fitness,
   Memory: TERMS.memory,
-  Moot: TERMS.moot,
+  Moot: TERMS.mootResource,
 };
 
 /** What a topic section of the memory page is: the facts the crew filed under one subject. */

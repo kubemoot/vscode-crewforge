@@ -76,9 +76,11 @@ let fresh: string[] = [];
 let states: StateMessage['states'] = {};
 /** How many questions the host says wait ahead of a queued question; a test changes it before posting. */
 let queued: StateMessage['queued'] = {};
+/** Whose conversations the host says the list holds; a test changes it before posting. */
+let scope: StateMessage['scope'] = 'crew';
 
 function stateMessage(conversation: Conversation, extra: Partial<StateMessage['view']> = {}, history: StateMessage['history'] = []): StateMessage {
-  return { type: 'state', view: { conversation, busy: false, ...extra }, crewTitle: conversation.crewName, history, about: '2 agents', links, availability, identity, fresh, states, queued };
+  return { type: 'state', view: { conversation, busy: false, ...extra }, crewTitle: conversation.crewName, history, scope, about: '2 agents', links, availability, identity, fresh, states, queued };
 }
 
 /** Delivers a message as VS Code's host frame does: with the page's own origin. */
@@ -96,6 +98,7 @@ const sizeObservers: Array<() => void> = [];
 const resized = () => sizeObservers.forEach((f) => f());
 
 beforeEach(async () => {
+  scope = 'crew';
   fresh = [];
   states = {};
   queued = {};
@@ -508,6 +511,19 @@ describe('the chat page', () => {
     expect(buttons.map((b) => b.title)).toEqual([CHAT.stop, CHAT.pause, CHAT.resume, CHAT.erase].map(iconTip));
     for (const b of buttons) b.click();
     expect(sent.slice(1).map((m) => (m as { action: string }).action)).toEqual(['stop', 'pause', 'resume', 'erase']);
+  });
+
+  it("names the crews of each conversation in a Moot's list, and only there", () => {
+    const c = newConversation('ctx', 'team-a', 'lab-ops');
+    const meta = (id: string, crewName: string, crews?: string[]) => ({ id, title: id, startedAt: c.startedAt, crewName, namespace: 'team-a', context: 'ctx', ...(crews ? { crews } : {}) });
+    const history = [meta('one', 'lab-ops', ['lab-ops', 'net-ops']), meta('two', 'net-ops')];
+    post(c, {}, history);
+    expect($('history').textContent).not.toContain('net-ops');
+    scope = 'moot';
+    post(c, {}, history);
+    const dates = [...$('history').querySelectorAll('.conv-date')].map((d) => d.textContent ?? '');
+    expect(dates[0]).toMatch(/· lab-ops, net-ops$/);
+    expect(dates[1]).toMatch(/· net-ops$/);
   });
 
   it('puts on each saved conversation the crew knows only the actions its state allows, and opens it only from its title', () => {

@@ -12,6 +12,8 @@ export type StateMessage = {
   /** The name people read for the crew: its display name, else its technical name, which the conversation keeps. */
   crewTitle: string;
   history: ConversationMeta[];
+  /** Whose conversations the list holds: this crew's, or every crew's in the namespace behind a Moot's door. */
+  scope: 'crew' | 'moot';
   /** One line about the crew for the empty state, e.g. "2 agents, coordinator x". */
   about: string;
   /** Where the page may link to. */

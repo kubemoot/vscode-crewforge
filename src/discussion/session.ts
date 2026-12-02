@@ -29,6 +29,8 @@ export class ChatSession {
     private readonly save: (c: Conversation) => Promise<void>,
     private readonly onChange: (view: SessionView) => void,
     private readonly timing: TurnTiming = DEFAULT_TIMING,
+    /** The crew each question goes to. Left out, a conversation goes on with the crew it began with; a Moot's conversation may go on with another. */
+    private readonly crew?: string,
   ) {}
 
   get view(): SessionView {
@@ -95,9 +97,10 @@ export class ChatSession {
     const signal = this.controller.signal;
     let end: TurnEnd;
     try {
-      const queued = await ask(this.client, c.namespace, c.crewName, question, c.conversationId ?? '', signal);
+      const crew = this.crew ?? c.crewName;
+      const queued = await ask(this.client, c.namespace, crew, question, c.conversationId ?? '', signal);
       c.conversationId = queued.conversationId;
-      end = await streamTurn(this.client, c.namespace, c.crewName, queued, (e) => this.onEvent(e), signal, this.timing);
+      end = await streamTurn(this.client, c.namespace, crew, queued, (e) => this.onEvent(e), signal, this.timing);
     } catch (err) {
       end = signal.aborted ? { kind: 'aborted' } : { kind: 'error', message: err instanceof Error ? err.message : String(err) };
     }

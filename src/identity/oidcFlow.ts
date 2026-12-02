@@ -3,7 +3,7 @@ import { describeFailure, OidcError } from './errors';
 import { providerFetch, type OidcFetch } from './fetch';
 import { startLoopback, type Externalize, type Loopback } from './loopback';
 
-/** What a crew's door says about its identity provider: the Crew's `spec.discussion.access.oidc`. */
+/** What a door says about its identity provider: the Moot's `spec.door.access.oidc`. */
 export interface OidcTarget {
   issuerURL: string;
   /** The audience the door checks: the client id its tokens must be issued for. */

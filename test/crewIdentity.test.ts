@@ -4,7 +4,7 @@ import { SignInRequiredError } from '../src/identity/errors';
 import { KubeError } from '../src/k8s/request';
 import { FakeTransport } from './fakes';
 
-const crewWith = (access: unknown) => JSON.stringify({ spec: { discussion: { access } } });
+const mootWith = (access: unknown) => JSON.stringify({ metadata: { name: 'moot', namespace: 'team-a' }, spec: { door: { access } } });
 const oidc = { issuerURL: 'https://idp.test/dex', audience: 'door', usernameClaim: 'sub', caBundle: ' PEM ' };
 const session = { accessToken: 'id-token', account: { label: 'alice (idp.test)' } };
 
@@ -18,13 +18,13 @@ function setup(crew: string | Error, found: typeof session | null = session) {
 
 describe('accessOf', () => {
   it('reads the oidc block, with its CA bundle trimmed', () => {
-    expect(accessOf(JSON.parse(crewWith({ oidc })))).toEqual({ kind: 'oidc', target: { issuerURL: 'https://idp.test/dex', audience: 'door', caBundle: 'PEM' } });
+    expect(accessOf(JSON.parse(mootWith({ oidc })))).toEqual({ kind: 'oidc', target: { issuerURL: 'https://idp.test/dex', audience: 'door', caBundle: 'PEM' } });
   });
   it.each([
     ['no access', {}],
     ['tokenReview only', { tokenReview: true }],
   ])('keeps the Kubernetes token for %s', (_name, access) => {
-    expect(accessOf(JSON.parse(crewWith(access)))).toEqual({ kind: 'kubernetes' });
+    expect(accessOf(JSON.parse(mootWith(access)))).toEqual({ kind: 'kubernetes' });
   });
   it.each([
     ['an oidc block without an audience', { oidc: { issuerURL: 'https://idp.test' } }],
@@ -32,9 +32,9 @@ describe('accessOf', () => {
     ['non-text values', { oidc: { issuerURL: 3, audience: ['x'] } }],
     ['an empty oidc block', { oidc: {} }],
   ])('blocks, and never falls back to the Kubernetes token, for %s', (_name, access) => {
-    expect(accessOf(JSON.parse(crewWith(access)))).toMatchObject({ kind: 'blocked' });
+    expect(accessOf(JSON.parse(mootWith(access)))).toMatchObject({ kind: 'blocked' });
   });
-  it('keeps the Kubernetes token for something that is not a Crew', () => {
+  it('keeps the Kubernetes token for something that is not a Moot', () => {
     expect(accessOf(undefined)).toEqual({ kind: 'kubernetes' });
     expect(accessOf({})).toEqual({ kind: 'kubernetes' });
   });
@@ -42,37 +42,37 @@ describe('accessOf', () => {
 
 describe('CrewIdentity', () => {
   it('chooses the bearer by the crew access mode: the ID token for oidc, nothing for tokenReview', async () => {
-    const a = setup(crewWith({ oidc }));
+    const a = setup(mootWith({ oidc }));
     expect(await a.identity.bearer('team-a', 'demo')).toBe('id-token');
     expect(a.sessions.sessionFor).toHaveBeenCalledWith({ issuerURL: 'https://idp.test/dex', audience: 'door', caBundle: 'PEM' }, 'crewforge');
-    const b = setup(crewWith({ tokenReview: true }));
+    const b = setup(mootWith({ tokenReview: true }));
     expect(await b.identity.bearer('team-a', 'demo')).toBeUndefined();
     expect(b.sessions.sessionFor).not.toHaveBeenCalled();
   });
 
   it('asks to sign in when the crew needs a sign-in and there is none', async () => {
-    const { identity } = setup(crewWith({ oidc }), null);
+    const { identity } = setup(mootWith({ oidc }), null);
     await expect(identity.bearer('team-a', 'demo')).rejects.toBeInstanceOf(SignInRequiredError);
   });
 
   it('says where the sign-in stands, without the token', async () => {
-    expect(await setup(crewWith({ oidc })).identity.view('team-a', 'demo')).toEqual({ mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: true, who: 'alice (idp.test)' });
-    expect(await setup(crewWith({ oidc }), null).identity.view('team-a', 'demo')).toMatchObject({ mode: 'oidc', signedIn: false });
-    expect(await setup(crewWith({})).identity.view('team-a', 'demo')).toEqual({ mode: 'kubernetes' });
+    expect(await setup(mootWith({ oidc })).identity.view('team-a', 'demo')).toEqual({ mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: true, who: 'alice (idp.test)' });
+    expect(await setup(mootWith({ oidc }), null).identity.view('team-a', 'demo')).toMatchObject({ mode: 'oidc', signedIn: false });
+    expect(await setup(mootWith({})).identity.view('team-a', 'demo')).toEqual({ mode: 'kubernetes' });
   });
 
   it('signs in only for a crew that signs people in', async () => {
-    const a = setup(crewWith({ oidc }));
+    const a = setup(mootWith({ oidc }));
     await a.identity.signIn('team-a', 'demo');
     expect(a.sessions.signIn).toHaveBeenCalledOnce();
-    const b = setup(crewWith({}));
+    const b = setup(mootWith({}));
     await b.identity.signIn('team-a', 'demo');
     expect(b.sessions.signIn).not.toHaveBeenCalled();
   });
 
-  it('reads the Crew once for a while, then again so a changed access block is noticed', async () => {
-    const a = setup(crewWith({ oidc }));
-    a.api.responses.push(crewWith({}));
+  it('reads the Moot once for a while, then again so a changed access block is noticed', async () => {
+    const a = setup(mootWith({ oidc }));
+    a.api.responses.push(mootWith({}));
     expect((await a.identity.accessFor('team-a', 'demo')).kind).toBe('oidc');
     expect((await a.identity.accessFor('team-a', 'demo')).kind).toBe('oidc');
     expect(a.api.calls).toHaveLength(1);
@@ -81,7 +81,7 @@ describe('CrewIdentity', () => {
   });
 
   it('sends no token for a blocked crew, and says why', async () => {
-    const a = setup(crewWith({ oidc: { issuerURL: 'https://idp.test' } }));
+    const a = setup(mootWith({ oidc: { issuerURL: 'https://idp.test' } }));
     await expect(a.identity.bearer('team-a', 'demo')).rejects.toThrow('will not send your Kubernetes token');
     await expect(a.identity.view('team-a', 'demo')).rejects.toThrow('issuerURL and an audience');
     await expect(a.identity.signIn('team-a', 'demo')).rejects.toThrow('audience');
@@ -89,19 +89,19 @@ describe('CrewIdentity', () => {
   });
 
   it('passes the crew and the cancel signal to the sign-in', async () => {
-    const a = setup(crewWith({ oidc }));
+    const a = setup(mootWith({ oidc }));
     const signal = new AbortController().signal;
     await a.identity.signIn('team-a', 'demo', signal);
     expect(a.sessions.signIn).toHaveBeenCalledWith(expect.anything(), 'crewforge', 'team-a/demo', signal);
   });
 
-  it('uses the Kubernetes token only when the Crew definitely cannot be read, and fails closed on any other failure', async () => {
+  it('uses the Kubernetes token only when the Moot is definitely not there or may not be read, and fails closed on any other failure', async () => {
     const a = setup(new KubeError('forbidden', 403));
     expect(await a.identity.accessFor('team-a', 'demo')).toEqual({ kind: 'kubernetes' });
     const c = setup(new KubeError('down', 500));
     await expect(c.identity.accessFor('team-a', 'demo')).rejects.toThrow('down');
     await expect(c.identity.bearer('team-a', 'demo')).rejects.toBeDefined();
-    const b = setup(crewWith({ oidc }));
+    const b = setup(mootWith({ oidc }));
     await b.identity.accessFor('team-a', 'demo');
     b.api.responses.push(new KubeError('down', 500));
     b.advance(31_000);
@@ -112,7 +112,7 @@ describe('CrewIdentity', () => {
   });
 
   it('passes on the provider session changes to a listener', () => {
-    const a = setup(crewWith({}));
+    const a = setup(mootWith({}));
     const dispose = vi.fn();
     expect(() => a.identity.onDidChange(() => undefined).dispose()).not.toThrow();
     const listening = new CrewIdentity(a.api, { ...a.sessions, onDidChangeSessions: () => ({ dispose }) }, () => 'crewforge');
@@ -121,10 +121,10 @@ describe('CrewIdentity', () => {
   });
 
   it('gives the gateway client the bearer and the issuer of the crew, per access mode', async () => {
-    const oidcSource = bearerSourceFor(setup(crewWith({ oidc })).identity, 'team-a', 'demo');
+    const oidcSource = bearerSourceFor(setup(mootWith({ oidc })).identity, 'team-a', 'demo');
     expect(await oidcSource.bearer()).toBe('id-token');
     expect(await oidcSource.issuer()).toBe('https://idp.test/dex');
-    const kube = bearerSourceFor(setup(crewWith({})).identity, 'team-a', 'demo');
+    const kube = bearerSourceFor(setup(mootWith({})).identity, 'team-a', 'demo');
     expect(await kube.bearer()).toBeUndefined();
     expect(await kube.issuer()).toBeUndefined();
   });

@@ -3,10 +3,11 @@ import { KubeConfig, PortForward } from '@kubernetes/client-node';
 import { checkName } from '../k8s/paths';
 import { ConnectionError, KubeClient, KubeError, type KubeTransport } from '../k8s/request';
 import { SignInRequiredError } from '../identity/errors';
+import { Doors } from './door';
 import { listenForward, type LocalForward, type PodTunnel } from './forward';
 import { resolveTarget } from './target';
 
-/** A transport to one crew's gateway that can be closed when the chat is. */
+/** A transport to the door that answers for one crew, which can be closed when the chat is. */
 export interface GatewayTransport extends KubeTransport {
   close(): Promise<void>;
 }
@@ -202,11 +203,11 @@ export interface GatewayParts {
 const realParts: GatewayParts = { tunnel: (config) => new PortForward(config) };
 
 /**
- * A client for one crew's gateway, reached over a port-forward to its pod (the
- * API server's service proxy strips the `Authorization` header). The forward opens on first
- * use and closes with `close()`. Every request carries the caller's Kubernetes token, which a
- * crew that sets `spec.discussion.access` uses to know who is asking and a crew that sets
- * nothing ignores.
+ * A client for the door that answers for one crew, reached over a port-forward to its pod (the
+ * API server's service proxy strips the `Authorization` header). The door is the namespace's
+ * Moot door when the namespace has a Moot, else the crew's own gateway; every request names the
+ * crew in its path. The forward opens on first use and closes with `close()`. Every request carries
+ * the caller's sign-in or Kubernetes token, which the door uses to know who is asking.
  */
 export class GatewayClient implements GatewayTransport {
   private opened?: Promise<{ forward: LocalForward; client: KubeClient }>;
@@ -220,6 +221,8 @@ export class GatewayClient implements GatewayTransport {
     settings: CallerSettings,
     private readonly parts: GatewayParts = realParts,
     private readonly identity?: BearerSource,
+    /** Where doors are found: the namespace's Moot when it has one. Without it the crew's own gateway is used. */
+    private readonly doors?: Doors,
   ) {
     this.tokens = new TokenSource(api, config, settings, Date.now, identity);
     this.serviceAccount = settings.tokenServiceAccount.trim() || undefined;
@@ -276,7 +279,7 @@ export class GatewayClient implements GatewayTransport {
 
   private async openNow(): Promise<{ forward: LocalForward; client: KubeClient }> {
     if (this.serviceAccount) parseServiceAccount(this.serviceAccount);
-    const target = await resolveTarget(this.api, this.namespace, this.crew).catch((err: unknown) => {
+    const target = await (this.doors?.target(this.namespace, this.crew) ?? resolveTarget(this.api, this.namespace, this.crew)).catch((err: unknown) => {
       throw explainForward(err, this.namespace);
     });
     const forward = await listenForward(this.parts.tunnel(this.config), this.namespace, target.pod, target.port);

@@ -5,7 +5,8 @@ import { dashboardUrl, streamTimeoutMs, type Connection } from '../connection';
 import { unreachable, type CrewAvailability } from '../discussion/availability';
 import { DEFAULT_TIMING } from '../discussion/client';
 import { ConversationEvents, type ConversationNews } from '../discussion/events';
-import { isActive, readConversationState, waitingTurn, type ConversationStatus, type RemoteState } from '../discussion/remoteState';
+import { listMootConversations } from '../discussion/mootConversations';
+import { isActive, readConversationStates, waitingTurn, type ConversationStatus, type RemoteState } from '../discussion/remoteState';
 import { ChatSession, type SessionView } from '../discussion/session';
 import type { IdentityView } from '../identity/crewIdentity';
 import { KubeError, type KubeTransport } from '../k8s/request';
@@ -126,8 +127,9 @@ export class ChatPanel {
       (c) => store.save(c),
       (view) => void this.post(view),
       timing,
+      crew.name,
     );
-    this.actions = new ConversationActions(this.gateway, crew.namespace, crew.name);
+    this.actions = new ConversationActions(this.gateway, crew.namespace, crew.name, (id) => this.crewsFor(id));
     // Only a gateway reached over a port-forward has the event stream; the API server's service proxy does not carry it.
     if (connection.gateway) this.followEvents();
     this.panel.webview.html = this.html();
@@ -303,6 +305,7 @@ export class ChatPanel {
   private async onReady(): Promise<void> {
     this.identityWatch ??= this.connection.identity?.onDidChange(() => void this.readIdentity());
     void this.readIdentity();
+    void this.readMootConversations();
     await this.post(this.session.view);
     this.pageReady = true;
     await this.sendPrefill();
@@ -317,7 +320,8 @@ export class ChatPanel {
   }
 
   private async open(id: string): Promise<void> {
-    const c = await this.store.load({ context: this.connection.context, namespace: this.crew.namespace, crewName: this.crew.name, id });
+    await this.knownConversation(id);
+    const c = await this.store.load({ context: this.connection.context, namespace: this.crew.namespace, crewName: this.crewOf(id), id });
     this.markSeen(c.conversationId);
     this.session.load(c);
   }
@@ -356,7 +360,7 @@ export class ChatPanel {
    */
   private async readStates(ids: string[]): Promise<void> {
     this.statesReadAt = Date.now();
-    const read = await Promise.all(ids.map(async (id) => [id, await readConversationState(this.gateway, this.crew.namespace, this.crew.name, id)] as const));
+    const read = await Promise.all(ids.map(async (id) => [id, await readConversationStates(this.gateway, this.crew.namespace, this.crewsFor(id), id)] as const));
     if (this.disposed) return;
     let changed = false;
     for (const [id, status] of read) changed = this.record(id, status) || changed;
@@ -404,7 +408,8 @@ export class ChatPanel {
   /** The gateway's conversation behind the one shown, or behind the saved conversation `id`. */
   private async targetOf(id: string | undefined): Promise<ConversationTarget | undefined> {
     const shown = this.session.view.conversation;
-    const c = id && id !== shown.id ? await this.store.load({ context: this.connection.context, namespace: this.crew.namespace, crewName: this.crew.name, id }) : shown;
+    if (id) await this.knownConversation(id);
+    const c = id && id !== shown.id ? await this.store.load({ context: this.connection.context, namespace: this.crew.namespace, crewName: this.crewOf(id), id }) : shown;
     return c.conversationId ? { conversationId: c.conversationId, title: c.title } : undefined;
   }
 
@@ -433,11 +438,12 @@ export class ChatPanel {
     this.fresh.add(news.conversationId);
     if (own) await this.reloadShown(shown.id);
     await this.post(this.session.view);
+    void this.readMootConversations();
   }
 
   private async reloadShown(id: string): Promise<void> {
     try {
-      this.session.load(await this.store.load({ context: this.connection.context, namespace: this.crew.namespace, crewName: this.crew.name, id }));
+      this.session.load(await this.store.load({ context: this.connection.context, namespace: this.crew.namespace, crewName: this.crewOf(id), id }));
     } catch {
       // Not saved yet: what is on screen is all there is.
     }
@@ -487,7 +493,7 @@ export class ChatPanel {
 
   /** After a conversation is deleted from this computer, only its view goes: the newest one left is shown, or the empty ask page when none is. */
   private async showAfterDelete(): Promise<void> {
-    const left = await this.store.list(this.connection.context, this.crew.namespace, this.crew.name);
+    const left = await this.savedConversations();
     // The store lists newest first; the order is stated here too, since which one comes next depends on it.
     const newest = [...left].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
     if (newest) await this.open(newest.id);
@@ -497,6 +503,10 @@ export class ChatPanel {
   /** How the crew's door knows who is asking, once read; undefined when there is no way to read it. */
   private identityView?: IdentityView;
   private history: ConversationMeta[] = [];
+  /** Whose conversations the list holds: this crew's, or, behind a Moot's door, every crew of the namespace. */
+  private scope: 'crew' | 'moot' = 'crew';
+  /** The crews the Moot's door says answered each conversation, by the gateway's id. */
+  private crewsOf = new Map<string, string[]>();
   /** The crew's availability, once read; undefined when there is no way to read it. */
   private availability?: CrewAvailability;
   private readAvailability?: () => Promise<void>;
@@ -511,6 +521,70 @@ export class ChatPanel {
   private pendingPrefill?: string;
   private disposed = false;
 
+  /** The saved conversations the list shows: this crew's, or every crew's in the namespace behind a Moot's door. */
+  private savedConversations(): Promise<ConversationMeta[]> {
+    const { context } = this.connection;
+    return this.scope === 'moot' ? this.store.listNamespace(context, this.crew.namespace) : this.store.list(context, this.crew.namespace, this.crew.name);
+  }
+
+  /** The crews each saved conversation was answered by, as the Moot's door last said. */
+  private withCrews(metas: ConversationMeta[]): ConversationMeta[] {
+    return metas.map((m) => {
+      const crews = m.conversationId ? this.crewsOf.get(m.conversationId) : undefined;
+      return crews?.length ? { ...m, crews } : m;
+    });
+  }
+
+  /** The crew a saved conversation of the list was begun with; this panel's when the list does not know it. */
+  private crewOf(id: string): string {
+    return this.history.find((h) => h.id === id)?.crewName ?? this.crew.name;
+  }
+
+  /**
+   * The crews that hold a conversation at the door, which keeps each crew's discussions apart: the
+   * crews the Moot says answered it, the crew it began with and this panel's crew, which asked its
+   * later turns. A state read or an action covers each.
+   */
+  private crewsFor(conversationId: string): string[] {
+    const shown = this.session.view.conversation;
+    const began = shown.conversationId === conversationId ? shown.crewName : this.history.find((h) => h.conversationId === conversationId)?.crewName;
+    return [...new Set([...(this.crewsOf.get(conversationId) ?? []), ...(began ? [began] : []), this.crew.name])];
+  }
+
+  /** Reads the saved list again when a conversation asked for is not in it: the list was read for another scope. */
+  private async knownConversation(id: string): Promise<void> {
+    if (this.history.some((h) => h.id === id)) return;
+    this.history = this.withCrews(await this.savedConversations());
+  }
+
+  /** The namespace has no Moot any more: the list is this crew's again. */
+  private async leaveMoot(): Promise<void> {
+    if (this.scope === 'crew') return;
+    this.scope = 'crew';
+    this.crewsOf = new Map();
+    if (!this.session.busy) await this.post(this.session.view);
+  }
+
+  /**
+   * Behind a Moot's door, reads the caller's conversations with the whole namespace, so the list
+   * shows every crew's and says which crews answered each. A door of one crew has no such list and
+   * the chat keeps its own crew's saved conversations.
+   */
+  private async readMootConversations(): Promise<void> {
+    const doors = this.connection.doors;
+    if (!doors || this.disposed) return;
+    try {
+      if ((await doors.service(this.crew.namespace, this.crew.name)).kind !== 'moot') return this.leaveMoot();
+    } catch {
+      return;
+    }
+    const list = await listMootConversations(this.gateway);
+    if (!list || this.disposed) return;
+    this.crewsOf = new Map(list.map((c) => [c.conversationId, c.crews]));
+    this.scope = 'moot';
+    if (!this.session.busy) await this.post(this.session.view);
+  }
+
   /** Posts the session's current view; the history list is re-read only between turns. */
   private async post(view: SessionView): Promise<void> {
     if (this.disposed) return;
@@ -521,8 +595,15 @@ export class ChatPanel {
       void this.readAvailability?.();
       const shown = this.session.view.conversation.conversationId;
       if (shown) void this.readStates([shown]);
+      void this.readMootConversations();
     }
-    if (!view.busy) this.history = await this.store.list(this.connection.context, this.crew.namespace, this.crew.name);
+    if (!view.busy) {
+      const scope = this.scope;
+      const saved = this.withCrews(await this.savedConversations());
+      // The list was read for a scope that has since changed: the change posts again, with the right list.
+      if (scope !== this.scope) return;
+      this.history = saved;
+    }
     if (this.disposed) return;
     this.readStatesFor(view);
     const links = { agents: [...this.agentSources.keys()], dashboard: dashboardUrl() !== '' };
@@ -531,6 +612,7 @@ export class ChatPanel {
       view: this.session.view,
       crewTitle: titleOf(this.crew),
       history: this.history,
+      scope: this.scope,
       about: crewAbout(this.crew),
       links,
       availability: this.availability,

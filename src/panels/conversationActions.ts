@@ -32,8 +32,11 @@ export interface ConversationTarget {
   title: string;
 }
 
+/** The crews a conversation has discussions with: one, unless a Moot's conversation went on with others. */
+export type CrewsOf = (conversationId: string) => string[];
+
 /**
- * Stops, pauses, resumes or deletes a conversation on one crew through its gateway. The
+ * Stops, pauses, resumes or deletes a conversation on the crews that hold it, through the door. The
  * gateway lets the owner act without a reason; anyone else needs the
  * `kubemoot-conversation-controller` role and says why. CrewForge cannot tell who owns a
  * conversation, so it asks without a reason first, and asks the person for one only when
@@ -44,7 +47,14 @@ export class ConversationActions {
     private readonly client: KubeTransport,
     private readonly namespace: string,
     private readonly crew: string,
+    /** The crews that hold a conversation: the door keeps each crew's discussions apart, so a conversation that went on with other crews is acted on at each. */
+    private readonly crewsOf: CrewsOf = () => [crew],
   ) {}
+
+  private crewsFor(target: ConversationTarget): string[] {
+    const crews = this.crewsOf(target.conversationId);
+    return crews.length > 0 ? crews : [this.crew];
+  }
 
   /** Runs `action` on the conversation; a failure is thrown for the caller to show. True when the crew took it, false when the person declined. */
   async run(action: ConversationActionId, target: ConversationTarget): Promise<boolean> {
@@ -52,17 +62,36 @@ export class ConversationActions {
   }
 
   private async control(action: ControlAction, target: ConversationTarget): Promise<boolean> {
-    let reason: string | undefined;
+    const reason: { value?: string } = {};
+    return this.eachCrew(target, `${action} "${target.title}"`, (crew, outcome) => this.controlAt(crew, action, target, reason, outcome));
+  }
+
+  /**
+   * Runs an action at each crew that holds the conversation. A crew that declines to go on ends it
+   * (false); otherwise the action stands when any crew took it, and a failure at another crew is said.
+   */
+  private async eachCrew(target: ConversationTarget, what: string, at: (crew: string, outcome: Outcome) => Promise<boolean>): Promise<boolean> {
+    const crews = this.crewsFor(target);
+    const outcome = new Outcome(crews.length, what);
+    for (const crew of crews) {
+      if (!(await at(crew, outcome))) return false;
+    }
+    return outcome.settle();
+  }
+
+  /** Sends the control to one crew, asking for a reason once if the door wants one. False when the person declines to give it. */
+  private async controlAt(crew: string, action: ControlAction, target: ConversationTarget, reason: { value?: string }, outcome: Outcome): Promise<boolean> {
     for (;;) {
       try {
-        const sent = await controlConversation(this.client, this.namespace, this.crew, target.conversationId, action, reason);
+        const sent = await controlConversation(this.client, this.namespace, crew, target.conversationId, action, reason.value);
         const report = reportControl(action, target.title, sent);
         void (report.warn ? vscode.window.showWarningMessage(report.text) : vscode.window.showInformationMessage(report.text));
+        outcome.took();
         return true;
       } catch (err) {
-        if (!needsReason(err) || reason !== undefined) throw err;
-        reason = await askReason(`${action} "${target.title}"`);
-        if (reason === undefined) return false;
+        if (!needsReason(err) || reason.value !== undefined) return outcome.failed(err);
+        reason.value = await askReason(`${action} "${target.title}"`);
+        if (reason.value === undefined) return false;
       }
     }
   }
@@ -80,12 +109,25 @@ export class ConversationActions {
     );
     if (!sure) return false;
     const asked: EraseOptions = {};
+    return this.eachCrew(target, `delete "${target.title}"`, (crew, outcome) => this.eraseAt(crew, asked, target, outcome));
+  }
+
+  /** Deletes the conversation at one crew, settling what stands in the way by asking. False when the person declines. */
+  private async eraseAt(crew: string, asked: EraseOptions, target: ConversationTarget, outcome: Outcome): Promise<boolean> {
     for (;;) {
       try {
-        showErasure(await eraseConversation(this.client, this.namespace, this.crew, target.conversationId, asked));
+        showErasure(await eraseConversation(this.client, this.namespace, crew, target.conversationId, asked));
+        outcome.took();
         return true;
       } catch (err) {
-        if (!(await this.resolve(err, asked, target))) return false;
+        if (isOtherCrewsAnswer(err)) return outcome.failed(err);
+        let go: boolean;
+        try {
+          go = await this.resolve(err, asked, target);
+        } catch (hard) {
+          return outcome.failed(hard);
+        }
+        if (!go) return false;
       }
     }
   }
@@ -105,6 +147,55 @@ export class ConversationActions {
     }
     throw err;
   }
+}
+
+/**
+ * What came of an action on each crew that holds the conversation. A crew that has none of it (404)
+ * or nothing running to act on (409, other than a delete that needs a stop) is passed over while another took the action; when none did, the first
+ * failure that is not such an answer, else the first one, is thrown.
+ */
+class Outcome {
+  private taken = 0;
+  private first?: unknown;
+  private firstReal?: unknown;
+
+  constructor(
+    private readonly crews: number,
+    /** What was asked, for the line that says a crew failed it: `stop "Which routes?"`. */
+    private readonly what: string,
+  ) {}
+
+  took(): void {
+    this.taken += 1;
+  }
+
+  /** Remembers a failure; true, so the caller goes on to the next crew. */
+  failed(err: unknown): boolean {
+    this.first ??= err;
+    if (!isOtherCrewsAnswer(err)) this.firstReal ??= err;
+    return true;
+  }
+
+  /**
+   * True when a crew took the action, after saying so when another crew failed it for a reason that
+   * is not "it has none of it"; throws when none did. A single crew's answer is thrown as it came.
+   */
+  settle(): boolean {
+    if (this.taken > 0) {
+      if (this.firstReal !== undefined) void vscode.window.showWarningMessage(`The ${this.what} did not finish at every crew: ${errorMessage(this.firstReal)}`);
+      return true;
+    }
+    throw (this.crews === 1 ? this.first : (this.firstReal ?? this.first)) ?? new Error('No crew took the action.');
+  }
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** A crew's answer that it has no such conversation or nothing running to act on: not a failure while another crew took the action. */
+function isOtherCrewsAnswer(err: unknown): boolean {
+  return err instanceof ControlError && (err.status === 404 || (err.status === 409 && !err.running));
 }
 
 function needsReason(err: unknown): boolean {

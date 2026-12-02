@@ -44,6 +44,24 @@ export async function readConversationState(client: KubeTransport, namespace: st
   }
 }
 
+const ORDER: readonly RemoteState[] = ['running', 'paused', 'queued', 'stopped', 'finished'];
+
+/**
+ * One answer from the crews of a conversation that went on with several: the most active state, and
+ * every turn. A queued turn keeps the position in its own crew's queue. Undefined when no crew could say.
+ */
+export function mergeStatuses(statuses: (ConversationStatus | undefined)[]): ConversationStatus | undefined {
+  const known = statuses.filter((s): s is ConversationStatus => s !== undefined);
+  if (known.length <= 1) return known[0];
+  const state = ORDER.find((s) => known.some((k) => k.state === s)) ?? known[0].state;
+  return { conversationId: known[0].conversationId, state, turns: known.flatMap((k) => k.turns) };
+}
+
+/** Where a conversation stands across the crews that hold it, as each says; a crew that cannot say is left out. */
+export async function readConversationStates(client: KubeTransport, namespace: string, crews: string[], conversationId: string): Promise<ConversationStatus | undefined> {
+  return mergeStatuses(await Promise.all(crews.map((crew) => readConversationState(client, namespace, crew, conversationId))));
+}
+
 /** The turn waiting nearest the front of the crew's queue, if one waits. */
 export function waitingTurn(status: ConversationStatus | undefined): TurnStatus | undefined {
   return status?.turns.filter((t) => t.state === 'queued').sort((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0))[0];

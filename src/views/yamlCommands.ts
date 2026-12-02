@@ -42,6 +42,7 @@ export class YamlCommands {
   private refOf(target: YamlTarget): ObjectRef | undefined {
     if (target instanceof vscode.Uri) return this.documentRef(target);
     if (target?.kind === 'crew') return { kind: 'Crew', name: target.crew.name, namespace: target.crew.namespace };
+    if (target?.kind === 'moot') return { kind: 'Moot', name: target.moot.name, namespace: target.moot.namespace };
     if (target?.kind === 'member') return target.view.ref;
     if (target?.kind === 'resource') return { kind: target.drift.kind, name: target.drift.name, namespace: target.deployment.namespace };
     return undefined;

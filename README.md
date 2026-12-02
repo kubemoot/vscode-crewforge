@@ -145,32 +145,60 @@ namespace or any other kind of object; the operator owns cleanup.
 
 ### Asking a crew that knows who is asking
 
-**Ask** reaches the crew's gateway over a port-forward to its pod, the way `kubectl
+**Ask** reaches the door of the crew's namespace over a port-forward to its pod, the way `kubectl
 port-forward` does, and sends your kubeconfig's bearer token with each request. (The API server's
-service proxy would strip it.) A crew that sets `spec.discussion.access` uses the token to know
-who you are and keeps each conversation for the caller that started it; a crew that sets nothing
-stays open and ignores the token. CrewForge never shows or logs the token. The port-forward needs
-`get` on services, `list` on pods, and `create` on `pods/portforward` in the crew's namespace.
+service proxy would strip it.) The door is the namespace's Moot door: CrewForge reads the Moot's
+`status.doorAddress` and forwards to that Service, and every request names the crew it asks
+(`/api/v1/discussions/<crew>`). The Moot's `spec.door.access` decides who may ask, so the door
+uses the token to know who you are and keeps each conversation for the caller that started it. A
+namespace with no Moot keeps one gateway per crew (`<crew>-discussion`), which takes Kubernetes
+tokens and nothing else; CrewForge uses that gateway for such a namespace. A Moot that has no door
+address yet is reported as not ready, and CrewForge does not fall back to a crew gateway then.
+CrewForge never shows or logs the token. The port-forward needs `get` on services, `list` on
+pods, and `create` on `pods/portforward` in the crew's namespace, and `get` on `moots` to find
+the door. An account that may not read the Moot is treated as if the namespace had none, and the
+message for a missing gateway says so.
+
+Behind a Moot's door the chat's conversation list covers every crew of the namespace, not one:
+a conversation belongs to the Moot and may continue with another crew, so each entry names the
+crews that answered it (from the door's `GET /api/v1/conversations`), and a conversation begun with
+one crew goes on with the crew whose chat you are in. Without a Moot the list is the crew's own.
 
 A kubeconfig that signs in with a client certificate (Talos, kind, k3s) has no bearer token. When
 the crew requires one, set `crewforge.tokenServiceAccount` to `NAMESPACE/NAME` of a ServiceAccount
 you may `create` on `serviceaccounts/token`. CrewForge then mints a ten-minute token for it, and
 the crew sees that ServiceAccount as the caller; the Kubernetes audit log records who minted it.
-Add `crewforge.tokenAudiences` when the crew lists `tokenAudiences`. A refusal says which of these
+Add `crewforge.tokenAudiences` when the Moot lists `tokenAudiences`. A refusal says which of these
 is missing: the crew requires a token (401), your identity may not use the crew (403), or the
 conversation is not yours (404).
 
-### Signing in to a crew that checks who is asking
+### Moots: create, edit and apply
 
-A crew whose `spec.discussion.access.oidc` names an identity provider (`issuerURL`, `audience`,
-and optionally `caBundle`) accepts people who sign in there. Open the chat: the page shows **Sign in**
+A Moot is a first-class kind in CrewForge. **Deployed Crews** shows a namespace's Moot first under its
+namespace (and before the crews in the flat list), with how it stands, its door and where people sign in;
+click it for its live YAML. **Create Moot...** (the view's menu, or right-click a namespace) asks for the
+namespace and whether the door signs people in at an OpenID Connect provider, then writes a `moot.yaml`
+where you choose and opens it. **Edit Moot Manifest...** (the Moot's row) writes the live Moot, without
+its status and server fields, to a file for you to change. **Apply Moot to the Cluster...** (right-click a
+`*moot*.yaml` file, or the command palette) applies the file with `kubectl apply --server-side`, after you
+confirm. The YAML language server checks a Moot against the schema the cluster serves, so a misspelled
+field is an error. A crew chart never renders a Moot: the installer creates the one Moot of a namespace,
+and a crew can only narrow who may ask it. The access, identity, connected accounts and network settings
+that used to sit on a Crew live on the Moot's `spec.door`, and CrewForge no longer offers them on a Crew.
+
+### Signing in to a Moot that checks who is asking
+
+A Moot whose `spec.door.access.oidc` names an identity provider (`issuerURL`, `audience`,
+and optionally `caBundle`) accepts people who sign in there. The sign-in belongs to the Moot's
+door audience, so one sign-in covers every crew of the namespace; the approval below is asked once
+per provider and audience. Open the chat: the page shows **Sign in**
 instead of an input, with an (i) that says what it does. Press it and CrewForge opens your browser at
-the provider, after a dialog that names the crew, the provider and the audience and asks you to approve
-them (a Crew is writable by anyone with rights in its namespace, so CrewForge never asks a provider for a
-token for it unasked; the approval is kept with the sign-in, and a Crew that later names another audience
-or certificate authority asks again). It uses the authorization code flow with PKCE and returns to a one-time listener on
+the provider, after a dialog that names the crew you asked from, the provider and the audience and asks you
+to approve them (a Moot is writable by anyone with rights in its namespace, so CrewForge never asks a
+provider for a token for it unasked; the approval is kept with the sign-in, and a Moot that later names
+another audience or certificate authority asks again). It uses the authorization code flow with PKCE and returns to a one-time listener on
 `127.0.0.1` (a random port, closed after the first answer; a request with a wrong `state` or another
-Host is refused). CrewForge then sends your ID token as the bearer, to that crew's door only. The
+Host is refused). CrewForge then sends your ID token as the bearer, to that namespace's door only. The
 kubeconfig is still how CrewForge reaches the cluster, and Kubernetes never sees you.
 
 - **Where the sign-in lives.** In VS Code's secret storage (your operating system's keychain), one
@@ -178,7 +206,7 @@ kubeconfig is still how CrewForge reaches the cluster, and Kubernetes never sees
   be, the page asks you to sign in again. Nothing is written to settings or workspace state.
 - **Signing out.** Run **CrewForge: Sign Out of a Crew Identity Provider...**, or use the Accounts menu
   (**CrewForge Crew Sign-in**).
-- **Crews that take Kubernetes tokens** (no `oidc` block) behave as before.
+- **Namespaces that take Kubernetes tokens** (no Moot, or a Moot with no `oidc` block) behave as before.
 - **Remote windows (WSL, SSH, containers).** The extension host runs where the code is and the browser
   runs on your machine, so CrewForge asks VS Code for the address your browser can reach
   (`vscode.env.asExternalUri`). VS Code forwards the port, and CrewForge sends that exact address as the

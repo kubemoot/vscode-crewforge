@@ -9,7 +9,9 @@ import type { PodTunnel } from '../src/discussion/forward';
 import { SignInRequiredError } from '../src/identity/errors';
 import { CallerError, explainGateway, GatewayClient, type BearerSource, parseServiceAccount, TokenSource, type CallerSettings, type GatewayContext } from '../src/discussion/gateway';
 import { ConnectionError, KubeError } from '../src/k8s/request';
+import { Doors } from '../src/discussion/door';
 import { FakeTransport } from './fakes';
+import { moot, MOOT_PATH, PathTransport, serviceAndPod } from './mootClient';
 
 const NONE: CallerSettings = { tokenServiceAccount: '', tokenAudiences: [] };
 
@@ -210,6 +212,36 @@ describe('GatewayClient', () => {
     expect(seen.map((s) => `${s.method} ${s.url.split('?')[0]}`)).toEqual(['POST /api/v1/discussions/demo', 'GET /api/v1/discussions/demo/conv-1/stream']);
     expect(seen.every((s) => s.authorization === 'Bearer kube-token')).toBe(true);
     expect(tunnel.calls[0]).toEqual({ namespace: 'team-a', pod: 'gw-0', ports: [8080] });
+  });
+
+  it("reaches the Moot's door at the address in the Moot's status, and still names the crew in each call", async () => {
+    const api = new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc.cluster.local'), ...serviceAndPod('team-a', 'moot-door') });
+    const tunnel = new DirectTunnel(await startGateway());
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    open.push(() => gw.close());
+    const queued = await ask(gw, 'team-a', 'demo', 'hi');
+    await streamTurn(gw, 'team-a', 'demo', queued, () => undefined, new AbortController().signal);
+    expect(tunnel.calls[0]).toEqual({ namespace: 'team-a', pod: 'moot-door-0', ports: [8080] });
+    expect(seen.map((s) => `${s.method} ${s.url.split('?')[0]}`)).toEqual(['POST /api/v1/discussions/demo', 'GET /api/v1/discussions/demo/conv-1/stream']);
+    expect(api.calls.some((c) => c.includes('demo-discussion'))).toBe(false);
+  });
+
+  it("falls back to the crew's own gateway when the namespace has no Moot", async () => {
+    const api = new PathTransport(serviceAndPod('team-a', 'demo-discussion'));
+    const tunnel = new DirectTunnel(await startGateway());
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    open.push(() => gw.close());
+    await ask(gw, 'team-a', 'demo', 'hi');
+    expect(tunnel.calls[0]).toEqual({ namespace: 'team-a', pod: 'demo-discussion-0', ports: [8080] });
+    expect(seen[0].url).toBe('/api/v1/discussions/demo');
+  });
+
+  it('says a Moot has no door yet, and opens no forward', async () => {
+    const api = new PathTransport({ [MOOT_PATH]: moot(undefined) });
+    const tunnel = new DirectTunnel(0);
+    const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, { tunnel: () => tunnel }, undefined, new Doors(api));
+    await expect(ask(gw, 'team-a', 'demo', 'hi')).rejects.toThrow('has no door address yet');
+    expect(tunnel.calls).toEqual([]);
   });
 
   it('sends the extra headers of a request, such as an operator\'s reason, along with the token', async () => {

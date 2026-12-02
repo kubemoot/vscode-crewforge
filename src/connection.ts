@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
+import { Doors } from './discussion/door';
 import { GatewayClient, type CallerSettings, type GatewayTransport } from './discussion/gateway';
 import { bearerSourceFor, CrewIdentity, DEFAULT_CLIENT_ID } from './identity/crewIdentity';
 import { currentProvider } from './identity/runtime';
 import { loadKubeconfig } from './k8s/kubeconfig';
 import type { NamespaceScope } from './k8s/crews';
+import { MootDirectory } from './k8s/moot';
 import { KubeClient } from './k8s/request';
 import type { YamlFormat } from './source/manifests';
 import { trimEnd } from './text';
@@ -18,12 +20,15 @@ export interface Connection {
   /** The namespace the kubeconfig's context sets, as `kubectl config set-context --namespace` does. */
   namespace?: string;
   /**
-   * A client for a crew's gateway, reached over a port-forward so the request
-   * carries the caller's Kubernetes token. Close it with the chat that uses it.
+   * A client for the door that answers for a crew (its namespace's Moot door, or the crew's own
+   * gateway when the namespace has no Moot), reached over a port-forward so the request carries
+   * the caller's token. Close it with the chat that uses it.
    */
   gateway?: (namespace: string, crew: string) => GatewayTransport;
-  /** How a crew's door knows who is asking: the person's sign-in at the identity provider the crew names. */
+  /** How a door knows who is asking: the person's sign-in at the identity provider the namespace's Moot names. */
   identity?: CrewIdentity;
+  /** Where each crew's door is, read from the namespace's Moot. */
+  doors?: Doors;
 }
 
 /** The client id CrewForge presents to an identity provider: a public client, with no secret. */
@@ -46,7 +51,9 @@ export function connect(contextOverride?: string): Connection {
   const { source, config } = loadKubeconfig(settings.get<string>('kubeconfig', ''), contextOverride ?? settings.get<string>('context', ''));
   const client = new KubeClient(config);
   const provider = currentProvider();
-  const identity = provider && new CrewIdentity(client, provider, oidcClientId);
+  const moots = new MootDirectory(client);
+  const doors = new Doors(client, moots);
+  const identity = provider && new CrewIdentity(client, provider, oidcClientId, Date.now, moots);
   return {
     source,
     context: config.getCurrentContext(),
@@ -54,8 +61,9 @@ export function connect(contextOverride?: string): Connection {
     server: config.getCurrentCluster()?.server,
     namespace: config.getContextObject(config.getCurrentContext())?.namespace || undefined,
     identity,
+    doors,
     gateway: (namespace, crew) =>
-      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && bearerSourceFor(identity, namespace, crew)),
+      new GatewayClient(client, config, namespace, crew, callerSettings(), undefined, identity && bearerSourceFor(identity, namespace, crew), doors),
   };
 }
 

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from '../src/connection';
 import { availabilityOf, readAvailability, type CrewAvailability } from '../src/discussion/availability';
+import { Doors } from '../src/discussion/door';
 import type { KubeClient } from '../src/k8s/request';
 import { KubeError } from '../src/k8s/request';
 import { AVAILABILITY_MS, ChatPanel } from '../src/panels/chatPanel';
@@ -62,6 +63,63 @@ class ClusterWithEndpoints extends FakeCluster {
     return super.request(method, p, body);
   }
 }
+
+describe('readAvailability through a Moot', () => {
+  const mootPath = '/apis/kubemoot.ai/v1alpha1/namespaces/crew-demo/moots/moot';
+  const mootBody = (doorAddress?: string) => JSON.stringify({ metadata: { name: 'moot', namespace: 'crew-demo' }, status: doorAddress ? { doorAddress } : {} });
+
+  class MootCluster extends FakeCluster {
+    endpoints: Record<string, unknown> = {};
+    async request(method: string, p: string, body?: unknown): Promise<string> {
+      const failure = this.failures.get(p);
+      if (failure) throw failure;
+      if (p === mootPath) {
+        const answer = this.bodies.get(p);
+        if (answer === undefined) throw new KubeError('moot not found', 404);
+        return answer;
+      }
+      const endpoints = /\/endpoints\/([^/]+)$/.exec(p);
+      if (endpoints) {
+        if (!(endpoints[1] in this.endpoints)) throw new KubeError('not found', 404);
+        return JSON.stringify(this.endpoints[endpoints[1]]);
+      }
+      return super.request(method, p, body);
+    }
+  }
+
+  function cluster(): MootCluster {
+    const c = obj('Crew', 'demo', 'crew-demo');
+    c.status = { ready: true, phase: 'Ready' };
+    return new MootCluster().add(c);
+  }
+
+  it("judges the crew by the Moot's door Service, not by a gateway of its own, and by the crew's own when there is no Moot", async () => {
+    const withMoot = cluster();
+    withMoot.bodies.set(mootPath, mootBody('http://moot-door.crew-demo.svc.cluster.local'));
+    withMoot.endpoints = { 'moot-door': { subsets: [{ addresses: [{}] }] } };
+    expect(await readAvailability(withMoot, new Map(), 'crew-demo', 'demo', new Doors(withMoot))).toEqual({ state: 'ready' });
+    withMoot.endpoints = { 'demo-discussion': { subsets: [{ addresses: [{}] }] } };
+    expect(await readAvailability(withMoot, new Map(), 'crew-demo', 'demo', new Doors(withMoot))).toMatchObject({ state: 'unreachable' });
+    const none = cluster();
+    none.endpoints = { 'demo-discussion': { subsets: [{ addresses: [{}] }] } };
+    expect(await readAvailability(none, new Map(), 'crew-demo', 'demo', new Doors(none))).toEqual({ state: 'ready' });
+  });
+
+  it('is unreachable for a Moot with no door address yet, and when its address cannot be used', async () => {
+    const c = cluster();
+    c.bodies.set(mootPath, mootBody());
+    expect(await readAvailability(c, new Map(), 'crew-demo', 'demo', new Doors(c))).toMatchObject({ state: 'unreachable' });
+    const other = cluster();
+    other.bodies.set(mootPath, mootBody('http://moot-door.elsewhere.svc'));
+    expect(await readAvailability(other, new Map(), 'crew-demo', 'demo', new Doors(other))).toMatchObject({ state: 'unreachable' });
+  });
+
+  it('cannot tell when the Moot cannot be read for a reason of the cluster', async () => {
+    const c = cluster();
+    c.failures.set(mootPath, new KubeError('down', 500));
+    expect(await readAvailability(c, new Map(), 'crew-demo', 'demo', new Doors(c))).toEqual({ state: 'ready' });
+  });
+});
 
 describe('readAvailability', () => {
   let cluster: ClusterWithEndpoints;

@@ -273,7 +273,7 @@ function render(): void {
     el.hidden = !conversation.conversationId || !canControl(here, action);
     if (action === 'stop') setStopLabel(el, here);
   }
-  els.history.innerHTML = renderHistory(state.history, conversation.id, new Set(state.fresh), state.states, busy);
+  els.history.innerHTML = renderHistory(state.history, conversation.id, new Set(state.fresh), state.states, busy, state.scope === 'moot');
   renderMessages();
   renderSend();
   vscode.postMessage({ type: 'shown', text: shownText(document.body) });
@@ -286,7 +286,7 @@ function setStopLabel(el: HTMLButtonElement, here: ConversationState): void {
   el.title = iconTip(label);
 }
 
-function renderHistory(history: ConversationMeta[], activeId: string, fresh: Set<string>, states: Record<string, RemoteState>, busy: boolean): string {
+function renderHistory(history: ConversationMeta[], activeId: string, fresh: Set<string>, states: Record<string, RemoteState>, busy: boolean, withCrews = false): string {
   if (history.length === 0) return '<div class="no-discussions"><p>No saved conversations yet</p></div>';
   return history
     .map((h) => {
@@ -295,10 +295,15 @@ function renderHistory(history: ConversationMeta[], activeId: string, fresh: Set
       return `<div class="discussion-item${h.id === activeId ? ' active' : ''}${isNew ? ' fresh' : ''}">
         <button class="discussion-btn" data-id="${escapeHtml(h.id)}"${htmlAttribute('title', openConversationTip(h.title, formatAgo(h.startedAt)))}>
           <span class="conv-title">${badge}${escapeHtml(h.title)}</span>
-          <span class="conv-date">${escapeHtml(formatAgo(h.startedAt))}</span>
+          <span class="conv-date">${escapeHtml(formatAgo(h.startedAt))}${withCrews ? ` · ${escapeHtml(crewsLine(h))}` : ''}</span>
         </button>${h.conversationId ? listActions(h.id, conversationState(states[h.conversationId], busy && h.id === activeId)) : ''}</div>`;
     })
     .join('');
+}
+
+/** Who answered a conversation in a Moot's list: the crews its door names, else the crew it began with. */
+function crewsLine(h: ConversationMeta): string {
+  return (h.crews?.length ? h.crews : [h.crewName]).join(', ');
 }
 
 /** The menu of what a saved conversation on the crew can be told to do, shown on hover or focus. */

@@ -21,6 +21,7 @@ export const KINDS: Record<string, string> = {
   MCPCatalog: 'mcpcatalogs',
   MCPServerReport: 'mcpserverreports',
   NotificationSink: 'notificationsinks',
+  Moot: 'moots',
   MootArchetype: 'mootarchetypes',
   KubemootConfig: 'kubemootconfigs',
 };

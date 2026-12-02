@@ -21,6 +21,23 @@ function setup(timing: TurnTiming = FAST) {
 /** Waits until the turn's event stream is open: the question was queued and the turn is under way. */
 const streamOpen = (t: FakeTransport) => vi.waitFor(() => expect(t.calls.some((c) => c.method === 'GET')).toBe(true));
 
+describe('ChatSession with a crew of its own', () => {
+  it("asks the crew it was given, in the conversation's own id, and not the crew the conversation began with", async () => {
+    const t = new FakeTransport();
+    const began = newConversation('ctx', 'team-1', 'net-ops', new Date('2026-09-27T01:00:00Z'));
+    began.conversationId = 'conv-7';
+    const session = new ChatSession(t, began, async () => undefined, () => undefined, FAST, 'lab-ops');
+    t.responses.push('{"conversationId":"conv-7"}');
+    t.streams.push(fixture('turn1.sse'));
+    await session.send('And the nodes?');
+    const post = t.calls.find((c) => c.method === 'POST')!;
+    expect(post.path).toBe('/api/v1/discussions/lab-ops');
+    expect(post.body).toMatchObject({ conversationId: 'conv-7' });
+    expect(t.calls.find((c) => c.method === 'GET')!.path).toMatch(/^\/api\/v1\/discussions\/lab-ops\/conv-7\/stream/);
+    expect(session.view.conversation.crewName).toBe('net-ops');
+  });
+});
+
 describe('ChatSession', () => {
   it('runs two recorded turns as one conversation', async () => {
     const { t, saved, views, session } = setup();
