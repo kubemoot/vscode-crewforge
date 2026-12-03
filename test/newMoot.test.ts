@@ -95,6 +95,13 @@ describe('patternProblem', () => {
     expect(patternProblem(value, 'pilot')).toMatch(/exactly one \*/);
   });
 
+  it('counts the stars before it substitutes: zero, one and two', () => {
+    expect(patternProblem('moot', 'pilot')).toMatch(/exactly one \*/);
+    expect(patternProblem('moot-*', 'pilot')).toBeUndefined();
+    expect(patternProblem('*-*', 'pilot')).toMatch(/exactly one \*/);
+    expect(patternProblem('*-*-*')).toMatch(/exactly one \*/);
+  });
+
   it('refuses a pattern whose result is not a namespace name', () => {
     expect(patternProblem('-*', 'pilot')).toMatch(/not a valid namespace name/);
     expect(patternProblem('*', 'a'.repeat(63))).toBeUndefined();
