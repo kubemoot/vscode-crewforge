@@ -29,7 +29,7 @@ export type LiveCrewNode = Extract<CrewNode, { kind: 'crew' }>;
 const crewKey = (crew: CrewSummary) => `${crew.namespace}/${crew.name}`;
 
 /**
- * The Moots view: each Moot (shown by its namespace's name) with its state and the crews in it, or
+ * The Moots view: each Moot (shown by its own name) with its state and the crews in it, or
  * the crews as one flat list, and what each crew is made of.
  */
 export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
@@ -124,7 +124,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
       case 'namespace':
         return namespaceItem(node.group);
       case 'moot':
-        return mootItem(node.moot, !this.grouped);
+        return mootItem(node.moot);
       case 'crew':
         return crewItem(node.crew, { archetype: this.details.get(crewKey(node.crew))?.archetype, busy: this.fitnessBusy(node.crew.namespace, node.crew.name), sourceOpen: this.sourceOpen?.(node.crew), flat: !this.grouped });
       case 'section':
@@ -218,12 +218,12 @@ function connectionItem(node: Extract<CrewNode, { kind: 'connection' }>): vscode
   return item;
 }
 
-/** A Moot in the tree, named by its namespace; a namespace with crews and no Moot yet says so. */
+/** A Moot in the tree, named by its own name; a namespace with crews and no Moot yet says so. */
 function namespaceItem(group: NamespaceGroup): vscode.TreeItem {
   const crews = group.crews.length;
-  const item = new vscode.TreeItem(group.namespace, crews ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+  const item = new vscode.TreeItem(group.moot?.name ?? group.namespace, crews ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
   item.id = `namespace:${group.namespace}`;
-  item.description = group.moot ? mootDescription(group.moot, false) : `Starting · ${crewCount(crews)}`;
+  item.description = group.moot ? mootDescription(group.moot) : `Starting · ${crewCount(crews)}`;
   item.tooltip = group.moot ? mootTooltip(group.moot) : `Moot ${group.namespace}\n${TERMS.mootResource}\nThe Moot is not there yet; the operator makes it when a crew appears, or Create Moot... declares it.`;
   item.iconPath = new vscode.ThemeIcon(group.moot && !group.moot.ready ? 'warning' : 'broadcast');
   item.contextValue = group.moot ? 'moot' : 'moot-none';
@@ -236,10 +236,10 @@ function crewCount(n: number): string {
   return n === 1 ? '1 crew' : `${n} crews`;
 }
 
-function mootItem(moot: MootSummary, flat: boolean): vscode.TreeItem {
-  const item = new vscode.TreeItem('Moot', vscode.TreeItemCollapsibleState.None);
-  item.id = `moot:${moot.namespace}`;
-  item.description = mootDescription(moot, flat);
+function mootItem(moot: MootSummary): vscode.TreeItem {
+  const item = new vscode.TreeItem(moot.name, vscode.TreeItemCollapsibleState.None);
+  item.id = `moot:${moot.name}`;
+  item.description = mootDescription(moot);
   item.tooltip = mootTooltip(moot);
   item.iconPath = new vscode.ThemeIcon(moot.ready ? 'broadcast' : 'warning');
   item.contextValue = 'moot';

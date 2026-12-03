@@ -55,8 +55,8 @@ describe('availabilityOf and capacity', () => {
 class ClusterWithEndpoints extends FakeCluster {
   endpoints?: unknown;
   async request(method: string, p: string, body?: unknown): Promise<string> {
-    if (p === '/apis/kubemoot.ai/v1alpha1/namespaces/crew-demo/moots/moot') {
-      return JSON.stringify({ metadata: { name: 'moot', namespace: 'crew-demo' }, status: { doorAddress: 'http://moot-door.crew-demo.svc.cluster.local' } });
+    if (p === '/apis/reports.kubemoot.ai/v1alpha1/moots') {
+      return JSON.stringify({ items: [{ metadata: { name: 'crew-demo' }, status: { namespace: 'crew-demo', doorAddress: 'http://moot-door.crew-demo.svc.cluster.local' } }] });
     }
     if (p === '/api/v1/namespaces/crew-demo/endpoints/moot-door') {
       if (this.endpoints === undefined) throw new KubeError('endpoints "moot-door" not found', 404);
@@ -68,8 +68,8 @@ class ClusterWithEndpoints extends FakeCluster {
 }
 
 describe('readAvailability through a Moot', () => {
-  const mootPath = '/apis/kubemoot.ai/v1alpha1/namespaces/crew-demo/moots/moot';
-  const mootBody = (doorAddress?: string) => JSON.stringify({ metadata: { name: 'moot', namespace: 'crew-demo' }, status: doorAddress ? { doorAddress } : {} });
+  const mootPath = '/apis/reports.kubemoot.ai/v1alpha1/moots';
+  const mootBody = (doorAddress?: string) => JSON.stringify({ items: [{ metadata: { name: 'crew-demo' }, status: { namespace: 'crew-demo', ...(doorAddress ? { doorAddress } : {}) } }] });
 
   class MootCluster extends FakeCluster {
     endpoints: Record<string, unknown> = {};

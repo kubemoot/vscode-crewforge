@@ -1,11 +1,11 @@
-import { MOOT_NAME, mootPath, MOOTS_PATH, namespacedMootsPath } from './paths';
+import { mootPath, MOOTS_CLUSTER_PATH, MOOTS_PATH } from './paths';
 import { KubeError, type KubeTransport } from './request';
 
 /** The parts of a Moot CrewForge reads: where its door is, how it signs people in, and how it stands. */
 export interface MootObject {
   metadata?: { name?: string; namespace?: string; creationTimestamp?: string; deletionTimestamp?: string; generation?: number; labels?: Record<string, string> };
-  spec?: { door?: { access?: { oidc?: Record<string, unknown> } } };
-  status?: { doorAddress?: string; observedGeneration?: number; conditions?: MootCondition[]; crews?: { name?: string; lifetime?: string }[] };
+  spec?: { namespacePattern?: string; door?: { access?: { oidc?: Record<string, unknown> } } };
+  status?: { namespace?: string; doorAddress?: string; observedGeneration?: number; conditions?: MootCondition[]; crews?: { name?: string; lifetime?: string }[] };
 }
 
 export interface MootCondition {
@@ -28,21 +28,50 @@ function inUse(moot: MootObject): boolean {
 }
 
 /**
- * The Moot of a namespace. A 404 is "being created" (the operator makes the namespace's Moot when a crew appears); a 403 is "cannot
- * tell", which the caller says so rather than taking it for a Moot that is not there. Any other failure is thrown, so
- * a failed read never opens or closes a door.
+ * The Moots the caller may view, as full Moots. The operator's reports API lists them as the caller (only the Moots whose
+ * namespace the caller may view); a cluster that does not serve it (404) is asked for every Moot, which needs a cluster-wide grant, and one with no Moot kind has none.
+ * A 403 is thrown, so the caller can say "cannot tell" rather than "none".
+ */
+export async function listMootObjects(api: KubeTransport): Promise<MootObject[]> {
+  let body: string;
+  try {
+    body = await api.request('GET', MOOTS_PATH);
+  } catch (err) {
+    if (!(err instanceof KubeError && err.status === 404)) throw err;
+    try {
+      body = await api.request('GET', MOOTS_CLUSTER_PATH);
+    } catch (again) {
+      if (again instanceof KubeError && again.status === 404) return [];
+      throw again;
+    }
+  }
+  return ((JSON.parse(body) as { items?: MootObject[] }).items ?? []).filter(inUse);
+}
+
+/**
+ * The Moot of a namespace: the Moot whose status.namespace it is. No such Moot is "being created" (the operator makes a
+ * namespace's Moot when a crew appears); a 403 is "cannot tell", which the caller says so rather than taking it for a Moot
+ * that is not there. Any other failure is thrown, so a failed read never opens or closes a door.
  */
 export async function readMoot(api: KubeTransport, namespace: string): Promise<MootState> {
   try {
-    const moot = JSON.parse(await api.request('GET', mootPath(namespace))) as MootObject;
-    return inUse(moot) ? { kind: 'moot', moot } : { kind: 'creating' };
+    const moot = (await listMootObjects(api)).find((m) => m.status?.namespace === namespace);
+    return moot ? { kind: 'moot', moot } : { kind: 'creating' };
   } catch (err) {
-    if (err instanceof KubeError && err.status === 404) return { kind: 'creating' };
     if (err instanceof KubeError && err.status === 403) return { kind: 'unreadable' };
     throw err;
   }
 }
 
+/** One Moot by its name, or undefined when there is none. */
+export async function readMootByName(api: KubeTransport, name: string): Promise<MootObject | undefined> {
+  try {
+    return JSON.parse(await api.request('GET', mootPath(name))) as MootObject;
+  } catch (err) {
+    if (err instanceof KubeError && err.status === 404) return undefined;
+    throw err;
+  }
+}
 
 /** What a person is told when the namespace's Moot is not there yet: nothing was sent anywhere. */
 export function mootBeingCreated(namespace: string): MootBeingCreatedError {
@@ -105,7 +134,9 @@ export class MootDirectory {
 
 /** What the Moots view shows for one Moot. */
 export interface MootSummary {
+  /** The Moot's own name: the project's. */
   name: string;
+  /** The namespace the Moot owns (status.namespace); empty until the operator has made it. */
   namespace: string;
   ready: boolean;
   doorAddress?: string;
@@ -116,13 +147,13 @@ export interface MootSummary {
   issuer?: string;
 }
 
-/** Turns a MootList body into summaries sorted by namespace; a Moot being deleted is left out. */
+/** Turns a MootList body into summaries sorted by name; a Moot being deleted, or without a namespace yet, is left out. */
 export function parseMootList(body: string): MootSummary[] {
   const parsed = JSON.parse(body) as { items?: MootObject[] };
   return (parsed.items ?? [])
-    .filter((m) => m.metadata?.namespace && m.metadata.name === MOOT_NAME && inUse(m))
+    .filter((m) => m.metadata?.name && m.status?.namespace && inUse(m))
     .map(summaryOf)
-    .sort((a, b) => a.namespace.localeCompare(b.namespace));
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const isReady = (conditions: MootCondition[]): boolean => conditions.some((c) => c.type === 'Ready' && c.status === 'True');
@@ -133,9 +164,9 @@ function issuerOf(m: MootObject): string | undefined {
   return typeof issuer === 'string' && issuer ? issuer : undefined;
 }
 
-/** What a Moot says of itself: its name, namespace and when it was made. */
+/** What a Moot says of itself: its name, the namespace it owns and when it was made. */
 function identityOf(m: MootObject): Pick<MootSummary, 'name' | 'namespace' | 'created'> {
-  return { name: m.metadata?.name ?? MOOT_NAME, namespace: m.metadata?.namespace ?? '', created: m.metadata?.creationTimestamp };
+  return { name: m.metadata?.name ?? '', namespace: m.status?.namespace ?? '', created: m.metadata?.creationTimestamp };
 }
 
 /** What the operator reports of a Moot: its door, how it stands and its crews. */
@@ -150,14 +181,14 @@ function summaryOf(m: MootObject): MootSummary {
 }
 
 /**
- * The Moots in the given namespaces, or in every namespace when none are given. A namespace that
- * cannot be read, or a cluster without the Moot kind, simply has none to show: the view's crews
- * are what matter, and they report their own failures.
+ * The Moots the caller may view, through the reports API; only those whose namespace is in the given namespaces when any are
+ * given. A cluster without the Moot kind, or an account that may not list, simply has none to show: the view's crews are what
+ * matter, and they report their own failures.
  */
 export async function listMoots(api: KubeTransport, namespaces: string[]): Promise<MootSummary[]> {
-  const paths = namespaces.length === 0 ? [MOOTS_PATH] : namespaces.map(namespacedMootsPath);
-  const lists = await Promise.all(paths.map((p) => api.request('GET', p).then(parseMootList, (): MootSummary[] => [])));
-  return lists.flat();
+  const body = JSON.stringify({ items: await listMootObjects(api).catch((): MootObject[] => []) });
+  const all = parseMootList(body);
+  return namespaces.length === 0 ? all : all.filter((m) => namespaces.includes(m.namespace));
 }
 
 /** How a Moot stands, in a word. */

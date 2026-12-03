@@ -40,10 +40,10 @@ export function groupByNamespace(crews: CrewSummary[], moots: MootSummary[] = []
 /** One line of the Ask picker: a namespace with its Moot, then the crews under it. */
 export type AskPickEntry = { kind: 'namespace'; label: string } | { kind: 'crew'; crew: CrewSummary };
 
-/** What a namespace's heading in the Ask picker says: the namespace, then its Moot and how it stands when the Moot is listed. */
+/** What a Moot's heading in the Ask picker says: the Moot's own name and how it stands; a namespace with no Moot listed is shown by its name. */
 export function askPickHeading(group: NamespaceGroup): string {
   if (!group.moot) return group.namespace;
-  return `${group.namespace} · Moot ${mootState(group.moot)}`;
+  return `${group.moot.name} · Moot ${mootState(group.moot)}`;
 }
 
 /** The Ask picker's lines as the dashboard's selector orders them: each namespace with its Moot, then its crews. */
@@ -53,16 +53,17 @@ export function askPickEntries(crews: CrewSummary[], moots: MootSummary[]): AskP
     .flatMap((group): AskPickEntry[] => [{ kind: 'namespace', label: askPickHeading(group) }, ...group.crews.map((crew): AskPickEntry => ({ kind: 'crew', crew }))]);
 }
 
-/** What the Moot row says beside its name: how it stands, its crews and, in the flat list, its namespace. */
-export function mootDescription(moot: MootSummary, flat = false): string {
+/** What the Moot row says beside its name: its namespace when that is not its name, how it stands and its crews. */
+export function mootDescription(moot: MootSummary): string {
   const state = mootState(moot);
   const crews = moot.crews === 1 ? '1 crew' : `${moot.crews} crews`;
-  return [flat ? moot.namespace : '', state, crews].filter(Boolean).join(' · ');
+  const where = moot.namespace === moot.name ? '' : `namespace ${moot.namespace}`;
+  return [where, state, crews].filter(Boolean).join(' · ');
 }
 
 /** The hover text of a Moot: where its door is, who signs in where, and its conditions. */
 export function mootTooltip(moot: MootSummary): string {
-  const lines = [`Moot ${moot.namespace}/${moot.name}`, TERMS.mootResource, `Door: ${moot.doorAddress ?? 'not up yet'}`];
+  const lines = [`Moot ${moot.name}`, TERMS.mootResource, `Namespace: ${moot.namespace}`, `Door: ${moot.doorAddress ?? 'not up yet'}`];
   lines.push(moot.issuer ? `People sign in at: ${moot.issuer}` : 'People sign in with Kubernetes tokens');
   if (moot.created) lines.push(`Created: ${moot.created}`);
   return [...lines, ...conditionLines(moot.conditions)].join('\n');

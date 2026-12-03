@@ -211,6 +211,18 @@
         "icon": "$(add)"
       },
       {
+        "command": "crewforge.newMoot",
+        "title": "New Moot...",
+        "category": "CrewForge",
+        "icon": "$(add)"
+      },
+      {
+        "command": "crewforge.deleteMoot",
+        "title": "Delete Moot...",
+        "category": "CrewForge",
+        "icon": "$(trash)"
+      },
+      {
         "command": "crewforge.editMoot",
         "title": "Edit Moot Manifest...",
         "category": "CrewForge",
@@ -533,6 +545,10 @@
           "when": "view == crewforge.crews"
         },
         {
+          "command": "crewforge.newMoot",
+          "when": "view == crewforge.crews"
+        },
+        {
           "command": "crewforge.createMoot",
           "when": "view == crewforge.crews"
         },
@@ -661,6 +677,11 @@
           "command": "crewforge.editMoot",
           "when": "view == crewforge.crews && viewItem == moot",
           "group": "inline@1"
+        },
+        {
+          "command": "crewforge.deleteMoot",
+          "when": "view == crewforge.crews && viewItem == moot",
+          "group": "moot@9"
         },
         {
           "command": "crewforge.showLiveYaml",

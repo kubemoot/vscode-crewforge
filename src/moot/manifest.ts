@@ -1,4 +1,4 @@
-import { MOOT_NAME, nameProblem } from '../k8s/paths';
+import { nameProblem } from '../k8s/paths';
 import type { MootObject } from '../k8s/moot';
 import { dumpYaml, isKubemoot, KUBEMOOT_GROUP, parseManifests, type Manifest, type YamlFormat } from '../source/manifests';
 import { normalizeForDiff } from '../source/normalize';
@@ -7,7 +7,10 @@ export const MOOT_KIND = 'Moot';
 
 /** What a new Moot manifest says; every part is optional, and the empty Moot is a valid one. */
 export interface MootDraft {
-  namespace: string;
+  /** The Moot's name: the project's. */
+  name: string;
+  /** Names the namespace the operator makes: one `*` stands for the name. Unset uses the install's default. */
+  namespacePattern?: string;
   /** Where people sign in at the door. With the audience, it makes the door ask for a sign-in. */
   issuerURL?: string;
   audience?: string;
@@ -21,12 +24,12 @@ export function mootObject(draft: MootDraft): Manifest {
   return {
     apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`,
     kind: MOOT_KIND,
-    metadata: { name: MOOT_NAME, namespace: draft.namespace },
-    spec: oidc ? { door: { access: { oidc } } } : {},
+    metadata: { name: draft.name },
+    spec: { ...(draft.namespacePattern ? { namespacePattern: draft.namespacePattern } : {}), ...(oidc ? { door: { access: { oidc } } } : {}) },
   };
 }
 
-const HEADER = '# The Moot of this namespace: its door, who may ask, and what crews share.\n# A namespace holds one, named moot. Crews narrow who may ask; they never widen it.\n';
+const HEADER = '# A Moot: a project\'s door, who may ask, and what its crews share. It is cluster scoped and named for the project;\n# the operator makes its namespace. Crews narrow who may ask; they never widen it.\n';
 
 /** A new Moot manifest as YAML, with a comment that says what it is. */
 export function mootYaml(draft: MootDraft, format: YamlFormat = 'yaml'): string {
@@ -34,12 +37,12 @@ export function mootYaml(draft: MootDraft, format: YamlFormat = 'yaml'): string 
 }
 
 /** A live Moot as an editable manifest: the server's fields and status dropped, as Compare with Live shows it. */
-export function editableMootYaml(moot: MootObject, namespace: string, format: YamlFormat = 'yaml'): string {
-  const manifest: Manifest = { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, ...(moot as object), metadata: { name: MOOT_NAME, ...(moot.metadata as object), namespace } } as Manifest;
+export function editableMootYaml(moot: MootObject, format: YamlFormat = 'yaml'): string {
+  const manifest: Manifest = { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, ...(moot as object), metadata: { ...(moot.metadata as object) } } as Manifest;
   return (format === 'kyaml' ? '' : HEADER) + dumpYaml(normalizeForDiff(manifest), format);
 }
 
-/** The Moot a text holds, or why it cannot be applied: it must hold one Moot, named moot, with a namespace. */
+/** The Moot a text holds, or why it cannot be applied: it must hold one Moot with a name and no namespace (a Moot is cluster scoped). */
 export function mootProblem(text: string): { problem: string } | { moot: Manifest } {
   let manifests: Manifest[];
   try {
@@ -51,9 +54,8 @@ export function mootProblem(text: string): { problem: string } | { moot: Manifes
   if (found.length === 0) return { problem: 'The file holds no Moot (apiVersion kubemoot.ai/v1alpha1, kind Moot).' };
   if (found.length > 1 || manifests.length > 1) return { problem: 'The file holds more than one object. Apply a Moot from a file that holds only it.' };
   const [moot] = found;
-  if (moot.metadata.name !== MOOT_NAME) return { problem: `A namespace's Moot is named ${MOOT_NAME}; this one is named ${moot.metadata.name}.` };
-  if (!moot.metadata.namespace) return { problem: 'The Moot names no namespace (metadata.namespace).' };
-  const bad = nameProblem('namespace', moot.metadata.namespace);
+  if (moot.metadata.namespace) return { problem: 'A Moot is cluster scoped: remove metadata.namespace. The operator makes its namespace.' };
+  const bad = nameProblem('Moot name', moot.metadata.name);
   return bad ? { problem: bad } : { moot };
 }
 
