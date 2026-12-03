@@ -310,7 +310,7 @@ describe('GatewayClient', () => {
     const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(KubeError);
     expect((err as KubeError).message).not.toMatch(/port-forward/);
-    expect((err as KubeError).message).toMatch(/may not read the Moot of namespace team-a.*get on moots in team-a.*sent nothing|sent nothing.*get on moots in team-a/);
+    expect((err as KubeError).message).toMatch(/may not read the Moot of namespace team-a.*get on crews in team-a.*sent nothing|sent nothing.*get on crews in team-a/);
     expect(seen).toHaveLength(0);
     expect(tunnel.calls).toEqual([]);
     expect(api.calls.some((c) => c.includes('/services/') || c.includes('/pods'))).toBe(false);

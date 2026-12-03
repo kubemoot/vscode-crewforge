@@ -68,13 +68,13 @@ describe('Doors', () => {
 
   it('names no door when the Moot cannot be read: it says what the account needs and looks at no Service', async () => {
     const api = new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403), ...serviceAndPod('team-a', 'demo-discussion') });
-    await expect(new Doors(api).target('team-a', 'demo')).rejects.toThrow(/may not read the Moot of namespace team-a.*get on moots in team-a/);
+    await expect(new Doors(api).target('team-a', 'demo')).rejects.toThrow(/may not read the Moot of namespace team-a.*get on crews in team-a/);
     expect(api.calls.some((c) => c.includes('services/'))).toBe(false);
   });
 
   it('names no crew gateway as the answer for availability either when the Moot cannot be read', async () => {
     const doors = new Doors(new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403) }));
-    await expect(doors.service('team-a', 'demo')).rejects.toThrow(/get on moots in team-a/);
+    await expect(doors.service('team-a', 'demo')).rejects.toThrow(/get on crews in team-a/);
   });
 
   it('refuses names that are not names, before any request', async () => {

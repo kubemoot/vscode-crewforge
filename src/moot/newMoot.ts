@@ -68,7 +68,7 @@ export async function waitForNamespace(client: KubeTransport, name: string, opti
     if (refused) throw new Error(refusal(name, refused));
     await pause(intervalMs);
   }
-  throw new Error(`The Moot ${name} has no namespace yet: the operator has not made it. Check the operator and try again; nothing was deployed.`);
+  throw new Error(`The Moot ${name} has no namespace yet: the operator has not made it. Check the operator and try again; nothing was deployed. A Moot left without a namespace can be removed with kubectl delete moot ${name}.`);
 }
 
 /** What a read Moot says of its namespace: the one it owns, or the condition that refuses it one. */
@@ -82,7 +82,7 @@ const sleep = (ms: number): Promise<void> => new Promise<void>((r) => setTimeout
 /** What the operator said when it refused the Moot its namespace. */
 function refusal(name: string, condition: MootCondition): string {
   const why = [condition.reason ?? 'refused', condition.message].filter(Boolean).join(': ');
-  return `The Moot ${name} cannot have its namespace: ${why}. Nothing was deployed.`;
+  return `The Moot ${name} cannot have its namespace: ${why}. Nothing was deployed. Remove the Moot with kubectl delete moot ${name}, or fix the pattern and make it again.`;
 }
 
 /** The delete a Moot's removal sends: the Moot resource only; the operator removes its crews, data and namespace. */
