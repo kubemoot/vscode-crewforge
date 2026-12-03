@@ -10,7 +10,7 @@ export function patternProblem(value: string, name?: string): string | undefined
   if (!v) return undefined;
   if (!/^[a-z0-9*-]+$/.test(v) || v.split('*').length !== 2) return 'The pattern holds lowercase letters, digits and hyphens, and exactly one *, which stands for the Moot\'s name.';
   if (name) {
-    const result = v.replace('*', name);
+    const result = v.replaceAll('*', name);
     if (result.length > 63 || !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(result)) return `The pattern gives "${result}", which is not a valid namespace name.`;
   }
   return undefined;
