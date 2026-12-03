@@ -164,6 +164,7 @@ jobs:
     runs-on: homelab-runners
     permissions:
       contents: write
+      statuses: read # the Staging verdict recorded on the candidate's commit
     outputs:
       commit: ${{ steps.plan.outputs.commit }}
       final_tag: ${{ steps.plan.outputs.final_tag }}
@@ -190,6 +191,16 @@ jobs:
           source "${RELEASE_LIB}"
           rl_promote_single v CrewForge "${OUT_DIR}" >> "$GITHUB_OUTPUT"
           cat "${OUT_DIR}/notes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      # Pull requests and pushes to main run only the short tests; CodeQL runs in the Staging
+      # workflow. A public release comes only from a commit where a full Staging run passed. This
+      # also runs in a dry run, so the approval to publish comes with the verdict.
+      - name: Require a green Staging run on the candidate commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+        run: bash .github/scripts/require-staging.sh "${COMMIT}"
 
       - name: Check out the release commit
         env:
