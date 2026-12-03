@@ -155,7 +155,13 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     scenarios: (crew) => readDeployedScenarios((tree.connection ?? connect()).client, crew.namespace, crew.name),
     refresh: () => tree.refresh(),
   });
-  const moots = new MootCommands({ connection: () => tree.connection ?? connect(), exec: execProgram, yamlFormat, refresh: () => tree.refresh() });
+  const moots = new MootCommands({ connection: () => tree.connection ?? connect(), exec: execProgram, yamlFormat,
+    refresh: () => tree.refresh(),
+    crewsIn: (namespace) => tree.known.filter((c) => c.namespace === namespace),
+    openMemory: (crew) => {
+      dashboards.openMemory({ kind: 'crew', crew });
+    },
+  });
   const live = new LiveCrewActions({
     sources: async () => (sources.known.length ? sources.known : service.load()),
     deploy,
@@ -292,6 +298,12 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.createCrew', () => guard(() => createCrewCommand(execProgram, currentConnection(tree), created))),
     vscode.commands.registerCommand('crewforge.createMoot', (node?: MootTarget) => guard(async () => {
         await moots.create(node);
+      })),
+    vscode.commands.registerCommand('crewforge.newMoot', () => guard(async () => {
+        await moots.newMoot();
+      })),
+    vscode.commands.registerCommand('crewforge.deleteMoot', (node?: MootTarget) => guard(async () => {
+        await moots.delete(node);
       })),
     vscode.commands.registerCommand('crewforge.editMoot', (node?: MootTarget) => guard(async () => {
         await moots.edit(node);

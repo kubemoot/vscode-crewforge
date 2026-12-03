@@ -33,18 +33,13 @@ export function namespacedCrewsPath(namespace: string): string {
   return `/apis/kubemoot.ai/v1alpha1/namespaces/${checkName('namespace', namespace)}/crews`;
 }
 
-/** The one name a Moot has: a namespace holds at most one, and the API server refuses any other. */
-export const MOOT_NAME = 'moot';
-
-/** The Moot of a namespace. */
-export function mootPath(namespace: string): string {
-  return `${namespacedMootsPath(namespace)}/${MOOT_NAME}`;
+/** One Moot, which is cluster scoped and named for its project. */
+export function mootPath(name: string): string {
+  return `${MOOTS_CLUSTER_PATH}/${checkName('Moot name', name)}`;
 }
 
-/** Moots in one namespace. */
-export function namespacedMootsPath(namespace: string): string {
-  return `/apis/kubemoot.ai/v1alpha1/namespaces/${checkName('namespace', namespace)}/moots`;
-}
+/** Every Moot, cluster wide: for an account that holds a cluster-wide grant on moots. */
+export const MOOTS_CLUSTER_PATH = '/apis/kubemoot.ai/v1alpha1/moots';
 
-/** Every Moot the credentials can list, across namespaces. */
-export const MOOTS_PATH = '/apis/kubemoot.ai/v1alpha1/moots';
+/** The Moots the caller may view, as the operator's reports API lists them: a MootList of full Moots. */
+export const MOOTS_PATH = '/apis/reports.kubemoot.ai/v1alpha1/moots';

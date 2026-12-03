@@ -85,4 +85,5 @@ export class YamlCommands {
   }
 }
 
-const mootRef = (moot: { name: string; namespace: string }): ObjectRef => ({ kind: 'Moot', name: moot.name, namespace: moot.namespace });
+/** A Moot is cluster scoped: it has no namespace. */
+const mootRef = (moot: { name: string }): ObjectRef => ({ kind: 'Moot', name: moot.name, namespace: '' });

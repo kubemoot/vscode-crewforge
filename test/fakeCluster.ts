@@ -27,7 +27,10 @@ export const KINDS: Record<string, string> = {
 };
 
 /** The kinds the operator serves cluster-scoped. */
-export const CLUSTER_SCOPED = new Set(['MootArchetype', 'KubemootConfig']);
+export const CLUSTER_SCOPED = new Set(['Moot', 'MootArchetype', 'KubemootConfig']);
+
+/** The operator's reports API list of Moots. */
+export const REPORTS_MOOTS = '/apis/reports.kubemoot.ai/v1alpha1/moots';
 
 /**
  * An in-memory API server for the Kubemoot group: discovery, list, get, and delete per
@@ -54,6 +57,7 @@ export class FakeCluster implements KubeTransport {
     if (failure) throw failure;
     const body0 = this.bodies.get(path);
     if (method === 'GET' && body0 !== undefined) return body0;
+    if (method === 'GET' && path === REPORTS_MOOTS) return JSON.stringify({ items: this.objects.filter((o) => o.kind === 'Moot') });
     if (method === 'GET') return JSON.stringify(this.get(path));
     if (method === 'PATCH') return '{}';
     if (method === 'DELETE') return JSON.stringify(this.remove(path));
@@ -126,6 +130,11 @@ function discovery() {
 /** A Kubemoot object for tests. */
 export function obj(kind: string, name: string, namespace: string, spec: Record<string, unknown> = {}, labels: Record<string, string> = {}): Manifest {
   return { apiVersion: 'kubemoot.ai/v1alpha1', kind, metadata: { name, namespace, labels }, spec };
+}
+
+/** A Moot as the operator reports it: cluster scoped, named for the project, owning the namespace. */
+export function mootFor(name: string, namespace = name): Manifest {
+  return { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name }, spec: {}, status: { namespace } } as Manifest;
 }
 
 const ADL = 'DEFINE COMPONENT triage\nWHEN a question arrives\nTHEN answer it';

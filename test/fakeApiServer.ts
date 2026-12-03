@@ -61,16 +61,18 @@ function fixedRoute(method: string, url: string, cluster?: FakeCluster): Reply |
 
 /** A namespace's Moot, and the Service and pod a port-forward to its door resolves. */
 function doorRoute(route: string, cluster?: FakeCluster): Reply | undefined {
-  const namespace = /^\/apis\/kubemoot\.ai\/v1alpha1\/namespaces\/([^/]+)\/moots\/moot$/.exec(route);
-  if (!cluster && namespace) return json(moot(namespace[1]));
+  if (!cluster && route === '/apis/reports.kubemoot.ai/v1alpha1/moots') return json({ items: FAKE_NAMESPACES.map(moot) });
   const gateway = /^\/api\/v1\/namespaces\/[^/]+\/(services\/moot-door|pods)$/.exec(route);
   return gateway ? json(gateway[1] === 'pods' ? GATEWAY_PODS : GATEWAY_SERVICE) : undefined;
 }
 
+/** The namespaces the fake cluster's crews live in: each has a Moot named for it. */
+const FAKE_NAMESPACES = ['team-a', 'team-b'];
+
 /** The Moot every namespace has, with the door address the operator reports. */
 const moot = (namespace: string) => ({
-  metadata: { name: 'moot', namespace },
-  status: { doorAddress: `http://moot-door.${namespace}.svc.cluster.local`, conditions: [{ type: 'Ready', status: 'True' }] },
+  metadata: { name: namespace },
+  status: { namespace, doorAddress: `http://moot-door.${namespace}.svc.cluster.local`, conditions: [{ type: 'Ready', status: 'True' }] },
 });
 
 const GATEWAY_SERVICE = { spec: { selector: { app: 'gw' }, ports: [{ port: 80, targetPort: 8080 }] } };

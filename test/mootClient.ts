@@ -18,17 +18,23 @@ export class PathTransport implements KubeTransport {
   }
 }
 
-export const MOOT_PATH = '/apis/kubemoot.ai/v1alpha1/namespaces/team-a/moots/moot';
+/** The operator's reports API list of Moots the caller may view: what a namespace's Moot is read from. */
+export const MOOT_PATH = '/apis/reports.kubemoot.ai/v1alpha1/moots';
 
-/** A Moot of namespace team-a that is reachable at the given status address and, optionally, signs people in. */
+/** A MootList of one Moot, project team-a, owning namespace team-a, that is reachable at the given status address and, optionally, signs people in. */
 export function moot(doorAddress: string | undefined, oidc?: Record<string, unknown>, extra: Record<string, unknown> = {}): string {
-  return JSON.stringify({
+  return JSON.stringify({ apiVersion: 'reports.kubemoot.ai/v1alpha1', kind: 'MootList', items: [mootObject(doorAddress, oidc, extra)] });
+}
+
+/** The Moot itself: cluster scoped, named for the project, owning namespace team-a. */
+export function mootObject(doorAddress: string | undefined, oidc?: Record<string, unknown>, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
     apiVersion: 'kubemoot.ai/v1alpha1',
     kind: 'Moot',
-    metadata: { name: 'moot', namespace: 'team-a', creationTimestamp: '2026-12-01T00:00:00Z', ...extra },
+    metadata: { name: 'team-a', creationTimestamp: '2026-12-01T00:00:00Z', ...extra },
     spec: oidc ? { door: { access: { oidc } } } : {},
-    status: { ...(doorAddress ? { doorAddress } : {}), conditions: [{ type: 'Ready', status: 'True' }], crews: [{ name: 'demo', lifetime: 'standing' }] },
-  });
+    status: { namespace: 'team-a', ...(doorAddress ? { doorAddress } : {}), conditions: [{ type: 'Ready', status: 'True' }], crews: [{ name: 'demo', lifetime: 'standing' }] },
+  };
 }
 
 /** A Service and a ready pod behind it, as the API server answers for finding a door. */

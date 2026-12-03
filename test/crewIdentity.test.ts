@@ -5,7 +5,7 @@ import { MootBeingCreatedError } from '../src/k8s/moot';
 import { KubeError } from '../src/k8s/request';
 import { FakeTransport } from './fakes';
 
-const mootWith = (access: unknown) => JSON.stringify({ metadata: { name: 'moot', namespace: 'team-a' }, spec: { door: { access } } });
+const mootWith = (access: unknown) => JSON.stringify({ items: [{ metadata: { name: 'team-a' }, status: { namespace: 'team-a' }, spec: { door: { access } } }] });
 const oidc = { issuerURL: 'https://idp.test/dex', audience: 'door', usernameClaim: 'sub', caBundle: ' PEM ' };
 const session = { accessToken: 'id-token', account: { label: 'alice (idp.test)' } };
 
@@ -19,13 +19,13 @@ function setup(crew: string | Error, found: typeof session | null = session) {
 
 describe('accessOf', () => {
   it('reads the oidc block, with its CA bundle trimmed', () => {
-    expect(accessOf(JSON.parse(mootWith({ oidc })))).toEqual({ kind: 'oidc', target: { issuerURL: 'https://idp.test/dex', audience: 'door', caBundle: 'PEM' } });
+    expect(accessOf(JSON.parse(mootWith({ oidc })).items[0])).toEqual({ kind: 'oidc', target: { issuerURL: 'https://idp.test/dex', audience: 'door', caBundle: 'PEM' } });
   });
   it.each([
     ['no access', {}],
     ['tokenReview only', { tokenReview: true }],
   ])('keeps the Kubernetes token for %s', (_name, access) => {
-    expect(accessOf(JSON.parse(mootWith(access)))).toEqual({ kind: 'kubernetes' });
+    expect(accessOf(JSON.parse(mootWith(access)).items[0])).toEqual({ kind: 'kubernetes' });
   });
   it.each([
     ['an oidc block without an audience', { oidc: { issuerURL: 'https://idp.test' } }],
@@ -33,7 +33,7 @@ describe('accessOf', () => {
     ['non-text values', { oidc: { issuerURL: 3, audience: ['x'] } }],
     ['an empty oidc block', { oidc: {} }],
   ])('blocks, and never falls back to the Kubernetes token, for %s', (_name, access) => {
-    expect(accessOf(JSON.parse(mootWith(access)))).toMatchObject({ kind: 'blocked' });
+    expect(accessOf(JSON.parse(mootWith(access)).items[0])).toMatchObject({ kind: 'blocked' });
   });
   it('keeps the Kubernetes token for something that is not a Moot', () => {
     expect(accessOf(undefined)).toEqual({ kind: 'kubernetes' });
@@ -49,7 +49,8 @@ describe('CrewIdentity', () => {
       (i: CrewIdentity) => i.bearer('team-a', 'demo'),
       (i: CrewIdentity) => i.signIn('team-a', 'demo'),
     ]) {
-      const { identity, sessions } = setup(new KubeError('moot not found', 404));
+      const { identity, sessions, api } = setup(new KubeError('moots not served', 404));
+      api.responses.push(new KubeError('moots not found', 404));
       await expect(call(identity)).rejects.toBeInstanceOf(MootBeingCreatedError);
       expect(sessions.sessionFor).not.toHaveBeenCalled();
       expect(sessions.signIn).not.toHaveBeenCalled();
@@ -138,7 +139,7 @@ describe('CrewIdentity', () => {
   it('gives the gateway client the bearer for an access it already read, and reads no Moot itself', async () => {
     const a = setup(mootWith({ oidc }));
     const source = bearerSourceFor(a.identity, 'demo');
-    expect(await source.bearer(accessOf(JSON.parse(mootWith({ oidc }))))).toBe('id-token');
+    expect(await source.bearer(accessOf(JSON.parse(mootWith({ oidc })).items[0]))).toBe('id-token');
     expect(await source.bearer({ kind: 'kubernetes' })).toBeUndefined();
     await expect(source.bearer({ kind: 'blocked', reason: 'no audience' })).rejects.toThrow('no audience');
     expect(a.api.calls).toHaveLength(0);

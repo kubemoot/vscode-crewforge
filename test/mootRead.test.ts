@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { listMoots, MOOT_TTL_MS, MootDirectory, parseMootList, readMoot } from '../src/k8s/moot';
+import { listMootObjects, listMoots, MOOT_TTL_MS, MootDirectory, parseMootList, readMoot, readMootByName } from '../src/k8s/moot';
+import { MOOTS_CLUSTER_PATH, mootPath } from '../src/k8s/paths';
 import { KubeError } from '../src/k8s/request';
-import { moot, MOOT_PATH, PathTransport } from './mootClient';
+import { moot, MOOT_PATH, mootObject, PathTransport } from './mootClient';
 
 describe('readMoot', () => {
-  it('reads the namespace Moot', async () => {
+  it('reads the Moot whose status.namespace is the namespace', async () => {
     const state = await readMoot(new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc.cluster.local') }), 'team-a');
     expect(state).toMatchObject({ kind: 'moot', moot: { status: { doorAddress: 'http://moot-door.team-a.svc.cluster.local' } } });
   });
@@ -20,10 +21,41 @@ describe('readMoot', () => {
     await expect(readMoot(new PathTransport({ [MOOT_PATH]: new Error('boom') }), 'team-a')).rejects.toThrow('boom');
   });
 
-  it('refuses a namespace that is not a name, before any request', async () => {
-    const api = new PathTransport();
-    await expect(readMoot(api, 'Bad NS')).rejects.toThrow('not a valid Kubernetes name');
-    expect(api.calls).toEqual([]);
+  it("finds a namespace's Moot by status.namespace, not by the Moot's name", async () => {
+    const other = { ...mootObject('http://other.svc'), metadata: { name: 'team-a-moot' }, status: { namespace: 'elsewhere', doorAddress: 'http://other.svc' } };
+    const mine = { ...mootObject('http://moot-door.pilot.svc'), metadata: { name: 'pilot' }, status: { namespace: 'team-a', doorAddress: 'http://moot-door.pilot.svc' } };
+    const api = new PathTransport({ [MOOT_PATH]: JSON.stringify({ items: [other, mine] }) });
+    expect(await readMoot(api, 'team-a')).toMatchObject({ kind: 'moot', moot: { metadata: { name: 'pilot' } } });
+    expect(await readMoot(api, 'nowhere')).toEqual({ kind: 'creating' });
+  });
+});
+
+describe('listMootObjects and readMootByName', () => {
+  it('lists through the reports API first, and asks for every Moot only when the cluster does not serve it', async () => {
+    const reports = new PathTransport({ [MOOT_PATH]: moot('http://a.svc') });
+    expect(await listMootObjects(reports)).toHaveLength(1);
+    expect(reports.calls).toEqual([`GET ${MOOT_PATH}`]);
+    const cluster = new PathTransport({ [MOOTS_CLUSTER_PATH]: moot('http://a.svc') });
+    expect(await listMootObjects(cluster)).toHaveLength(1);
+    expect(cluster.calls).toEqual([`GET ${MOOT_PATH}`, `GET ${MOOTS_CLUSTER_PATH}`]);
+    expect(await listMootObjects(new PathTransport())).toEqual([]);
+  });
+
+  it('throws a refusal or failure of either list, and leaves out a Moot being deleted', async () => {
+    await expect(listMootObjects(new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403) }))).rejects.toThrow('forbidden');
+    await expect(listMootObjects(new PathTransport({ [MOOTS_CLUSTER_PATH]: new KubeError('down', 500) }))).rejects.toThrow('down');
+    expect(await listMootObjects(new PathTransport({ [MOOT_PATH]: moot('http://x', undefined, { deletionTimestamp: 'now' }) }))).toEqual([]);
+  });
+
+  it('reads one Moot by its own name, undefined when there is none, and refuses a name that is not one before any request', async () => {
+    const api = new PathTransport({ [mootPath('team-a')]: JSON.stringify(mootObject('http://a.svc')) });
+    expect(await readMootByName(api, 'team-a')).toMatchObject({ metadata: { name: 'team-a' } });
+    expect(await readMootByName(api, 'gone')).toBeUndefined();
+    api.answers[mootPath('down')] = new KubeError('down', 500);
+    await expect(readMootByName(api, 'down')).rejects.toThrow('down');
+    const before = api.calls.length;
+    expect(() => mootPath('Bad Name')).toThrow('not a valid Kubernetes name');
+    expect(api.calls).toHaveLength(before);
   });
 });
 
@@ -93,19 +125,19 @@ describe('MootDirectory', () => {
 describe('parseMootList and listMoots', () => {
   const list = JSON.stringify({
     items: [
-      JSON.parse(moot('http://moot-door.team-a.svc.cluster.local', { issuerURL: 'https://idp.test', audience: 'door' })),
-      { metadata: { name: 'moot', namespace: 'a-first' }, status: {} },
-      { metadata: { name: 'moot', namespace: 'going', deletionTimestamp: 'now' } },
-      { metadata: { name: 'other', namespace: 'x' } },
-      { metadata: { name: 'moot' } },
+      JSON.parse(moot('http://moot-door.team-a.svc.cluster.local', { issuerURL: 'https://idp.test', audience: 'door' })).items[0],
+      { metadata: { name: 'a-first' }, status: { namespace: 'moot-a-first' } },
+      { metadata: { name: 'going', deletionTimestamp: 'now' }, status: { namespace: 'going' } },
+      { metadata: { name: 'no-namespace-yet' }, status: {} },
+      { status: { namespace: 'nameless' } },
     ],
   });
 
-  it('summarizes each Moot in use, by namespace, with its door and sign-in', () => {
+  it('summarizes each Moot in use by its own name, with the namespace it owns, its door and sign-in', () => {
     expect(parseMootList(list)).toEqual([
-      { name: 'moot', namespace: 'a-first', ready: false, doorAddress: undefined, created: undefined, conditions: [], crews: 0 },
+      { name: 'a-first', namespace: 'moot-a-first', ready: false, doorAddress: undefined, created: undefined, conditions: [], crews: 0 },
       {
-        name: 'moot',
+        name: 'team-a',
         namespace: 'team-a',
         ready: true,
         doorAddress: 'http://moot-door.team-a.svc.cluster.local',
@@ -118,10 +150,12 @@ describe('parseMootList and listMoots', () => {
     expect(parseMootList('{}')).toEqual([]);
   });
 
-  it('lists the given namespaces, or every namespace, and shows none for what cannot be read', async () => {
-    const api = new PathTransport({ '/apis/kubemoot.ai/v1alpha1/moots': list, '/apis/kubemoot.ai/v1alpha1/namespaces/team-a/moots': list, '/apis/kubemoot.ai/v1alpha1/namespaces/gone/moots': new KubeError('forbidden', 403) });
+  it('lists through the reports API, only the given namespaces when some are given, and shows none for what cannot be read', async () => {
+    const api = new PathTransport({ [MOOT_PATH]: list });
     expect(await listMoots(api, [])).toHaveLength(2);
-    expect(await listMoots(api, ['team-a', 'gone'])).toHaveLength(2);
+    expect((await listMoots(api, ['moot-a-first'])).map((m) => m.name)).toEqual(['a-first']);
+    expect(await listMoots(api, ['gone'])).toEqual([]);
+    expect(await listMoots(new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403) }), [])).toEqual([]);
     expect(await listMoots(new PathTransport(), [])).toEqual([]);
   });
 });

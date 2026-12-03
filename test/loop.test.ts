@@ -10,7 +10,7 @@ import type { ResourceDrift } from '../src/source/drift';
 import type { Exec } from '../src/source/render';
 import type { SourceEntry } from '../src/source/service';
 import type { DeploymentNode, SourceNode } from '../src/views/sourceTree';
-import { FakeCluster, obj } from './fakeCluster';
+import { FakeCluster, mootFor, obj } from './fakeCluster';
 import { recorded, resetFake, Uri, workspaceState } from './vscodeFake';
 
 const ROOT = '/w/demo';
@@ -211,7 +211,7 @@ describe('DevLoop', () => {
     offered = items.map((i) => i.label);
     return items.find((i) => i.label === name);
   };
-  const withMoots = (c: FakeCluster) => c.add(...['crew-demo', 'team-demo', 'team-two'].map((n) => obj('Moot', 'moot', n)));
+  const withMoots = (c: FakeCluster) => c.add(...['crew-demo', 'team-demo', 'team-two'].map((n) => mootFor(n)));
   let offered: string[] = [];
 
   beforeEach(() => {

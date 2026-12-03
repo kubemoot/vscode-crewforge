@@ -33,9 +33,10 @@ CrewForge says so and names the command.
 ## A 60-second tour
 
 1. Click the Kubemoot mark (the round table) in the activity bar. **Moots** lists
-   the Moots of your kubeconfig context (every Moot you can read when the context sets none or
-   holds no crews; set `crewforge.namespaces`, or `*` there for all, alone or among other entries),
-   each named by its namespace with how it stands; expand a Moot to list its crews.
+   the Moots you may view, which the operator's reports API lists for you (a Moot is cluster
+   scoped; you see the ones whose namespace you may view, narrowed by `crewforge.namespaces` when set),
+   each named by its own name with how it stands; expand a Moot to list its crews.
+   **New Moot...** in the title bar makes a Moot, and **Delete Moot...** in a Moot's menu deletes one.
    **Show as a Flat List** in its title bar lists the crews one row each instead, and
    **Group by Moot** brings the Moots back. **Crew Sources** lists the crew charts
    and bundles in your workspace. Each crew shows by its display name, such as "Help
@@ -77,7 +78,8 @@ CrewForge says so and names the command.
    using the catalog. The status bar says where the crew stands against its deployment:
    not deployed, in sync, or changed. **Lint** checks the chart against your cluster's
    schemas.
-6. Choose **Deploy to a Moot...** to run it with Helm in a Moot you pick (or **New Moot...**, which makes one), then **Ask the Crew a Question**,
+6. Choose **Deploy to a Moot...** to run it with Helm in a Moot you pick (or **New Moot...**, which makes one
+   and waits for the operator to make its namespace), then **Ask the Crew a Question**,
    **Run Fitness on the Crew**, and **Redeploy from Source** after each edit. A deployed crew carries its fitness scenarios: its
    Fitness group runs all of them, a batch you pick, or one.
 
@@ -142,7 +144,18 @@ The status bar always shows the context CrewForge is connected to. If the cluste
 be reached, CrewForge says so in plain words and offers **Select Kubernetes Context**.
 
 CrewForge writes only Kubemoot resources and Helm releases of them. It never creates,
-changes or deletes a namespace or any other kind of object; the operator owns cleanup.
+changes or deletes a namespace or any other kind of object: a Moot is cluster scoped, and the
+operator creates and owns its namespace and removes it, with the crews and data in it, when the
+Moot is deleted.
+
+**New Moot...** asks for a name (the project's, a valid Kubernetes name), an optional namespace
+pattern (one `*` stands for the name; empty uses the install's default) and makes the Moot with
+secure defaults (identity required, no person memory). **Create Moot...** writes the same kind of
+manifest to a file you choose, **Apply Moot to the Cluster...** applies it, and **Edit Moot
+Manifest...** reads a live one. **Delete Moot...** names the Moot's crews, says its data and its
+namespace go with it, and offers to open each crew's memory page first so you can export it; it
+then deletes only the Moot resource, and the operator removes the rest. Deleting needs `delete` on
+that Moot.
 
 ### Asking a crew that knows who is asking
 
@@ -152,13 +165,13 @@ service proxy would strip it.) The door is the namespace's Moot door: CrewForge 
 `status.doorAddress` and forwards to that Service, and every request names the crew it asks
 (`/api/v1/discussions/<crew>`). The Moot's `spec.door.access` decides who may ask, so the door
 uses the token to know who you are and keeps each conversation for the caller that started it.
-Every namespace with a crew has a Moot, and a crew's Moot is its namespace's Moot: the operator
-creates one when none is declared. Until it exists CrewForge reports "the Moot is being created"
+Every namespace with a crew has a Moot, and a crew's Moot is the Moot whose `status.namespace` is the
+crew's namespace: the operator creates one when none is declared. Until it exists CrewForge reports "the Moot is being created"
 and sends nothing, and a Moot that has no door address yet is reported as not ready.
 CrewForge never shows or logs the token. The port-forward needs `get` on services, `list` on
-pods, and `create` on `pods/portforward` in the crew's namespace, and `get` on `moots` to find
-the door. An account that may not read the Moot sends nothing, and the message says it needs `get` on
-`moots` in the namespace.
+pods, and `create` on `pods/portforward` in the crew's namespace, and to be listed the Moot that owns
+the namespace by the reports API (which needs `get` on crews there; without the reports API, `list` on
+`moots`). An account that may not read the Moot sends nothing, and the message says what it needs.
 
 Behind a Moot's door the chat's conversation list covers every crew of the namespace, not one:
 a conversation belongs to the Moot and may continue with another crew, so each entry names the

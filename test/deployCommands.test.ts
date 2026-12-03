@@ -10,7 +10,7 @@ import type { Manifest } from '../src/source/manifests';
 import type { Exec, ExecOptions } from '../src/source/render';
 import type { SourceEntry } from '../src/source/service';
 import type { SourceTreeProvider } from '../src/views/sourceTree';
-import { FakeCluster, obj } from './fakeCluster';
+import { FakeCluster, mootFor, obj } from './fakeCluster';
 import { recorded, resetFake } from './vscodeFake';
 
 const chart: CrewSource = { kind: 'helm', root: '/w/demo-crew', label: 'demo-crew' };
@@ -57,7 +57,7 @@ function deploymentNode(channel: Deployment['channel'], extra: Partial<Deploymen
 beforeEach(() => {
   resetFake();
   cluster = new FakeCluster();
-  cluster.add(obj('Moot', 'moot', 'team-a'));
+  cluster.add(mootFor('team-a'));
   ran = [];
   changes = 0;
   failTools = false;

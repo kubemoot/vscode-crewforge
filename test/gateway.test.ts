@@ -274,7 +274,7 @@ describe('GatewayClient', () => {
   it('reads the Moot once per open, so a Moot that changes meanwhile never pairs a Kubernetes token with a crew gateway', async () => {
     // First read: a Moot that signs people in. Every later read: a Moot that is not there (being created).
     const api = new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc', OIDC), ...serviceAndPod('team-a', 'moot-door'), ...serviceAndPod('team-a', 'demo-discussion') });
-    const reads = () => api.calls.filter((c) => c.endsWith('/moots/moot'));
+    const reads = () => api.calls.filter((c) => c.endsWith('/moots'));
     const request = api.request.bind(api);
     api.request = async (method: string, path: string) => {
       const out = await request(method, path);

@@ -4,71 +4,77 @@ import * as path from 'node:path';
 import Ajv from 'ajv';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Connection } from '../src/connection';
-import { MootCommands, MOOT_FILE, namespaceOf } from '../src/moot/commands';
+import { deleteDetail, MootCommands, type MootCommandDeps, MOOT_FILE, mootNameOf } from '../src/moot/commands';
 import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem, mootYaml } from '../src/moot/manifest';
 import { KubeError } from '../src/k8s/request';
 import { buildSchema } from '../src/schema/kubemootSchema';
 import { parseManifests } from '../src/source/manifests';
 import type { ExecResult } from '../src/source/render';
 import { fixture } from './fakes';
-import { moot, MOOT_PATH, PathTransport } from './mootClient';
+import { moot, MOOT_PATH, mootObject as liveMoot, PathTransport } from './mootClient';
 import { recorded, resetFake, Uri } from './vscodeFake';
 
 const validate = new Ajv({ strict: false, allErrors: true }).compile(buildSchema(JSON.parse(fixture('moot-openapi.json'))));
 
 describe('a Moot manifest', () => {
-  it('is the namespace Moot, named moot, and empty when nothing is chosen', () => {
-    expect(mootObject({ namespace: 'team-a' })).toEqual({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'moot', namespace: 'team-a' }, spec: {} });
-    expect(mootYaml({ namespace: 'team-a' })).toContain('# The Moot of this namespace');
-    expect(mootYaml({ namespace: 'team-a' }, 'kyaml')).not.toContain('# The Moot');
+  it('is a cluster-scoped Moot named for the project, with no namespace, and empty when nothing is chosen', () => {
+    expect(mootObject({ name: 'pilot' })).toEqual({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'pilot' }, spec: {} });
+    expect(mootYaml({ name: 'pilot' })).toContain('# A Moot: a project');
+    expect(mootYaml({ name: 'pilot' })).toContain('cluster scoped');
+    expect(mootYaml({ name: 'pilot' }, 'kyaml')).not.toContain('# A Moot');
+  });
+
+  it('carries the namespace pattern when one is given', () => {
+    expect(mootObject({ name: 'pilot', namespacePattern: 'moot-*' }).spec).toEqual({ namespacePattern: 'moot-*' });
   });
 
   it("asks the door to sign people in only when an issuer and an audience are both given", () => {
     const oidc = { issuerURL: 'https://idp.test', audience: 'door' };
-    expect(mootObject({ namespace: 'n', ...oidc, caBundle: 'PEM' }).spec).toEqual({ door: { access: { oidc: { ...oidc, caBundle: 'PEM' } } } });
-    expect(mootObject({ namespace: 'n', issuerURL: 'https://idp.test' }).spec).toEqual({});
-    expect(mootObject({ namespace: 'n', audience: 'door' }).spec).toEqual({});
+    expect(mootObject({ name: 'n', ...oidc, caBundle: 'PEM' }).spec).toEqual({ door: { access: { oidc: { ...oidc, caBundle: 'PEM' } } } });
+    expect(mootObject({ name: 'n', issuerURL: 'https://idp.test' }).spec).toEqual({});
+    expect(mootObject({ name: 'n', audience: 'door' }).spec).toEqual({});
   });
 
   it("validates against the Moot CRD's schema as the cluster serves it, and a mistyped field does not", () => {
-    for (const draft of [{ namespace: 'n' }, { namespace: 'n', issuerURL: 'https://idp.test', audience: 'door' }]) {
+    for (const draft of [{ name: 'n' }, { name: 'n', namespacePattern: 'moot-*' }, { name: 'n', issuerURL: 'https://idp.test', audience: 'door' }]) {
       expect(validate(mootObject(draft)), JSON.stringify(validate.errors)).toBe(true);
     }
-    const typo = { ...mootObject({ namespace: 'n' }), spec: { door: { access: { oidc: { issuerUrl: 'https://idp.test', audience: 'door' } } } } };
+    const typo = { ...mootObject({ name: 'n' }), spec: { door: { access: { oidc: { issuerUrl: 'https://idp.test', audience: 'door' } } } } };
     expect(validate(typo)).toBe(false);
     expect(JSON.stringify(validate.errors)).toContain('issuerUrl');
-    const crewField = { ...mootObject({ namespace: 'n' }), spec: { discussion: { access: {} } } };
+    const crewField = { ...mootObject({ name: 'n' }), spec: { discussion: { access: {} } } };
     expect(validate(crewField)).toBe(false);
   });
 
   it('is written for editing from a live Moot, without its status or the server fields', () => {
-    const live = JSON.parse(moot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }, { uid: 'u-1', resourceVersion: '12', managedFields: [{}] }));
-    const text = editableMootYaml(live, 'team-a');
-    expect(text).toContain('# The Moot of this namespace');
+    const live = liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }, { uid: 'u-1', resourceVersion: '12', managedFields: [{}] });
+    const text = editableMootYaml(live);
+    expect(text).toContain('# A Moot: a project');
     const [edited] = parseManifests(text);
-    expect(edited).toMatchObject({ kind: 'Moot', metadata: { name: 'moot', namespace: 'team-a' }, spec: { door: { access: { oidc: { audience: 'door' } } } } });
+    expect(edited).toMatchObject({ kind: 'Moot', metadata: { name: 'team-a' }, spec: { door: { access: { oidc: { audience: 'door' } } } } });
+    expect(edited.metadata.namespace).toBeUndefined();
     expect(text).not.toMatch(/status|uid|resourceVersion|managedFields|doorAddress/);
     expect(validate(edited)).toBe(true);
-    expect(editableMootYaml({ spec: {} }, 'team-a', 'kyaml')).not.toContain('#');
+    expect(editableMootYaml({ spec: {} }, 'kyaml')).not.toContain('#');
   });
 });
 
 describe('mootProblem', () => {
-  const doc = (extra = '') => `apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: moot\n  namespace: team-a\n${extra}`;
+  const doc = (extra = '') => `apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\n${extra}`;
 
-  it('takes one Moot named moot in a namespace', () => {
+  it('takes one cluster-scoped Moot with a name', () => {
     expect(mootProblem(doc())).toMatchObject({ moot: { kind: 'Moot' } });
   });
 
   it.each([
     ['text that is not YAML', 'a: [', /not valid YAML/],
     ['no Moot', 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: c\n', /holds no Moot/],
-    ['a Moot of another group', 'apiVersion: other.example/v1\nkind: Moot\nmetadata:\n  name: moot\n', /holds no Moot/],
+    ['a Moot of another group', 'apiVersion: other.example/v1\nkind: Moot\nmetadata:\n  name: pilot\n', /holds no Moot/],
     ['another object beside the Moot', `${doc()}---\napiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: c\n`, /more than one object/],
     ['two Moots', `${doc()}---\n${doc()}`, /more than one object/],
-    ['another name', doc().replace('name: moot', 'name: front'), /named moot; this one is named front/],
-    ['no namespace', 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: moot\n', /no namespace/],
-    ['a namespace that is not a name', doc().replace('team-a', 'Team A'), /not a valid Kubernetes name/],
+    ['a namespace on the Moot', `${doc()}  namespace: team-a\n`, /cluster scoped: remove metadata.namespace/],
+    ['a name that is not a name', doc().replace('pilot', 'Team A'), /not a valid Kubernetes name/],
+    ['a name over 63 characters', doc().replace('pilot', 'a'.repeat(64)), /not a valid Kubernetes name/],
   ])('refuses %s', (_name, text, message) => {
     expect(mootProblem(text)).toMatchObject({ problem: expect.stringMatching(message) });
   });
@@ -93,12 +99,24 @@ describe('the sign-in questions', () => {
   });
 });
 
-describe('namespaceOf', () => {
-  it('is the namespace of a namespace node or a Moot node, and nothing for any other', () => {
-    expect(namespaceOf({ kind: 'namespace', group: { namespace: 'a' } })).toBe('a');
-    expect(namespaceOf({ kind: 'moot', moot: { namespace: 'b' } })).toBe('b');
-    expect(namespaceOf({ kind: 'crew' })).toBeUndefined();
-    expect(namespaceOf(undefined)).toBeUndefined();
+describe('mootNameOf', () => {
+  it("is the Moot's own name for a Moot node or a Moot's group, and nothing for any other", () => {
+    expect(mootNameOf({ kind: 'namespace', group: { namespace: 'ns', moot: { name: 'a' } } })).toBe('a');
+    expect(mootNameOf({ kind: 'moot', moot: { name: 'b' } })).toBe('b');
+    expect(mootNameOf({ kind: 'namespace', group: { namespace: 'ns' } })).toBeUndefined();
+    expect(mootNameOf({ kind: 'crew' })).toBeUndefined();
+    expect(mootNameOf(undefined)).toBeUndefined();
+  });
+});
+
+describe('deleteDetail', () => {
+  it('names the crews, and says the data and the namespace go', () => {
+    const text = deleteDetail('pilot', 'pilot-ns', ['a', 'b']);
+    expect(text).toContain('crews will be deleted: a, b');
+    expect(text).toContain('namespace pilot-ns');
+    expect(text).toContain('export the memory');
+    expect(deleteDetail('pilot', undefined, [])).toContain('It has no crews.');
+    expect(deleteDetail('pilot', 'x', ['a'])).toContain('crew will be deleted: a');
   });
 });
 
@@ -109,6 +127,7 @@ describe('MootCommands', () => {
   let answer: ExecResult;
   let refreshed: number;
   let commands: MootCommands;
+  let deps: MootCommandDeps;
 
   beforeEach(() => {
     resetFake();
@@ -119,7 +138,7 @@ describe('MootCommands', () => {
     refreshed = 0;
     recorded.saveDialog = Uri.file(path.join(dir, 'out', MOOT_FILE));
     const connection = { source: '/k', context: 'lab', client: api, namespace: 'team-a' } as unknown as Connection;
-    commands = new MootCommands({
+    deps = {
       connection: () => connection,
       exec: async (command, args, options) => {
         ran.push({ command, args, input: options?.input });
@@ -127,35 +146,46 @@ describe('MootCommands', () => {
       },
       yamlFormat: () => 'yaml',
       refresh: () => void (refreshed += 1),
-    });
+    };
+    commands = new MootCommands(deps);
   });
 
   describe('create', () => {
-    it('writes a Moot for the namespace, with Kubernetes tokens at its door, and opens it', async () => {
-      recorded.inputs.push('team-a');
-      recorded.quickPicks.push('Use Kubernetes tokens (no identity provider)');
+    const KUBE = 'Use Kubernetes tokens (no identity provider)';
+
+    it('writes a cluster-scoped Moot for the name, with Kubernetes tokens at its door, and opens it', async () => {
+      recorded.inputs.push('pilot', '');
+      recorded.quickPicks.push(KUBE);
       const file = await commands.create();
       expect(file).toBe(path.join(dir, 'out', MOOT_FILE));
       const [written] = parseManifests(fs.readFileSync(file!, 'utf8'));
-      expect(written).toEqual({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'moot', namespace: 'team-a' }, spec: {} });
+      expect(written).toEqual({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'pilot' }, spec: {} });
       expect(recorded.shownDocuments).toEqual([file]);
-      expect(recorded.inputOffers[0]).toBe('team-a');
     });
 
-    it("offers the namespace the person right-clicked, and writes a sign-in at the provider they name", async () => {
-      recorded.inputs.push('team-b', 'https://idp.test', 'door');
+    it('writes the namespace pattern the person gives', async () => {
+      recorded.inputs.push('pilot', 'moot-*');
+      recorded.quickPicks.push(KUBE);
+      const [written] = parseManifests(fs.readFileSync((await commands.create())!, 'utf8'));
+      expect(written.spec).toEqual({ namespacePattern: 'moot-*' });
+    });
+
+    it("offers the namespace the person right-clicked as the name, and writes a sign-in at the provider they name", async () => {
+      recorded.inputs.push('team-b', '', 'https://idp.test', 'door');
       recorded.quickPicks.push('Sign people in at an identity provider');
       const file = await commands.create({ kind: 'namespace', group: { namespace: 'team-b' } });
       expect(recorded.inputOffers[0]).toBe('team-b');
       const [written] = parseManifests(fs.readFileSync(file!, 'utf8'));
-      expect(written).toMatchObject({ metadata: { namespace: 'team-b' }, spec: { door: { access: { oidc: { issuerURL: 'https://idp.test', audience: 'door' } } } } });
+      expect(written).toMatchObject({ metadata: { name: 'team-b' }, spec: { door: { access: { oidc: { issuerURL: 'https://idp.test', audience: 'door' } } } } });
+      expect(written.metadata.namespace).toBeUndefined();
     });
 
     it.each([
-      ['the namespace', [undefined], []],
-      ['how people sign in', ['team-a'], [undefined]],
-      ['the issuer', ['team-a', undefined], ['Sign people in at an identity provider']],
-      ['the audience', ['team-a', 'https://idp.test', undefined], ['Sign people in at an identity provider']],
+      ['the name', [undefined], []],
+      ['the namespace pattern', ['pilot', undefined], []],
+      ['how people sign in', ['pilot', ''], [undefined]],
+      ['the issuer', ['pilot', '', undefined], ['Sign people in at an identity provider']],
+      ['the audience', ['pilot', '', 'https://idp.test', undefined], ['Sign people in at an identity provider']],
     ])('writes nothing when the person cancels at %s', async (_step, inputs, picks) => {
       recorded.inputs.push(...inputs);
       recorded.quickPicks.push(...picks);
@@ -164,47 +194,131 @@ describe('MootCommands', () => {
     });
 
     it('writes nothing when the person cancels the save dialog', async () => {
-      recorded.inputs.push('team-a');
-      recorded.quickPicks.push('Use Kubernetes tokens (no identity provider)');
+      recorded.inputs.push('pilot', '');
+      recorded.quickPicks.push(KUBE);
       recorded.saveDialog = undefined;
       expect(await commands.create()).toBeUndefined();
       expect(recorded.shownDocuments).toEqual([]);
     });
 
-    it('refuses a namespace that is not a name', async () => {
+    it('refuses a name that is not a name', async () => {
       recorded.inputs.push('Team A');
       expect(await commands.create()).toBeUndefined();
     });
   });
 
   describe('edit', () => {
+    const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
+
     it('writes the live Moot as an editable manifest', async () => {
-      api.answers[MOOT_PATH] = moot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' });
-      const file = await commands.edit({ kind: 'moot', moot: { namespace: 'team-a' } });
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      const file = await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
       const text = fs.readFileSync(file!, 'utf8');
       expect(text).toContain('issuerURL: https://idp.test');
       expect(text).not.toContain('doorAddress');
     });
 
-    it('asks for the namespace when none is given', async () => {
-      api.answers[MOOT_PATH] = moot(undefined);
+    it('asks for the name when none is given', async () => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot(undefined));
       recorded.inputs.push('team-a');
       expect(await commands.edit()).toBeDefined();
-      expect(recorded.inputOffers[0]).toBe('team-a');
       recorded.inputs.push(undefined);
       expect(await commands.edit()).toBeUndefined();
     });
 
-    it('says a namespace whose Moot is not there yet is being created, and that a Moot cannot be read', async () => {
-      expect(await commands.edit({ kind: 'namespace', group: { namespace: 'team-a' } })).toBeUndefined();
-      expect(recorded.info.at(-1)).toContain('is being created');
-      api.answers[MOOT_PATH] = new KubeError('forbidden', 403);
-      await expect(commands.edit({ kind: 'namespace', group: { namespace: 'team-a' } })).rejects.toThrow('get on moots');
+    it('says a Moot that is not there is not there, and that a Moot cannot be read', async () => {
+      expect(await commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).toBeUndefined();
+      expect(recorded.info.at(-1)).toContain('no Moot named team-a');
+      api.answers[BY_NAME] = new KubeError('forbidden', 403);
+      await expect(commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).rejects.toThrow('may not read the Moot team-a');
+      api.answers[BY_NAME] = new KubeError('down', 500);
+      await expect(commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).rejects.toThrow('down');
+    });
+  });
+
+  describe('newMoot', () => {
+    it('makes the Moot at once, waits for its namespace, and redraws the views', async () => {
+      api.answers['/apis/kubemoot.ai/v1alpha1/moots'] = '{}';
+      api.answers['/apis/kubemoot.ai/v1alpha1/moots/pilot'] = JSON.stringify({ metadata: { name: 'pilot' }, status: { namespace: 'pilot' } });
+      recorded.inputs.push('pilot', '');
+      expect(await commands.newMoot()).toBe('pilot');
+      expect(refreshed).toBe(1);
+      expect(recorded.info[0]).toBe('Created the Moot pilot.');
+    });
+
+    it('does nothing when the person cancels', async () => {
+      expect(await commands.newMoot()).toBeUndefined();
+      expect(refreshed).toBe(0);
+    });
+  });
+
+  describe('delete', () => {
+    const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
+    const DELETE = 'Delete Moot and Its Data';
+    const EXPORT = 'Export Memory First...';
+    const node = { kind: 'moot', moot: { name: 'team-a' } };
+    const deletes = () => api.calls.filter((c) => c.startsWith('DELETE'));
+
+    beforeEach(() => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc'));
+    });
+
+    it('confirms with its crews, its data and its namespace named, then deletes only the Moot resource', async () => {
+      recorded.warningAnswers.push(DELETE);
+      expect(await commands.delete(node)).toBe(true);
+      expect(recorded.warnings[0]).toContain('Delete the Moot team-a from lab?');
+      expect(recorded.warningDetails[0]).toContain('crew will be deleted: demo');
+      expect(recorded.warningDetails[0]).toContain('namespace team-a');
+      expect(recorded.warningDetails[0]).toContain('Everything the Moot stored');
+      expect(deletes()).toEqual([`DELETE ${BY_NAME}`]);
+      expect(api.calls.some((c) => c.includes('/namespaces'))).toBe(false);
+      expect(refreshed).toBe(1);
+    });
+
+    it('deletes nothing when the person cancels', async () => {
+      expect(await commands.delete(node)).toBe(false);
+      expect(deletes()).toEqual([]);
+      expect(refreshed).toBe(0);
+    });
+
+    it("offers the crews' memory first, opens it, and deletes nothing", async () => {
+      const opened: string[] = [];
+      commands = new MootCommands({ ...deps, crewsIn: (ns) => [{ name: 'demo', namespace: ns, ready: true, phase: 'Ready' }], openMemory: (crew) => void opened.push(`${crew.namespace}/${crew.name}`) });
+      recorded.warningAnswers.push(EXPORT);
+      expect(await commands.delete(node)).toBe(false);
+      expect(opened).toEqual(['team-a/demo']);
+      expect(deletes()).toEqual([]);
+      expect(recorded.info.at(-1)).toContain('Nothing was deleted');
+    });
+
+    it('says so when the Moots view lists no crew of the Moot to open', async () => {
+      commands = new MootCommands({ ...deps, crewsIn: () => [], openMemory: () => undefined });
+      recorded.warningAnswers.push(EXPORT);
+      expect(await commands.delete(node)).toBe(false);
+      expect(recorded.info.at(-1)).toContain('lists no crews of team-a');
+      expect(deletes()).toEqual([]);
+    });
+
+    it('picks the Moot from the ones the person may view when none is given', async () => {
+      api.answers[MOOT_PATH] = moot('http://moot-door.team-a.svc');
+      recorded.quickPicks.push((items: { label: string }[]) => items[0]);
+      recorded.warningAnswers.push(DELETE);
+      expect(await commands.delete()).toBe(true);
+      expect(deletes()).toEqual([`DELETE ${BY_NAME}`]);
+    });
+
+    it('says so when there is no Moot to pick, or the named one is gone', async () => {
+      api.answers[MOOT_PATH] = JSON.stringify({ items: [] });
+      expect(await commands.delete()).toBe(false);
+      expect(recorded.info.at(-1)).toContain('No Moots found');
+      delete api.answers[BY_NAME];
+      expect(await commands.delete(node)).toBe(false);
+      expect(recorded.info.at(-1)).toContain('no Moot named team-a');
     });
   });
 
   describe('apply', () => {
-    const text = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: moot\n  namespace: team-a\nspec: {}\n';
+    const text = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\nspec: {}\n';
     const editorWith = (body: string, file = path.join(dir, 'moot.yaml')) => {
       fs.writeFileSync(file, body);
       recorded.activeEditor = { document: { uri: Uri.file(file), languageId: 'yaml', getText: () => body }, selection: undefined };
@@ -219,9 +333,9 @@ describe('MootCommands', () => {
       expect(ran[0].command).toBe('kubectl');
       expect(ran[0].args).toEqual(['--context', 'lab', 'apply', '--server-side', '--field-manager=crewforge', '-f', '-']);
       expect(ran[0].input).toContain('kind: Moot');
-      expect(recorded.warnings[0]).toContain('team-a to lab');
+      expect(recorded.warnings[0]).toContain('pilot to lab');
       expect(refreshed).toBe(1);
-      expect(recorded.info.at(-1)).toBe('Applied the Moot of team-a.');
+      expect(recorded.info.at(-1)).toBe('Applied the Moot pilot.');
     });
 
     it('applies nothing when the person does not agree', async () => {
