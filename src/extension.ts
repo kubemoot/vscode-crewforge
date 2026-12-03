@@ -56,15 +56,15 @@ import { showError } from './views/notify';
 
 const REFRESH_MS = 30_000;
 
-/** True for a Crew Sources node: every one carries its source entry; Deployed Crews nodes never do. */
+/** True for a Crew Sources node: every one carries its source entry; Moots nodes never do. */
 export function isSourceNode(node: CrewNode | SourceNode | undefined): node is SourceNode {
   return node !== undefined && 'entry' in node;
 }
 
-/** The context key and workspace memory of Deployed Crews' grouping: true groups crews under their namespaces. */
+/** The context key and workspace memory of the Moots view's grouping: true shows each Moot with its crews. */
 export const GROUP_BY_NAMESPACE = 'crewforge.groupByNamespace';
 
-/** Lists Deployed Crews flat or grouped by namespace, remembers it for the workspace, and switches the title bar's toggle. */
+/** Lists the Moots view flat or grouped by Moot, remembers it for the workspace, and switches the title bar's toggle. */
 export async function setGrouping(context: Pick<vscode.ExtensionContext, 'workspaceState'>, tree: CrewTreeProvider, grouped: boolean): Promise<void> {
   tree.grouped = grouped;
   await context.workspaceState.update(GROUP_BY_NAMESPACE, grouped);
@@ -91,7 +91,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   registerIdentity(context);
   const store = new ConversationStore(path.join(context.globalStorageUri.fsPath, 'conversations'));
   const tree = new CrewTreeProvider();
-  void guard(() => setGrouping(context, tree, context.workspaceState.get<boolean>(GROUP_BY_NAMESPACE, false)));
+  void guard(() => setGrouping(context, tree, context.workspaceState.get<boolean>(GROUP_BY_NAMESPACE, true)));
   const view = vscode.window.createTreeView('crewforge.crews', { treeDataProvider: tree, showCollapseAll: true, canSelectMany: true });
   const service = new SourceService({ exec: execProgram, readText, readYamlFiles, listFiles: listWorkspaceFiles, listScripts });
   const sources = new SourceTreeProvider(service);
@@ -178,7 +178,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     guard,
   });
   const sourceFitness = new SourceFitness({ batches, scenarioScripts: (entry, namespace) => service.scenarioScripts(entry, namespace), redeployTarget: (node) => loop.redeployTargetOf(node) });
-  /** Run Scenarios... on a Fitness node: a source's scenarios in Crew Sources, a live crew's deployed ones in Deployed Crews. */
+  /** Run Scenarios... on a Fitness node: a source's scenarios in Crew Sources, a live crew's deployed ones in Moots. */
   const chooseBatch = (node?: CrewNode | SourceNode): Promise<void> => {
     if (isSourceNode(node)) return sourceFitness.choose(node);
     return liveFitness.choose(node?.kind === 'section' ? node : undefined);
@@ -413,12 +413,12 @@ export class Commands {
     if (!(await panel.reaskLast())) void vscode.window.showInformationMessage(`There is no earlier question for ${crew.name} to ask again. Ask it one in the chat.`);
   }
 
-  /** Selects a live crew in the Deployed Crews view, reading the crews again first. */
+  /** Selects a live crew in the Moots view, reading the crews again first. */
   async revealLive(crew: CrewSummary): Promise<void> {
     this.tree.refresh();
     const node = await this.tree.nodeFor(crew.namespace, crew.name);
     if (node) await this.view.reveal(node, { select: true, focus: false, expand: true });
-    else void vscode.window.showInformationMessage(`The Deployed Crews view does not list ${crew.namespace}; add it to the crewforge.namespaces setting to see ${crew.name} there.`);
+    else void vscode.window.showInformationMessage(`The Moots view does not list ${crew.namespace}; add it to the crewforge.namespaces setting to see ${crew.name} there.`);
   }
 
   async continueConversation(): Promise<void> {
@@ -483,12 +483,12 @@ export class Commands {
         ? { label: entry.label, kind: vscode.QuickPickItemKind.Separator as const }
         : { label: entry.crew.name, description: crewPickState(entry.crew), crew: entry.crew },
     );
-    const choice = await vscode.window.showQuickPick(items, { placeHolder: this.tree.known.length ? 'Ask which crew?' : 'No crews loaded; refresh the Deployed Crews view first' });
+    const choice = await vscode.window.showQuickPick(items, { placeHolder: this.tree.known.length ? 'Ask which crew?' : 'No crews loaded; refresh the Moots view first' });
     return choice && 'crew' in choice ? choice.crew : undefined;
   }
 }
 
-/** The connection the Deployed Crews view uses, or one from the settings; undefined when there is no usable kubeconfig. */
+/** The connection the Moots view uses, or one from the settings; undefined when there is no usable kubeconfig. */
 function currentConnection(tree: CrewTreeProvider): Connection | undefined {
   try {
     return tree.connection ?? connect();
@@ -510,14 +510,14 @@ async function showCrewBundleYaml(documents: LiveDocuments, node?: CrewNode): Pr
   if (node?.kind === 'crew') return documents.show({ kind: 'bundle', namespace: node.crew.namespace, crew: node.crew.name });
 }
 
-/** A crew's phase for the picker, under its namespace's heading, with what a crew that cannot answer is waiting for. */
+/** A crew's phase for the picker, under its Moot's heading, with what a crew that cannot answer is waiting for. */
 function crewPickState(crew: CrewSummary): string {
   const answer = canAnswer(crew);
   const waiting = !answer.ok && answer.kind === 'capacity' ? ` · ${answer.reason}` : '';
   return `${crew.phase}${waiting}`;
 }
 
-/** A crew known only from a saved conversation, before the Deployed Crews view has loaded it. */
+/** A crew known only from a saved conversation, before the Moots view has loaded it. */
 function placeholderCrew(name: string, namespace: string): CrewSummary {
   return { name, namespace, ready: true, phase: 'Unknown' };
 }

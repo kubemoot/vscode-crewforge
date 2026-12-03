@@ -20,7 +20,7 @@ function workshop(): FakeCluster {
   return cluster;
 }
 
-/** What opening the Deployed Crews view and the Crews Overview ask the cluster, under a connection. */
+/** What opening the Moots view and the Crews Overview ask the cluster, under a connection. */
 async function open(cluster: FakeCluster, namespace?: string): Promise<{ crews: number; calls: number }> {
   const client = cluster as unknown as KubeClient;
   const connection = { source: '/k', context: 'lab', client, namespace };
@@ -121,7 +121,7 @@ describe('calls made opening the views on a thirty-namespace cluster', () => {
 });
 
 describe('showing the scope in use', () => {
-  it('tells the Deployed Crews view which namespaces it read, and clears it on an error', async () => {
+  it('tells the Moots view which namespaces it read, and clears it on an error', async () => {
     const cluster = workshop();
     const seen: (string | undefined)[] = [];
     const tree = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient, namespace: 'default' }));

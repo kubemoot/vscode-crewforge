@@ -232,7 +232,7 @@ describe('LiveFitness', () => {
   });
 });
 
-describe('Deployed Crews compares the deployed scenarios with the open source', () => {
+describe('Moots compares the deployed scenarios with the open source', () => {
   const cluster = () => {
     const c = obj('Crew', 'test', 'crew-test');
     (c as { status?: unknown }).status = { ready: true, phase: 'Ready' };
@@ -241,6 +241,7 @@ describe('Deployed Crews compares the deployed scenarios with the open source', 
   const tree = (source?: () => Promise<{ name: string; content: string }[] | undefined>) => {
     const t = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster() as unknown as KubeClient }));
     t.sourceScenarios = source;
+    t.grouped = false;
     return t;
   };
 
@@ -300,7 +301,7 @@ describe('small helpers', () => {
     expect(sourceTitle({ source, identity: { id: 'i' } })).toBe('folder');
   });
 
-  it('isSourceNode tells Crew Sources nodes from Deployed Crews nodes', () => {
+  it('isSourceNode tells Crew Sources nodes from Moots nodes', () => {
     expect(isSourceNode({ kind: 'fitness', entry: {} as SourceEntry, deployment: {} as never })).toBe(true);
     expect(isSourceNode({ kind: 'crew', crew })).toBe(false);
     expect(isSourceNode(undefined)).toBe(false);

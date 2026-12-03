@@ -1,5 +1,5 @@
 import type { CrewCondition, CrewSummary } from '../k8s/crews';
-import type { MootSummary } from '../k8s/moot';
+import { mootState, type MootSummary } from '../k8s/moot';
 import { capacityLine, retentionLines } from '../k8s/crewState';
 import { TERMS } from '../definitions';
 import { titleOf } from '../crew/displayName';
@@ -35,12 +35,6 @@ export function groupByNamespace(crews: CrewSummary[], moots: MootSummary[] = []
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([namespace, list]) => ({ namespace, crews: [...list].sort(byTitle), ...(byNamespace.has(namespace) ? { moot: byNamespace.get(namespace) } : {}) }));
-}
-
-/** How a Moot stands, in a word. */
-function mootState(moot: MootSummary): string {
-  if (moot.ready) return 'Ready';
-  return moot.doorAddress ? 'Not ready' : 'Starting';
 }
 
 /** One line of the Ask picker: a namespace with its Moot, then the crews under it. */

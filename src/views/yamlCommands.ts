@@ -14,7 +14,7 @@ type ResourceNode = Extract<SourceNode, { kind: 'resource' }>;
 
 /**
  * Compare with Live, Show Source YAML, and Show Live YAML (normalized or raw), on a
- * resource of Crew Sources, a node of the Deployed Crews view, or the diff editor's documents.
+ * resource of Crew Sources, a node of the Moots view, or the diff editor's documents.
  */
 export class YamlCommands {
   constructor(
@@ -38,14 +38,23 @@ export class YamlCommands {
     if (ref) await this.live.show({ kind: 'object', ref, raw });
   }
 
-  /** The live object a target names: a crew, a leaf with an object, a resource, or the object behind a document. */
+  /** The live object a target names: a crew, a Moot, a leaf with an object, a resource, or the object behind a document. */
   private refOf(target: YamlTarget): ObjectRef | undefined {
     if (target instanceof vscode.Uri) return this.documentRef(target);
-    if (target?.kind === 'crew') return { kind: 'Crew', name: target.crew.name, namespace: target.crew.namespace };
-    if (target?.kind === 'moot') return { kind: 'Moot', name: target.moot.name, namespace: target.moot.namespace };
-    if (target?.kind === 'member') return target.view.ref;
-    if (target?.kind === 'resource') return { kind: target.drift.kind, name: target.drift.name, namespace: target.deployment.namespace };
-    return undefined;
+    switch (target?.kind) {
+      case 'crew':
+        return { kind: 'Crew', name: target.crew.name, namespace: target.crew.namespace };
+      case 'moot':
+        return mootRef(target.moot);
+      case 'namespace':
+        return target.group.moot && mootRef(target.group.moot);
+      case 'member':
+        return target.view.ref;
+      case 'resource':
+        return { kind: target.drift.kind, name: target.drift.name, namespace: target.deployment.namespace };
+      default:
+        return undefined;
+    }
   }
 
   private documentRef(uri: vscode.Uri): ObjectRef | undefined {
@@ -75,3 +84,5 @@ export class YamlCommands {
     }
   }
 }
+
+const mootRef = (moot: { name: string; namespace: string }): ObjectRef => ({ kind: 'Moot', name: moot.name, namespace: moot.namespace });

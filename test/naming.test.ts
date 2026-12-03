@@ -42,7 +42,7 @@ describe('the word "Crew" inside CrewForge views', () => {
     expect(viewMenus.size).toBeGreaterThan(10);
   });
 
-  it('does not lead a label or description in Deployed Crews', async () => {
+  it('does not lead a label or description in Moots', async () => {
     const cluster = seedCrew(new FakeCluster());
     const tree = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient }));
     tree.sourceOpen = () => false;

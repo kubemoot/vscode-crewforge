@@ -207,9 +207,9 @@ export const STOP_EFFECTS = {
 export const ACTIONS = {
   chooseAccount: 'Pick a ServiceAccount you may create tokens for; CrewForge mints a short-lived token for it to read the memory, and remembers the choice in the crewforge.tokenServiceAccount setting',
   openTokenSetting: 'Open the crewforge.tokenServiceAccount setting, which names the ServiceAccount a token is minted for',
-  deploy: 'Deploy to a namespace you pick (helm upgrade --install, or kubectl apply for a bundle)',
-  deployShort: 'Deploy the source to a namespace you pick',
-  redeploy: 'Redeploy from source to the namespace it was last deployed to (helm upgrade)',
+  deploy: 'Deploy to a Moot you pick, or make a new one (helm upgrade --install, or kubectl apply for a bundle)',
+  deployShort: 'Deploy the source to a Moot you pick',
+  redeploy: 'Redeploy from source to the Moot it was last deployed to (helm upgrade)',
   undeploy: 'Remove the deployment (helm uninstall, or delete its Kubemoot objects)',
   ask: 'Open the chat with this crew',
   fitness: 'Run one of its fitness definitions',
@@ -308,9 +308,9 @@ export const NEXT_STEPS: Record<string, string> = {
   redeploy: ACTIONS.redeploy,
   ask: ACTIONS.ask,
   fitness: ACTIONS.fitness,
-  reveal: 'Select the deployed crew in the Deployed Crews view',
+  reveal: 'Select the deployed crew in the Moots view',
   lint: 'Check the chart and its objects with helm lint and the schema',
-  namespace: 'Pick the namespace Redeploy updates',
+  namespace: 'Pick the Moot Redeploy updates',
   refresh: 'Compare the source with the cluster again',
 };
 
@@ -323,8 +323,8 @@ export const ABILITY_TIPS: Record<string, string> = {
 
 /** What each deploy channel does, when the channel has no reason of its own to show. */
 export const CHANNEL_TIPS: Record<string, string> = {
-  helm: 'installs or upgrades the chart in the namespace you pick',
-  bundle: 'applies the bundle of manifests to the namespace you pick',
+  helm: 'installs or upgrades the chart in the Moot you pick',
+  bundle: 'applies the bundle of manifests to the Moot you pick',
   flux: 'you commit and push; Flux deploys it from git',
 };
 

@@ -81,7 +81,7 @@
       "kubemoot": [
         {
           "id": "crewforge.crews",
-          "name": "Deployed Crews"
+          "name": "Moots"
         },
         {
           "id": "crewforge.sources",
@@ -92,7 +92,7 @@
     "viewsWelcome": [
       {
         "view": "crewforge.crews",
-        "contents": "No deployed crews found in this context.\n[Select kubeconfig](command:crewforge.selectKubeconfig)\n[Select context](command:crewforge.selectContext)"
+        "contents": "No Moots or crews found in this context.\n[Select kubeconfig](command:crewforge.selectKubeconfig)\n[Select context](command:crewforge.selectContext)"
       },
       {
         "view": "crewforge.sources",
@@ -108,13 +108,13 @@
     "commands": [
       {
         "command": "crewforge.refreshCrews",
-        "title": "Refresh Deployed Crews",
+        "title": "Refresh Moots",
         "category": "CrewForge",
         "icon": "$(refresh)"
       },
       {
         "command": "crewforge.groupByNamespace",
-        "title": "Group by Namespace",
+        "title": "Group by Moot",
         "category": "CrewForge",
         "icon": "$(list-tree)"
       },
@@ -194,7 +194,7 @@
       },
       {
         "command": "crewforge.removeDeployment",
-        "title": "Undeploy (Remove the Crew from the Namespace)",
+        "title": "Undeploy (Remove the Crew from the Moot)",
         "category": "CrewForge",
         "icon": "$(trash)"
       },
@@ -236,7 +236,7 @@
       },
       {
         "command": "crewforge.deployToNamespace",
-        "title": "Deploy to Namespace...",
+        "title": "Deploy to a Moot...",
         "category": "CrewForge",
         "icon": "$(rocket)"
       },
@@ -654,7 +654,7 @@
         },
         {
           "command": "crewforge.createMoot",
-          "when": "view == crewforge.crews && viewItem == namespace",
+          "when": "view == crewforge.crews && viewItem == moot-none",
           "group": "moot@1"
         },
         {

@@ -26,17 +26,34 @@ beforeEach(() => {
   recorded.settings.set('crewforge.namespaces', ['*']);
 });
 
-describe('the Deployed Crews view with a Moot', () => {
+describe('the Moots view with a Moot', () => {
   const cluster = () => new FakeCluster().add(obj('Crew', 'a', 'team-a'), moot('team-a'), obj('Crew', 'b', 'team-b'), moot('empty'));
 
-  it("shows a namespace's Moot first under the namespace, and a namespace that has only a Moot", async () => {
+  it('lists the Moots by name, a Moot with no crews among them, and a Moot expands to its crews', async () => {
     const t = tree(cluster(), true);
     const roots = await t.getChildren();
-    expect(roots.map((n) => (n.kind === 'namespace' ? n.group.namespace : n.kind))).toEqual(['empty', 'team-a', 'team-b']);
+    expect(roots.map((n) => t.getTreeItem(n).label)).toEqual(['empty', 'team-a', 'team-b']);
     const [empty, a, b] = roots;
-    expect(kindsOf(await t.getChildren(empty))).toEqual(['moot']);
-    expect(kindsOf(await t.getChildren(a))).toEqual(['moot', 'crew']);
+    expect(kindsOf(await t.getChildren(empty))).toEqual([]);
+    expect(t.getTreeItem(empty).collapsibleState).toBe(0);
+    expect(kindsOf(await t.getChildren(a))).toEqual(['crew']);
     expect(kindsOf(await t.getChildren(b))).toEqual(['crew']);
+    expect(t.getTreeItem(a).collapsibleState).toBe(2);
+  });
+
+  it('is a tree of Moots, then crews, by default', () => {
+    expect(new CrewTreeProvider().grouped).toBe(true);
+  });
+
+  it('shows two Moots with their crews, and a crew whose Moot is not there yet as starting', async () => {
+    const c = new FakeCluster().add(obj('Crew', 'a', 'team-a'), obj('Crew', 'z', 'team-a'), moot('team-a'), obj('Crew', 'b', 'team-b'));
+    const t = tree(c, true);
+    const [a, b] = await t.getChildren();
+    expect((await t.getChildren(a)).map((n) => (n.kind === 'crew' ? n.crew.name : n.kind))).toEqual(['a', 'z']);
+    expect(t.getTreeItem(a).description).toBe('Ready · 1 crew');
+    expect(t.getTreeItem(b).description).toBe('Starting · 1 crew');
+    expect(t.getTreeItem(b).contextValue).toBe('moot-none');
+    expect(t.getTreeItem(b).tooltip).toContain('not there yet');
   });
 
   it('lists Moots before the crews in the flat list, with their namespace', async () => {
@@ -48,19 +65,20 @@ describe('the Deployed Crews view with a Moot', () => {
     expect(item.description).toBe('team-a · Ready · 1 crew');
   });
 
-  it('describes a Moot: ready, its door, who signs in where, and opens its live YAML', async () => {
+  it('describes a Moot: ready, its door, who signs in where, and has the live YAML for its menu', async () => {
     const t = tree(cluster(), true);
     const [, a] = await t.getChildren();
-    const [mootNode] = await t.getChildren(a);
-    const item = t.getTreeItem(mootNode);
+    const item = t.getTreeItem(a);
+    expect(item.label).toBe('team-a');
     expect(item.description).toBe('Ready · 1 crew');
     expect(item.contextValue).toBe('moot');
-    expect(item.id).toBe('moot:team-a');
+    expect(item.id).toBe('namespace:team-a');
+    expect(item.command).toMatchObject({ command: 'crewforge.showLiveYaml', arguments: [{ kind: 'moot', moot: { namespace: 'team-a' } }] });
     expect(item.tooltip).toContain('Door: http://moot-door.team-a.svc.cluster.local');
     expect(item.tooltip).toContain('Kubernetes tokens');
-    expect(item.command).toMatchObject({ command: 'crewforge.showLiveYaml' });
-    expect(t.getParent(mootNode)).toMatchObject({ kind: 'namespace', group: { namespace: 'team-a' } });
-    expect(tree(cluster(), false).getParent(mootNode)).toBeUndefined();
+    const [crewNode] = await t.getChildren(a);
+    expect(t.getParent(crewNode)).toMatchObject({ kind: 'namespace', group: { namespace: 'team-a' } });
+    expect(tree(cluster(), false).getParent(crewNode)).toBeUndefined();
   });
 
   it('says which crews belong to a namespace whose Moot is not listed, and shows no Moot for a cluster that serves none', async () => {
@@ -84,6 +102,10 @@ describe('the Deployed Crews view with a Moot', () => {
     const commands = new YamlCommands({} as never, { show: async (t: unknown) => void shown.push(t), targetOf: () => undefined } as never, {} as never);
     await commands.showLive({ kind: 'moot', moot: { name: 'moot', namespace: 'team-a' } } as never, true);
     expect(shown).toEqual([{ kind: 'object', ref: { kind: 'Moot', name: 'moot', namespace: 'team-a' }, raw: true }]);
+    await commands.showLive({ kind: 'namespace', group: { namespace: 'team-a', crews: [], moot: { name: 'moot', namespace: 'team-a' } } } as never);
+    expect(shown[1]).toEqual({ kind: 'object', ref: { kind: 'Moot', name: 'moot', namespace: 'team-a' }, raw: false });
+    await commands.showLive({ kind: 'namespace', group: { namespace: 'x', crews: [] } } as never);
+    expect(shown).toHaveLength(2);
   });
 });
 

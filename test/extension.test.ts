@@ -57,29 +57,29 @@ async function withoutPrograms(step: () => Promise<void>): Promise<void> {
 }
 
 describe('activate', () => {
-  it('registers every command the manifest contributes, and the Deployed Crews view', () => {
+  it('registers every command the manifest contributes, and the Moots view', () => {
     const declared = manifest.contributes.commands.map((c) => c.command).sort();
     expect([...recorded.commands.keys()].sort()).toEqual(declared);
     expect(recorded.treeViews.map((v) => v.id)).toEqual(['crewforge.crews', 'crewforge.sources']);
   });
 
-  it('lists Deployed Crews flat until Group by Namespace, remembers the choice, and switches the title bar toggle', async () => {
-    expect(exported.crews.grouped).toBe(false);
-    expect(recorded.contexts.get('crewforge.groupByNamespace')).toBe(false);
-    await run('crewforge.groupByNamespace');
+  it('lists Moots with their crews until Show as a Flat List, remembers the choice, and switches the title bar toggle', async () => {
     expect(exported.crews.grouped).toBe(true);
     expect(recorded.contexts.get('crewforge.groupByNamespace')).toBe(true);
-    expect(workspaceState.get('crewforge.groupByNamespace')).toBe(true);
+    await run('crewforge.listFlat');
+    expect(exported.crews.grouped).toBe(false);
+    expect(recorded.contexts.get('crewforge.groupByNamespace')).toBe(false);
+    expect(workspaceState.get('crewforge.groupByNamespace')).toBe(false);
     for (const s of subscriptions) s.dispose();
     deactivate();
     const again = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions: [], workspaceState, secrets: fakeSecrets() } as never);
-    expect(again.crews.grouped).toBe(true);
-    await run('crewforge.listFlat');
     expect(again.crews.grouped).toBe(false);
-    expect(workspaceState.get('crewforge.groupByNamespace')).toBe(false);
+    await run('crewforge.groupByNamespace');
+    expect(again.crews.grouped).toBe(true);
+    expect(workspaceState.get('crewforge.groupByNamespace')).toBe(true);
   });
 
-  it('refreshes the Deployed Crews view on the command and on a CrewForge setting change', () => {
+  it('refreshes the Moots view on the command and on a CrewForge setting change', () => {
     const view = recorded.treeViews[0];
     const provider = view.options.treeDataProvider as { onDidChangeTreeData: (l: () => void) => void };
     let refreshed = 0;
@@ -108,7 +108,7 @@ describe('what CrewForge hands other code', () => {
 });
 
 describe('commands', () => {
-  it('shows the namespaces the Deployed Crews view read as its description', async () => {
+  it('shows the namespaces the Moots view read as its description', async () => {
     const provider = recorded.treeViews[0].options.treeDataProvider as { getChildren: () => Promise<unknown> };
     await provider.getChildren();
     expect(recorded.treeViews[0].description).toBe('all namespaces');
@@ -288,7 +288,7 @@ describe('commands', () => {
     expect(await exported.crews.sourceScenarios?.({ name: 'lab-ops', namespace: 'team-a', ready: true, phase: 'Ready' })).toBeUndefined();
   });
 
-  it('runs the lifecycle commands on a live crew from the Deployed Crews view', async () => {
+  it('runs the lifecycle commands on a live crew from the Moots view', async () => {
     const crew = { name: 'lab-ops', namespace: 'team-a', ready: true, phase: 'Ready' };
     await run('crewforge.followRollout', { kind: 'crew', crew });
     expect(recorded.info[0]).toBe('lab-ops in team-a is not managed by a Flux HelmRelease.');
@@ -384,13 +384,13 @@ describe('the inner loop in the extension', () => {
     expect(recorded.info.at(-1)).toMatch(/^Lint: demo has /);
   });
 
-  it('asks for the namespace on the first deploy, and says when the crew is not deployed for Ask and Run Fitness', async () => {
+  it('asks for the Moot on the first deploy, and says when the crew is not deployed for Ask and Run Fitness', async () => {
     const source = await loadBundle();
     await run('crewforge.deployToNamespace', source);
     await run('crewforge.redeploy', source);
     await run('crewforge.askSource', source);
     await run('crewforge.runFitness', source);
-    expect(recorded.info.filter((m) => m === 'demo is not deployed in fake. Deploy it to a namespace first.')).toHaveLength(2);
+    expect(recorded.info.filter((m) => m === 'demo is not deployed in fake. Deploy it to a Moot first.')).toHaveLength(2);
     recorded.quickPicks.push(undefined);
     await run('crewforge.crewActions', source);
     expect(recorded.errors).toEqual([]);
@@ -460,7 +460,7 @@ describe('defining a crew in the extension', () => {
     expect(recorded.revealed).toHaveLength(count);
   });
 
-  it("reveals a live crew's group in Deployed Crews, and shows a tool's details", async () => {
+  it("reveals a live crew's group in Moots, and shows a tool's details", async () => {
     const cluster = seedInfrastructure(seedCrew(new FakeCluster()));
     const live = await startFakeApi({ cluster });
     try {
@@ -487,7 +487,7 @@ describe('Commands', () => {
   const tree = () => new CrewTreeProvider();
   const view = (id = 'crewforge.crews') => ({ id, reveal: (node: unknown, options?: unknown) => (recorded.revealed.push({ view: id, node, options }), Promise.resolve()) }) as unknown as FakeTreeView;
 
-  it('reveals a live crew in the Deployed Crews view, or says its namespace is not listed', async () => {
+  it('reveals a live crew in the Moots view, or says its namespace is not listed', async () => {
     const commands = new Commands(Uri.file('/ext') as never, tree(), view() as never, new ConversationStore(path.join(storage, 'c')));
     await commands.revealLive({ name: 'lab-ops', namespace: 'team-a', ready: true, phase: 'Ready' });
     expect(recorded.revealed).toMatchObject([{ view: 'crewforge.crews', node: { kind: 'crew', crew: { name: 'lab-ops' } }, options: { select: true, expand: true } }]);

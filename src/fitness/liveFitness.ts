@@ -15,7 +15,7 @@ export interface LiveFitnessDeps {
   controls: Pick<RunControls, 'pause' | 'resume' | 'stop'>;
   /** The scenarios a live crew carries, read fresh. */
   scenarios: (crew: CrewSummary) => Promise<DeployedScenario[]>;
-  /** Reads the Deployed Crews view again after a run changes. */
+  /** Reads the Moots view again after a run changes. */
   refresh: () => void;
 }
 
@@ -29,7 +29,7 @@ export function chosenNodes<T>(clicked: T | undefined, selected: readonly T[] | 
 }
 
 /**
- * The Fitness group of a live crew in Deployed Crews: run all of the scenarios deployed
+ * The Fitness group of a live crew in Moots: run all of the scenarios deployed
  * with the crew, a batch of them, or one, and pause, resume, or stop a run in progress.
  * Runs use the deployed scenarios, so they need no workspace source.
  */

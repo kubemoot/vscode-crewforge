@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Connection } from '../connection';
-import { nameProblem } from '../k8s/paths';
+import { askMootName } from './choose';
 import { readMoot } from '../k8s/moot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
@@ -28,7 +28,7 @@ function failureText(result: { code: number; stdout: string; stderr: string }): 
   return result.stderr.trim() || result.stdout.trim() || `exit ${result.code}`;
 }
 
-/** What a node of the Deployed Crews view says of a namespace: the namespace itself, or its Moot. */
+/** What a node of the Moots view says of a Moot: the Moot, or a Moot with crews and no Moot object yet. */
 export type MootTarget = { kind: string; moot?: { namespace: string }; group?: { namespace: string } } | undefined;
 
 /** The namespace a tree node stands for, when it stands for one. */
@@ -86,8 +86,8 @@ export class MootCommands {
     const connection = this.deps.connection();
     const namespace = moot.metadata.namespace as string;
     const choice = await vscode.window.showWarningMessage(
-      `Apply the Moot of ${namespace} to ${connection.context}?`,
-      { modal: true, detail: 'The Moot decides who may ask every crew of the namespace. A change takes effect as the operator reconciles it. A field that another tool manages (Flux, for one) is not taken from it: kubectl reports the conflict, and the change belongs in git.' },
+      `Apply the Moot ${namespace} to ${connection.context}?`,
+      { modal: true, detail: 'The Moot decides who may ask its crews. A change takes effect as the operator reconciles it. A field that another tool manages (Flux, for one) is not taken from it: kubectl reports the conflict, and the change belongs in git.' },
       'Apply',
     );
     if (choice !== 'Apply') return;
@@ -98,10 +98,8 @@ export class MootCommands {
     void vscode.window.showInformationMessage(`Applied the Moot of ${namespace}.`);
   }
 
-  private askNamespace(preset?: string): Thenable<string | undefined> {
-    return vscode.window
-      .showInputBox({ title: 'Namespace of the Moot', prompt: 'The namespace the Moot belongs to. It holds one Moot, named moot.', value: preset, validateInput: (v) => nameProblem('namespace', v.trim()) })
-      .then((v) => v?.trim() || undefined);
+  private askNamespace(preset?: string): Promise<string | undefined> {
+    return askMootName(preset);
   }
 
   /** Asks whether the door signs people in, and where; undefined when the person cancels. */

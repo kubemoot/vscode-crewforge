@@ -123,7 +123,7 @@ function toolItems(agents: AgentInfo[], at: (m?: Manifest) => Pick<DeclaredItem,
   return toolsOf(agents.map((a) => a.object as Obj)).map((t) => ({
     label: t.name,
     description: t.agents.join(', '),
-    tooltip: lines(`Tool ${t.name}`, `Enabled by: ${t.agents.join(', ')}`, 'Which MCP server offers it shows once the crew is deployed, under Tools in Deployed Crews.'),
+    tooltip: lines(`Tool ${t.name}`, `Enabled by: ${t.agents.join(', ')}`, 'Which MCP server offers it shows once the crew is deployed, under Tools in Moots.'),
     icon: 'wrench',
     ...at(agents.find((a) => a.name === t.agents[0])?.object),
   }));
