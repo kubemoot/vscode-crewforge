@@ -201,8 +201,8 @@ where you choose and opens it. Keep the file, then apply it. **Edit Moot Manifes
 its status and server fields, to a file for you to change. **Apply Moot to the Cluster...** (right-click a
 `*moot*.yaml` file, or the command palette) applies the file with `kubectl apply --server-side`, after you
 confirm. The YAML language server checks a Moot against the schema the cluster serves, so a misspelled
-field is an error. A crew chart never renders a Moot: the installer creates the one Moot of a namespace,
-and a crew can only narrow who may ask it. The access, identity, connected accounts and network settings
+field is an error. A crew chart never renders a Moot: a Moot is cluster scoped and named for its project, the
+operator makes the namespace it owns, and a crew can only narrow who may ask it. The access, identity, connected accounts and network settings
 that used to sit on a Crew live on the Moot's `spec.door`, and CrewForge no longer offers them on a Crew.
 
 ### Signing in to a Moot that checks who is asking

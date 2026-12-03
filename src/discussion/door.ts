@@ -45,7 +45,7 @@ export function serviceOfAddress(address: string, namespace: string): { service:
 /** What a person is told when their account may not read the Moot: nothing was sent anywhere. */
 export function mootUnreadable(namespace: string): MootUnreadableError {
   return new MootUnreadableError(
-    `Your account may not read the Moot of namespace ${namespace}, so CrewForge cannot tell where its door is or how it checks who is asking, and sent nothing. You need get on moots in ${namespace}.`,
+    `Your account may not read the Moot of namespace ${namespace}, so CrewForge cannot tell where its door is or how it checks who is asking, and sent nothing. The operator lists the Moots whose namespace you may view, so you need get on crews in ${namespace} (or, where its reports API is not installed, list on moots).`,
   );
 }
 

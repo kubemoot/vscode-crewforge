@@ -149,8 +149,12 @@ export interface MootSummary {
 
 /** Turns a MootList body into summaries sorted by name; a Moot being deleted, or without a namespace yet, is left out. */
 export function parseMootList(body: string): MootSummary[] {
-  const parsed = JSON.parse(body) as { items?: MootObject[] };
-  return (parsed.items ?? [])
+  return summariesOf((JSON.parse(body) as { items?: MootObject[] }).items ?? []);
+}
+
+/** The summaries of Moots read as objects, sorted by name; a Moot being deleted, or without a namespace yet, is left out. */
+function summariesOf(items: MootObject[]): MootSummary[] {
+  return items
     .filter((m) => m.metadata?.name && m.status?.namespace && inUse(m))
     .map(summaryOf)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -186,8 +190,7 @@ function summaryOf(m: MootObject): MootSummary {
  * matter, and they report their own failures.
  */
 export async function listMoots(api: KubeTransport, namespaces: string[]): Promise<MootSummary[]> {
-  const body = JSON.stringify({ items: await listMootObjects(api).catch((): MootObject[] => []) });
-  const all = parseMootList(body);
+  const all = summariesOf(await listMootObjects(api).catch((): MootObject[] => []));
   return namespaces.length === 0 ? all : all.filter((m) => namespaces.includes(m.namespace));
 }
 

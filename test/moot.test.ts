@@ -275,6 +275,12 @@ describe('MootCommands', () => {
       expect(refreshed).toBe(1);
     });
 
+    it('says in words when the Moot cannot be read, and deletes nothing', async () => {
+      api.answers[BY_NAME] = new KubeError('forbidden', 403);
+      await expect(commands.delete(node)).rejects.toThrow('may not read the Moot team-a');
+      expect(deletes()).toEqual([]);
+    });
+
     it('deletes nothing when the person cancels', async () => {
       expect(await commands.delete(node)).toBe(false);
       expect(deletes()).toEqual([]);

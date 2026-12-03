@@ -85,14 +85,19 @@ export class MootCommands {
     return namespace;
   }
 
+  /** One Moot by name, or undefined when there is none; a refusal is said in words, not as the raw 403. */
+  private readOrExplain(name: string): Promise<MootObject | undefined> {
+    return readMootByName(this.deps.connection().client, name).catch((err: unknown) => {
+      if (err instanceof KubeError && err.status === 403) throw new Error(`Your account may not read the Moot ${name}. It needs get on that Moot.`, { cause: err });
+      throw err;
+    });
+  }
+
   /** Reads a live Moot into an editable manifest the person saves where they choose, and opens it. */
   async edit(target?: MootTarget): Promise<string | undefined> {
     const name = mootNameOf(target) ?? (await askMootName());
     if (!name) return undefined;
-    const moot = await readMootByName(this.deps.connection().client, name).catch((err: unknown) => {
-      if (err instanceof KubeError && err.status === 403) throw new Error(`Your account may not read the Moot ${name}. It needs get on that Moot.`, { cause: err });
-      throw err;
-    });
+    const moot = await this.readOrExplain(name);
     if (!moot) {
       void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster. Declare it with Create Moot.`);
       return undefined;
@@ -108,7 +113,7 @@ export class MootCommands {
     const connection = this.deps.connection();
     const name = mootNameOf(target) ?? (await this.pickMoot());
     if (!name) return false;
-    const moot = await readMootByName(connection.client, name);
+    const moot = await this.readOrExplain(name);
     if (!moot) {
       void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster.`);
       return false;
