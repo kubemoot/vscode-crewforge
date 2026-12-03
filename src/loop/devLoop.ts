@@ -9,7 +9,7 @@ import { readTarget } from '../deploy/target';
 import type { FitnessCommands } from '../fitness/commands';
 import { sleep as abortableSleep } from '../gitops/follow';
 import { listCrews, type CrewSummary } from '../k8s/crews';
-import { nameProblem } from '../k8s/paths';
+import { chooseMoot } from '../moot/choose';
 import type { CrewLinter } from '../lint/linter';
 import { identify } from '../source/identity';
 import { listKind } from '../source/live';
@@ -37,7 +37,7 @@ export interface DevLoopDeps {
   memory: LoopMemory;
   states: LoopStates;
   chat: ChatActions;
-  /** Shows a live crew in the Deployed Crews view. */
+  /** Shows a live crew in the Moots view. */
   revealLive: (crew: CrewSummary) => Promise<void>;
   exec: Exec;
   connectTo?: () => Connection;
@@ -61,13 +61,13 @@ const NEXT: Record<CrewState['kind'], ActionId[]> = {
 };
 
 const LABELS: Record<ActionId, string> = {
-  deploy: '$(cloud-upload) Deploy to Namespace...',
+  deploy: '$(cloud-upload) Deploy to a Moot...',
   redeploy: '$(sync) Redeploy',
   ask: '$(comment-discussion) Ask',
   fitness: '$(beaker) Run Fitness',
-  reveal: '$(eye) Show in the Deployed Crews view',
+  reveal: '$(eye) Show in the Moots view',
   lint: '$(checklist) Lint',
-  namespace: '$(edit) Change the Namespace Redeploy Uses...',
+  namespace: '$(edit) Change the Moot Redeploy Uses...',
   refresh: '$(refresh) Check the state again',
 };
 
@@ -79,7 +79,7 @@ const ASK = 'Ask';
 const RUN = 'Run Fitness';
 const REASK = 'Re-ask last question';
 const RERUN = 'Rerun fitness';
-const DEPLOY = 'Deploy to Namespace...';
+const DEPLOY = 'Deploy to a Moot...';
 
 /**
  * The inner loop: deploy a source to a namespace, redeploy it there with one click, wait until the
@@ -108,12 +108,12 @@ export class DevLoop {
    * deployed may go to another namespace too; each deployment shows under its source.
    */
   deployToNamespace(target?: LoopTarget): Promise<void> {
-    return this.shipTo(target, (entry, last) => askNamespace(entry, this.connectTo().context, last));
+    return this.shipTo(target, (entry, last) => askMoot(entry, this.connectTo(), last));
   }
 
   /** Redeploys to the namespace the source was last deployed to from here (asked when there is none) and waits until the crew is ready. */
   redeploy(target?: LoopTarget): Promise<void> {
-    return this.shipTo(target, async (entry, last) => last ?? (await askNamespace(entry, this.connectTo().context)));
+    return this.shipTo(target, async (entry, last) => last ?? (await askMoot(entry, this.connectTo())));
   }
 
   /** Deploys the target's source to the namespace `pick` settles on, given the one Redeploy goes to; none stops. */
@@ -199,7 +199,7 @@ export class DevLoop {
   }
 
   private async changeNamespace(entry: Deployable): Promise<void> {
-    const namespace = await askNamespace(entry, this.connectTo().context, this.deps.memory.redeployNamespace(entry.source.root));
+    const namespace = await askMoot(entry, this.connectTo(), this.deps.memory.redeployNamespace(entry.source.root));
     if (!namespace) return;
     await this.deps.memory.setRedeployNamespace(entry.source.root, namespace);
     await this.refreshState(entry);
@@ -213,7 +213,7 @@ export class DevLoop {
       void vscode.window.showErrorMessage(`CrewForge cannot tell where ${entry.crewName} is deployed: ${state.reason}`);
       return undefined;
     }
-    void vscode.window.showInformationMessage(`${entry.crewName} is not deployed in ${this.connectTo().context}. Deploy it to a namespace first.`, DEPLOY).then((choice) => {
+    void vscode.window.showInformationMessage(`${entry.crewName} is not deployed in ${this.connectTo().context}. Deploy it to a Moot first.`, DEPLOY).then((choice) => {
       if (choice === DEPLOY) void this.deployToNamespace({ kind: 'source', entry });
     });
     return undefined;
@@ -241,7 +241,7 @@ export class DevLoop {
     const channel = entry.source.kind === 'helm' ? 'helm' : 'bundle';
     const option = channelOptions(entry.source, entry.crewName, target).find((o) => o.channel === channel);
     if (!option?.enabled) {
-      void vscode.window.showInformationMessage(`${entry.crewName} cannot go to ${target.namespace} with one click: ${option?.reason}. Pick another namespace with Deploy to Namespace..., or use Deploy with a Channel....`);
+      void vscode.window.showInformationMessage(`${entry.crewName} cannot go to ${target.namespace} with one click: ${option?.reason}. Pick another Moot with Deploy to a Moot..., or use Deploy with a Channel....`);
       return undefined;
     }
     const identity = await identify(entry.source, this.deps.exec);
@@ -299,9 +299,9 @@ export class DevLoop {
 }
 
 function notReady(where: string, result: WaitOutcome): void {
-  if (result.outcome === 'failed') void vscode.window.showErrorMessage(`${where} did not come up: ${result.message}. See its agents in the Deployed Crews view.`);
-  else if (result.outcome === 'stopped') void vscode.window.showInformationMessage(`Stopped waiting. ${where} keeps deploying; the Deployed Crews view shows its state.`);
-  else void vscode.window.showWarningMessage(`${where} is not ready yet: ${result.message}. See its agents in the Deployed Crews view.`);
+  if (result.outcome === 'failed') void vscode.window.showErrorMessage(`${where} did not come up: ${result.message}. See its agents in the Moots view.`);
+  else if (result.outcome === 'stopped') void vscode.window.showInformationMessage(`Stopped waiting. ${where} keeps deploying; the Moots view shows its state.`);
+  else void vscode.window.showWarningMessage(`${where} is not ready yet: ${result.message}. See its agents in the Moots view.`);
 }
 
 /** The source when it renders a Crew; otherwise says why it cannot be deployed. */
@@ -313,13 +313,7 @@ function deployable(entry?: SourceEntry): Deployable | undefined {
 }
 
 
-/** Asks for the namespace to deploy to, the last one or `crew-<name>` by default; CrewForge remembers it for Redeploy. */
-async function askNamespace(entry: Deployable, context: string, current?: string): Promise<string | undefined> {
-  const value = await vscode.window.showInputBox({
-    title: `Deploy ${entry.crewName} to which namespace?`,
-    prompt: `A namespace in ${context}. CrewForge remembers it, and Redeploy goes there.`,
-    value: current ?? `crew-${entry.crewName}`,
-    validateInput: (v) => nameProblem('namespace', v),
-  });
-  return value?.trim() || undefined;
+/** Asks which Moot to deploy to (the last one first; New Moot... starts from `crew-<name>`); CrewForge remembers it for Redeploy. */
+function askMoot(entry: Deployable, connection: Connection, current?: string): Promise<string | undefined> {
+  return chooseMoot(connection, `Deploy ${entry.crewName} to which Moot?`, current, `crew-${entry.crewName}`);
 }

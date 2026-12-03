@@ -103,7 +103,7 @@ export class MootDirectory {
   }
 }
 
-/** What the Deployed Crews view shows for one Moot. */
+/** What the Moots view shows for one Moot. */
 export interface MootSummary {
   name: string;
   namespace: string;
@@ -158,4 +158,10 @@ export async function listMoots(api: KubeTransport, namespaces: string[]): Promi
   const paths = namespaces.length === 0 ? [MOOTS_PATH] : namespaces.map(namespacedMootsPath);
   const lists = await Promise.all(paths.map((p) => api.request('GET', p).then(parseMootList, (): MootSummary[] => [])));
   return lists.flat();
+}
+
+/** How a Moot stands, in a word. */
+export function mootState(moot: MootSummary): string {
+  if (moot.ready) return 'Ready';
+  return moot.doorAddress ? 'Not ready' : 'Starting';
 }

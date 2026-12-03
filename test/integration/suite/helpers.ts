@@ -36,9 +36,9 @@ export async function pageShows(api: CrewForgeApi, key: string, words: string[])
   );
 }
 
-/** The live crew node for `namespace/name` in Deployed Crews. */
+/** The live crew node for `namespace/name` in Moots. */
 export async function liveCrew(api: CrewForgeApi, namespace: string, name: string): Promise<Extract<CrewNode, { kind: 'crew' }>> {
-  return until(`${namespace}/${name} in Deployed Crews`, () => api.crews.nodeFor(namespace, name), () => api.crews.known);
+  return until(`${namespace}/${name} in Moots`, () => api.crews.nodeFor(namespace, name), () => api.crews.known);
 }
 
 /** The Crew Sources node of the source whose folder ends with `folder`. */

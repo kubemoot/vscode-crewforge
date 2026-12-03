@@ -29,8 +29,8 @@ export type LiveCrewNode = Extract<CrewNode, { kind: 'crew' }>;
 const crewKey = (crew: CrewSummary) => `${crew.namespace}/${crew.name}`;
 
 /**
- * The Deployed Crews view: the crews with their readiness, as one flat list or grouped
- * under their namespaces, and what each crew is made of.
+ * The Moots view: each Moot (shown by its namespace's name) with its state and the crews in it, or
+ * the crews as one flat list, and what each crew is made of.
  */
 export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   private readonly changed = new vscode.EventEmitter<CrewNode | undefined>();
@@ -57,8 +57,8 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   );
   /** The fitness scenario scripts the workspace source of a crew defines; undefined without a source. */
   sourceScenarios?: (crew: CrewSummary) => Promise<{ name: string; content: string }[] | undefined>;
-  /** Crews grouped under their namespaces; false lists them flat, one row each. */
-  grouped = false;
+  /** Crews grouped under their Moots; false lists them flat, one row each. */
+  grouped = true;
   /** Whether a workspace source renders a crew, shown on its line; unknown (nothing shown) until set. */
   sourceOpen?: (crew: CrewSummary) => boolean | undefined;
 
@@ -80,7 +80,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
 
   async getChildren(node?: CrewNode): Promise<CrewNode[]> {
     if (!node) return this.reading.track(() => this.loadRoot());
-    if (node.kind === 'namespace') return [...(node.group.moot ? [{ kind: 'moot' as const, moot: node.group.moot }] : []), ...node.group.crews.map((crew) => ({ kind: 'crew' as const, crew }))];
+    if (node.kind === 'namespace') return node.group.crews.map((crew) => ({ kind: 'crew' as const, crew }));
     if (node.kind === 'crew') return this.reading.track(() => this.loadCrew(node.crew));
     if (node.kind === 'section') return node.section === 'tools' && node.details.tools.length ? this.reading.track(() => this.toolMembers(node)) : membersOf(node);
     return [];
@@ -218,14 +218,22 @@ function connectionItem(node: Extract<CrewNode, { kind: 'connection' }>): vscode
   return item;
 }
 
+/** A Moot in the tree, named by its namespace; a namespace with crews and no Moot yet says so. */
 function namespaceItem(group: NamespaceGroup): vscode.TreeItem {
-  const item = new vscode.TreeItem(group.namespace, vscode.TreeItemCollapsibleState.Expanded);
+  const crews = group.crews.length;
+  const item = new vscode.TreeItem(group.namespace, crews ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
   item.id = `namespace:${group.namespace}`;
-  const crews = group.crews.length === 1 ? '1 crew' : `${group.crews.length} crews`;
-  item.tooltip = `Namespace ${group.namespace}: ${crews}\n${TERMS.namespace}`;
-  item.iconPath = new vscode.ThemeIcon('symbol-namespace');
-  item.contextValue = 'namespace';
+  item.description = group.moot ? mootDescription(group.moot, false) : `Starting · ${crewCount(crews)}`;
+  item.tooltip = group.moot ? mootTooltip(group.moot) : `Moot ${group.namespace}\n${TERMS.mootResource}\nThe Moot is not there yet; the operator makes it when a crew appears, or Create Moot... declares it.`;
+  item.iconPath = new vscode.ThemeIcon(group.moot && !group.moot.ready ? 'warning' : 'broadcast');
+  item.contextValue = group.moot ? 'moot' : 'moot-none';
+  if (group.moot) item.command = { command: 'crewforge.showLiveYaml', title: 'Show Live YAML', arguments: [{ kind: 'moot', moot: group.moot }] };
   return item;
+}
+
+/** "1 crew", "3 crews". */
+function crewCount(n: number): string {
+  return n === 1 ? '1 crew' : `${n} crews`;
 }
 
 function mootItem(moot: MootSummary, flat: boolean): vscode.TreeItem {

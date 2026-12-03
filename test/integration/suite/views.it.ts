@@ -37,7 +37,7 @@ async function acceptPicksUntil<T>(what: string, done: () => Promise<T | undefin
   });
 }
 
-/** The Fitness group of a live crew in Deployed Crews. */
+/** The Fitness group of a live crew in Moots. */
 async function fitnessGroup(api: CrewForgeApi, namespace: string, name: string): Promise<CrewNode> {
   const crew = await liveCrew(api, namespace, name);
   const group = (await api.crews.getChildren(crew)).find((n) => n.kind === 'section' && n.section === 'fitness');
@@ -54,7 +54,8 @@ describe('CrewForge views and commands in a real VS Code', () => {
   });
   afterEach(closeAll);
 
-  it('Deployed Crews lists crews flat by the name people read, and Group by Namespace nests them', async () => {
+  it('Moots lists each Moot with its crews, Show as a Flat List lists the crews by the name people read, and Group by Moot brings the Moots back', async () => {
+    await vscode.commands.executeCommand('crewforge.listFlat');
     const rows = await until('the flat list of crews', async () => {
       const items = (await api.crews.getChildren()).filter((n) => n.kind === 'crew').map((n) => api.crews.getTreeItem(n));
       return items.length === 2 ? items : undefined;
@@ -64,7 +65,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     assert.match(String(rows[1].description), /^team-a · Ready, 2 agents/);
     await vscode.commands.executeCommand('crewforge.groupByNamespace');
     try {
-      const namespaces = await until('the crews grouped under namespaces', async () => {
+      const namespaces = await until('the crews grouped under Moots', async () => {
         const roots = await api.crews.getChildren();
         return roots.every((n) => n.kind !== 'crew') && roots.some((n) => n.kind === 'namespace') ? roots : undefined;
       });
@@ -72,9 +73,9 @@ describe('CrewForge views and commands in a real VS Code', () => {
       const demo = await liveCrew(api, 'somewhere', 'demo');
       assert.equal(api.crews.getParent(demo)?.kind, 'namespace');
     } finally {
-      await vscode.commands.executeCommand('crewforge.listFlat');
+      await vscode.commands.executeCommand('crewforge.groupByNamespace');
     }
-    assert.equal(api.crews.grouped, false);
+    assert.equal(api.crews.grouped, true);
   });
 
   it('a live crew lists the fitness scenarios it carries, and runs one from them', async () => {
@@ -119,7 +120,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     }
   });
 
-  it('Deployed Crews lists the crews, and a crew expands to what it is made of', async () => {
+  it('Moots lists the crews, and a crew expands to what it is made of', async () => {
     const crew = await liveCrew(api, 'team-a', 'lab-ops');
     assert.equal(api.crews.getTreeItem(crew).label, 'lab-ops');
     await until('lab-ops to say it has no local source', () => /no local source$/.test(String(api.crews.getTreeItem(crew).description)) || undefined, () => api.crews.getTreeItem(crew).description);

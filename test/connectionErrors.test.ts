@@ -42,7 +42,7 @@ describe('an unreachable cluster, everywhere', () => {
     expect(errorItems(new Error('Bad YAML. More.'))).toEqual([{ kind: 'message', text: 'Bad YAML.', detail: 'Bad YAML. More.' }]);
   });
 
-  it('lists Deployed Crews as the plain error and the action that may fix it', async () => {
+  it('lists Moots as the plain error and the action that may fix it', async () => {
     const client = { request: () => Promise.reject(refused), stream: () => Promise.reject(refused) } as unknown as KubeClient;
     const tree = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client }));
     const nodes = await tree.getChildren();

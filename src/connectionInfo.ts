@@ -16,7 +16,7 @@ export interface KubemootVersion {
   chart?: string;
 }
 
-/** What CrewForge is connected to, for the status bar, the Deployed Crews view, and bug reports. */
+/** What CrewForge is connected to, for the status bar, the Moots view, and bug reports. */
 export interface ConnectionInfo {
   crewforge: string;
   context?: string;

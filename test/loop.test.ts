@@ -206,9 +206,17 @@ describe('DevLoop', () => {
 
   const source: SourceNode = { kind: 'source', entry };
 
+  /** The Moot pick: the cluster's Moot of this name, and the labels it was offered. */
+  const moot = (name: string) => (items: { label: string }[]) => {
+    offered = items.map((i) => i.label);
+    return items.find((i) => i.label === name);
+  };
+  const withMoots = (c: FakeCluster) => c.add(...['crew-demo', 'team-demo', 'team-two'].map((n) => obj('Moot', 'moot', n)));
+  let offered: string[] = [];
+
   beforeEach(() => {
     resetFake();
-    cluster = new FakeCluster();
+    cluster = withMoots(new FakeCluster());
     states = new LoopStates();
     memory = new LoopMemory(workspaceState as never);
     calls = [];
@@ -222,7 +230,7 @@ describe('DevLoop', () => {
   });
 
   it('deploys to crew-<name> after asking once, waits for ready, reveals the crew, and offers Ask', async () => {
-    recorded.inputs.push('crew-demo');
+    recorded.quickPicks.push(moot('crew-demo'));
     recorded.infoAnswers.push('Ask');
     await loop().redeploy(source);
     expect(calls.slice(0, 2)).toEqual(['apply crew-demo helm ', 'reveal crew-demo']);
@@ -235,14 +243,14 @@ describe('DevLoop', () => {
 
   it('deploys to a namespace it asks for every time, offering the last one, and remembers it for Redeploy', async () => {
     await memory.setRedeployNamespace(ROOT, 'crew-demo');
-    recorded.inputs.push('team-two');
+    recorded.quickPicks.push(moot('team-two'));
     onApply = () => liveCrew('team-two');
     const l = loop();
     await l.deployToNamespace(source);
-    expect(recorded.inputOffers).toEqual(['crew-demo']);
+    expect(offered).toEqual(['crew-demo', 'team-demo', 'team-two', 'New Moot...']);
     expect(calls[0]).toBe('apply team-two helm ');
     expect(memory.redeployNamespace(ROOT)).toBe('team-two');
-    recorded.inputs.push(undefined);
+    recorded.quickPicks.push(undefined);
     await l.deployToNamespace(source);
     expect(calls.filter((c) => c.startsWith('apply'))).toHaveLength(1);
     await l.deployToNamespace({ kind: 'source', entry: { ...entry, crewName: undefined } });
@@ -284,12 +292,12 @@ describe('DevLoop', () => {
     await memory.setRedeployNamespace(ROOT, 'crew-demo');
     onApply = () => liveCrew('crew-demo', { ready: false, phase: 'Failed', message: 'no Models' });
     await loop().redeploy(source);
-    expect(recorded.errors).toEqual(['demo in crew-demo did not come up: Crew demo is Failed: no Models. See its agents in the Deployed Crews view.']);
+    expect(recorded.errors).toEqual(['demo in crew-demo did not come up: Crew demo is Failed: no Models. See its agents in the Moots view.']);
     cluster = new FakeCluster();
     onApply = () => liveCrew('crew-demo', { ready: false, phase: 'Pending' });
     onSleep = () => recorded.cancel?.();
     await loop().redeploy(source);
-    expect(recorded.info.at(-1)).toBe('Stopped waiting. demo in crew-demo keeps deploying; the Deployed Crews view shows its state.');
+    expect(recorded.info.at(-1)).toBe('Stopped waiting. demo in crew-demo keeps deploying; the Moots view shows its state.');
     expect(calls.filter((c) => c.startsWith('reveal'))).toEqual([]);
   });
 
@@ -324,7 +332,7 @@ describe('DevLoop', () => {
   });
 
   it('stops when the namespace question is cancelled, and says why a source without a Crew cannot deploy', async () => {
-    recorded.inputs.push(undefined);
+    recorded.quickPicks.push(undefined);
     await loop().redeploy(source);
     await loop().redeploy({ kind: 'source', entry: { ...entry, crewName: undefined, error: 'helm template failed' } });
     expect(recorded.errors).toEqual(['CrewForge: demo cannot be deployed: helm template failed.']);
@@ -359,14 +367,14 @@ describe('DevLoop', () => {
     expect(lastPreferred).toBeUndefined();
     expect(memory.lastFitness(ROOT)).toBe('demo-starter');
     cluster.objects = [];
-    recorded.infoAnswers.push('Deploy to Namespace...');
-    recorded.inputs.push(undefined);
-    const offersBefore = recorded.inputOffers.length;
+    recorded.infoAnswers.push('Deploy to a Moot...');
+    recorded.quickPicks.push(undefined);
+    const offersBefore = recorded.quickPickPlaceholders.length;
     await l.ask(source);
-    expect(recorded.info[0]).toBe('demo is not deployed in lab. Deploy it to a namespace first.');
-    // Picking Deploy to Namespace... asks for the namespace, which is dismissed.
-    await vi.waitFor(() => expect(recorded.inputOffers).toHaveLength(offersBefore + 1));
-    expect(recorded.inputs).toEqual([]);
+    expect(recorded.info[0]).toBe('demo is not deployed in lab. Deploy it to a Moot first.');
+    // Picking Deploy to a Moot... asks which Moot, which is dismissed.
+    await vi.waitFor(() => expect(recorded.quickPickPlaceholders).toHaveLength(offersBefore + 1));
+    expect(recorded.quickPicks).toEqual([]);
     const blind = loop({ sources: { entries: async () => [entry], known: [entry], loadDeployments: async () => [{ kind: 'message', text: 'Forbidden' }], refresh: () => undefined } });
     await blind.runFitness(source);
     expect(recorded.errors).toEqual(['CrewForge cannot tell where demo is deployed: Forbidden']);
@@ -387,19 +395,19 @@ describe('DevLoop', () => {
     let offered: string[] = [];
     recorded.quickPicks.push((items: { label: string }[]) => ((offered = items.map((i) => i.label)), undefined));
     await l.actions(source);
-    expect(offered.map((o) => o.replace(/^\$\([a-z-]+\) /, ''))).toEqual(['Deploy to Namespace...', 'Lint', 'Change the Namespace Redeploy Uses...']);
+    expect(offered.map((o) => o.replace(/^\$\([a-z-]+\) /, ''))).toEqual(['Deploy to a Moot...', 'Lint', 'Change the Moot Redeploy Uses...']);
     recorded.quickPicks.push(pick('Lint'));
     await l.actions(source);
-    recorded.quickPicks.push(pick('Change the Namespace Redeploy Uses...'));
-    recorded.inputs.push('team-demo');
+    recorded.quickPicks.push(pick('Change the Moot Redeploy Uses...'));
+    recorded.quickPicks.push(moot('team-demo'));
     await l.actions(source);
     expect(memory.redeployNamespace(ROOT)).toBe('team-demo');
-    recorded.quickPicks.push(pick('Change the Namespace Redeploy Uses...'));
-    recorded.inputs.push(undefined);
+    recorded.quickPicks.push(pick('Change the Moot Redeploy Uses...'));
+    recorded.quickPicks.push(undefined);
     await l.actions(source);
     liveCrew('team-demo');
     await l.refreshState(entry);
-    recorded.quickPicks.push(pick('Show in the Deployed Crews view'), pick('Ask'), pick('Run Fitness'));
+    recorded.quickPicks.push(pick('Show in the Moots view'), pick('Ask'), pick('Run Fitness'));
     await l.actions(source);
     await l.actions(source);
     await l.actions(source);
@@ -412,7 +420,7 @@ describe('DevLoop', () => {
     recorded.quickPicks.push(pick('Check the state again'));
     await l.actions(source);
     expect(states.get(ROOT)?.kind).toBe('changed');
-    recorded.quickPicks.push(pick('Deploy to Namespace...'));
+    recorded.quickPicks.push(pick('Deploy to a Moot...'));
     states.set(ROOT, { kind: 'not-deployed' });
     await l.actions(source);
     await l.actions({ kind: 'source', entry: { ...entry, crewName: undefined } });
@@ -446,19 +454,19 @@ describe('DevLoop', () => {
   });
 
   it('reports a failure in a follow-up step as an error', async () => {
-    recorded.inputs.push('crew-demo');
+    recorded.quickPicks.push(moot('crew-demo'));
     recorded.infoAnswers.push('Ask');
     await loop({ chat: { ask: async () => Promise.reject(new Error('no gateway')), reaskLast: async () => undefined } }).redeploy(source);
     await vi.waitFor(() => expect(recorded.errors).toEqual(['CrewForge: no gateway']));
-    recorded.inputs.push('crew-demo');
+    recorded.quickPicks.push(moot('crew-demo'));
     recorded.infoAnswers.push('Ask');
-    cluster = new FakeCluster();
+    cluster = withMoots(new FakeCluster());
     await loop({ chat: { ask: async () => Promise.reject('odd'), reaskLast: async () => undefined } }).redeploy(source);
     await vi.waitFor(() => expect(recorded.errors[1]).toBe('CrewForge: odd'));
   });
 
   it('reads agents only when the cluster serves them', async () => {
-    recorded.inputs.push('crew-demo');
+    recorded.quickPicks.push(moot('crew-demo'));
     onApply = () => liveCrew('crew-demo', { ready: true, phase: 'Ready' });
     await loop({ service: { kinds: async () => new Map() } }).redeploy(source);
     expect(recorded.info).toEqual(['demo in crew-demo is ready.']);

@@ -118,7 +118,7 @@ export class Deployer {
   private async deployHelm(request: DeployRequest): Promise<string> {
     const crew = request.entry.crewName ?? request.entry.source.label;
     const release = request.release ?? crew;
-    const args = ['upgrade', '--install', release, request.entry.source.root, '--namespace', request.namespace, '--create-namespace'];
+    const args = ['upgrade', '--install', release, request.entry.source.root, '--namespace', request.namespace];
     const output = succeeded(await this.tools.helm(args), 'helm upgrade');
     await this.client.request('PATCH', crewPath(request.namespace, crew), { metadata: { annotations: stamp(request.identity, 'helm') } });
     return output;

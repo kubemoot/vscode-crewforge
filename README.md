@@ -8,13 +8,13 @@
 [![Latest release](https://img.shields.io/github/v/release/kubemoot/vscode-crewforge?sort=semver)](https://github.com/kubemoot/vscode-crewforge/releases/latest) [![Build status](https://github.com/kubemoot/vscode-crewforge/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/kubemoot/vscode-crewforge/actions/workflows/ci.yaml?query=branch%3Amain) [![License: Apache 2.0](https://img.shields.io/github/license/kubemoot/vscode-crewforge)](https://github.com/kubemoot/vscode-crewforge/blob/main/LICENSE) [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/kubemoot/vscode-crewforge?label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/kubemoot/vscode-crewforge)
 
 CrewForge is a VS Code extension for building and running [Kubemoot](https://kubemoot.org)
-crews. Create a crew, edit it as code, lint it, deploy it to a namespace, ask it questions,
+crews. Create a crew, edit it as code, lint it, deploy it to a Moot, ask it questions,
 and run its fitness scenarios, all from the editor.
 
 It works through your kubeconfig, the same way `kmctl` does: any cluster your `kubectl` can
 reach works, no crew needs a public address, and no extra credential is involved.
 
-![The Kubemoot view in VS Code: Deployed Crews lists the Help Desk crew (helpdesk in crew-helpdesk) with its agents, prompts, MCP servers, tools, and policies, and no Models of its own because the crew selects from the cluster's catalog, and Crew Sources lists its chart in the workspace, deployed and in sync, with the same groups.](docs/screenshots/views.png)
+![The Kubemoot view in VS Code: Moots lists the Help Desk crew (helpdesk in crew-helpdesk) with its agents, prompts, MCP servers, tools, and policies, and no Models of its own because the crew selects from the cluster's catalog, and Crew Sources lists its chart in the workspace, deployed and in sync, with the same groups.](docs/screenshots/views.png)
 
 ## Install
 
@@ -32,11 +32,12 @@ CrewForge says so and names the command.
 
 ## A 60-second tour
 
-1. Click the Kubemoot mark (the round table) in the activity bar. **Deployed Crews** lists
-   the crews in your kubeconfig context's namespace (every namespace you can read when the
-   context sets none or holds no crews; set `crewforge.namespaces`, or `*` there for all, alone or among other entries),
-   one row each with its namespace; **Group by Namespace** in its title bar nests them
-   instead. **Crew Sources** lists the crew charts
+1. Click the Kubemoot mark (the round table) in the activity bar. **Moots** lists
+   the Moots of your kubeconfig context (every Moot you can read when the context sets none or
+   holds no crews; set `crewforge.namespaces`, or `*` there for all, alone or among other entries),
+   each named by its namespace with how it stands; expand a Moot to list its crews.
+   **Show as a Flat List** in its title bar lists the crews one row each instead, and
+   **Group by Moot** brings the Moots back. **Crew Sources** lists the crew charts
    and bundles in your workspace. Each crew shows by its display name, such as "Help
    Desk", with its Kubernetes name beside it.
 2. Choose **Ask** on a deployed crew. A chat opens; type a question and press Enter. Each
@@ -76,7 +77,7 @@ CrewForge says so and names the command.
    using the catalog. The status bar says where the crew stands against its deployment:
    not deployed, in sync, or changed. **Lint** checks the chart against your cluster's
    schemas.
-6. Choose **Deploy to Namespace...** to run it with Helm, then **Ask the Crew a Question**,
+6. Choose **Deploy to a Moot...** to run it with Helm in a Moot you pick (or **New Moot...**, which makes one), then **Ask the Crew a Question**,
    **Run Fitness on the Crew**, and **Redeploy from Source** after each edit. A deployed crew carries its fitness scenarios: its
    Fitness group runs all of them, a batch you pick, or one.
 
@@ -140,8 +141,8 @@ the endpoint is reported as too old.
 The status bar always shows the context CrewForge is connected to. If the cluster cannot
 be reached, CrewForge says so in plain words and offers **Select Kubernetes Context**.
 
-CrewForge writes only Kubemoot resources and Helm releases of them. It never deletes a
-namespace or any other kind of object; the operator owns cleanup.
+CrewForge writes only Kubemoot resources and Helm releases of them. It never creates,
+changes or deletes a namespace or any other kind of object; the operator owns cleanup.
 
 ### Asking a crew that knows who is asking
 
@@ -175,11 +176,15 @@ conversation is not yours (404).
 
 ### Moots: create, edit and apply
 
-A Moot is a first-class kind in CrewForge. **Deployed Crews** shows a namespace's Moot first under its
-namespace (and before the crews in the flat list), with how it stands, its door and where people sign in;
-click it for its live YAML. **Create Moot...** (the view's menu, or right-click a namespace) asks for the
-namespace and whether the door signs people in at an OpenID Connect provider, then writes a `moot.yaml`
-where you choose and opens it. **Edit Moot Manifest...** (the Moot's row) writes the live Moot, without
+A Moot is a first-class kind in CrewForge. **Moots** lists each Moot by name with how it stands, its door and where people sign in, and the crews
+under it (before the crews in the flat list); its menu opens its live YAML. **Deploy to a Moot...** asks which
+Moot, from a pick of the cluster's Moots, and **New Moot...** in that pick asks for a name that exists on the
+cluster and makes the Moot named `moot` there with the secure defaults (identity required, no anonymous caller,
+person memory off), then continues the deploy. It creates only the Moot: CrewForge creates no namespace, so a
+name that does not exist is said plainly and nothing is changed, and when your account may not create Moots it
+says so and changes nothing. **Create Moot...** (the view's menu, or right-click a Moot with no Moot object yet)
+asks for the name and whether the door signs people in at an OpenID Connect provider, then writes a `moot.yaml`
+where you choose and opens it. Keep the file, then apply it. **Edit Moot Manifest...** (the Moot's row) writes the live Moot, without
 its status and server fields, to a file for you to change. **Apply Moot to the Cluster...** (right-click a
 `*moot*.yaml` file, or the command palette) applies the file with `kubectl apply --server-side`, after you
 confirm. The YAML language server checks a Moot against the schema the cluster serves, so a misspelled

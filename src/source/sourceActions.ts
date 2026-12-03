@@ -216,7 +216,7 @@ const label = (entry: SourceEntry) => entry.crewName ?? entry.source.label;
 function deletePrompt(where: string): { message: string; detail: string } {
   return {
     message: `This crew is deployed in ${where}. Undeploy it before deleting its source?`,
-    detail: 'Deleting the folder does not change the cluster. Without its source, remove the deployment later from the Deployed Crews view.',
+    detail: 'Deleting the folder does not change the cluster. Without its source, remove the deployment later from the Moots view.',
   };
 }
 

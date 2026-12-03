@@ -45,6 +45,8 @@ function commands(known: SourceEntry[] = [entry(chart)]): DeployCommands {
 }
 
 const tools = (name: string) => ran.filter((r) => r.command === name);
+/** The Moot pick: the cluster's Moot of this name. */
+const moot = (name: string) => (items: { label: string }[]) => items.find((i) => i.label === name);
 const pickChannel = (channel: string) => (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === channel);
 
 function deploymentNode(channel: Deployment['channel'], extra: Partial<Deployment> = {}, drift?: ResourceDrift[]) {
@@ -55,17 +57,17 @@ function deploymentNode(channel: Deployment['channel'], extra: Partial<Deploymen
 beforeEach(() => {
   resetFake();
   cluster = new FakeCluster();
+  cluster.add(obj('Moot', 'moot', 'team-a'));
   ran = [];
   changes = 0;
   failTools = false;
 });
 
 describe('deploySource', () => {
-  it('deploys a chart with helm into a new namespace, without questions', async () => {
-    recorded.inputs.push('team-a');
-    recorded.quickPicks.push(pickChannel('helm'));
+  it('deploys a chart with helm to the Moot picked, without questions', async () => {
+    recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
-    expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', '/w/demo-crew', '--namespace', 'team-a', '--create-namespace']);
+    expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', '/w/demo-crew', '--namespace', 'team-a']);
     expect(recorded.warnings).toEqual([]);
     expect(recorded.info[0]).toBe('Deploying demo in team-a via helm: done. The operator reconciles it now.');
     expect(recorded.output).toEqual(['> Deploying demo in team-a via helm', 'helm done']);
@@ -75,8 +77,7 @@ describe('deploySource', () => {
   it('asks before replacing a crew from another source, and stops on no', async () => {
     cluster.namespaces.add('team-a');
     cluster.add({ ...obj('Crew', 'demo', 'team-a'), metadata: { name: 'demo', namespace: 'team-a', annotations: { [ANNOTATIONS.source]: 'github.com/else//demo' } } });
-    recorded.inputs.push('team-a', 'team-a');
-    recorded.quickPicks.push(pickChannel('bundle'), pickChannel('bundle'));
+    recorded.quickPicks.push(moot('team-a'), pickChannel('bundle'), moot('team-a'), pickChannel('bundle'));
     recorded.warningAnswers.push(undefined, 'Deploy anyway');
     const c = commands([entry(bundle)]);
     await c.deploySource({ kind: 'source', entry: entry(bundle) });
@@ -87,8 +88,7 @@ describe('deploySource', () => {
   });
 
   it('refuses a disabled channel and explains Flux', async () => {
-    recorded.inputs.push('team-a', 'team-a');
-    recorded.quickPicks.push(pickChannel('flux'), (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
+    recorded.quickPicks.push(moot('team-a'), pickChannel('flux'), moot('team-a'), (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
     const c = commands([entry(bundle)]);
     await c.deploySource({ kind: 'source', entry: entry(bundle) });
     expect(recorded.info[0]).toContain('HelmRelease');
@@ -100,8 +100,7 @@ describe('deploySource', () => {
   it('shows the Flux path when Flux is picked for a crew it manages', async () => {
     cluster.namespaces.add('team-a');
     cluster.add({ ...obj('Crew', 'demo', 'team-a'), metadata: { name: 'demo', namespace: 'team-a', labels: { 'helm.toolkit.fluxcd.io/name': 'demo' } } });
-    recorded.inputs.push('team-a');
-    recorded.quickPicks.push(pickChannel('flux'));
+    recorded.quickPicks.push(moot('team-a'), pickChannel('flux'));
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(recorded.info[0]).toContain('Commit and push');
   });
@@ -109,13 +108,11 @@ describe('deploySource', () => {
   it('picks a source when none was clicked, and stops at any cancelled step', async () => {
     recorded.quickPicks.push(undefined);
     await commands([entry(chart), entry(bundle, undefined)]).deploySource();
-    recorded.quickPicks.push((items: { entry: SourceEntry }[]) => items[0]);
-    recorded.inputs.push(undefined);
+    recorded.quickPicks.push((items: { entry: SourceEntry }[]) => items[0], undefined);
     await commands().deploySource();
-    recorded.inputs.push('team-a');
-    recorded.quickPicks.push(undefined);
+    recorded.quickPicks.push(moot('team-a'), undefined);
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
-    recorded.inputs.push('Bad Name');
+    recorded.quickPicks.push(undefined);
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     await commands().deploySource({ kind: 'source', entry: entry(chart, undefined) });
     expect(ran.filter((r) => r.command !== 'git')).toEqual([]);
@@ -127,16 +124,14 @@ describe('deploySource', () => {
       ...obj('Crew', 'demo', 'team-a'),
       metadata: { name: 'demo', namespace: 'team-a', labels: { 'app.kubernetes.io/managed-by': 'Helm' }, annotations: { 'meta.helm.sh/release-name': 'rel', [ANNOTATIONS.source]: 'local:demo-crew' } },
     });
-    recorded.inputs.push('team-a');
-    recorded.quickPicks.push(pickChannel('helm'));
+    recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(tools('helm')[0].args[4]).toBe('rel');
   });
 
   it('logs and rethrows a failed deploy, still refreshing', async () => {
     failTools = true;
-    recorded.inputs.push('team-a');
-    recorded.quickPicks.push(pickChannel('helm'));
+    recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
     await expect(commands().deploySource({ kind: 'source', entry: entry(chart) })).rejects.toThrow('helm upgrade failed: tool broke');
     expect(recorded.output.at(-1)).toBe('helm upgrade failed: tool broke');
     expect(changes).toBe(1);

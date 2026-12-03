@@ -15,7 +15,7 @@ beforeEach(resetFake);
 const entry: SourceEntry = { source: { kind: 'helm', root: '/w/demo', label: 'demo' }, identity: { id: 'local:demo' }, crewName: 'demo' };
 const deployment = { namespace: 'ns', crew: { name: 'demo', namespace: 'ns', ready: true, phase: 'Ready' }, channel: 'helm' as const, linked: true };
 
-describe('Deployed Crews', () => {
+describe('Moots', () => {
   it('starts with the connection, which opens the Crews Overview, and marks a crew with a fitness run going', async () => {
     const c = obj('Crew', 'demo', 'ns');
     c.status = { ready: true, phase: 'Ready' };

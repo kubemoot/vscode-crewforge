@@ -148,7 +148,7 @@ export class Dashboards implements vscode.Disposable {
     };
   }
 
-  /** Selects a group of the crew a dashboard shows: in Deployed Crews when it is deployed, else in Crew Sources. */
+  /** Selects a group of the crew a dashboard shows: in Moots when it is deployed, else in Crew Sources. */
   async revealGroup(target: CrewTarget, vitals: CrewVitals | undefined, group: unknown): Promise<void> {
     if (!isGroup(group) || !this.parts.revealGroup) return;
     await this.parts.revealGroup({ crew: vitals?.deployment?.crew, entry: target.entry }, group);

@@ -29,11 +29,11 @@ const summary = (name: string, namespace: string, display?: string): CrewSummary
   annotations: display ? { [DISPLAY]: display } : undefined,
 });
 
-const onCluster = (cluster: FakeCluster) => new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient }));
+const onCluster = (cluster: FakeCluster) => Object.assign(new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient })), { grouped: false });
 
 beforeEach(resetFake);
 
-describe('the flat Deployed Crews list', () => {
+describe('the flat Moots list', () => {
   const cluster = () => new FakeCluster().add(crewObj('test', 'crew-test', 'Homelab Health Guide'), crewObj('quiz', 'team-a'), crewObj('ops', 'team-a', 'Lab Ops'));
 
   it('lists one row per crew by namespace, then name, labeled with the display name, its namespace in the description', async () => {

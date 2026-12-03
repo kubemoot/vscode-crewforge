@@ -123,7 +123,7 @@ function expectDefined(items: { label?: unknown; tooltip?: unknown }[], terms: s
 const groupRules = Object.values(GROUPS).map((g) => g.rule);
 const everyTerm = [...Object.values(TERMS), ...Object.values(KIND_TERMS), ...Object.values(HEADINGS), ...groupRules, 'The fitness scenarios the source declares'];
 
-describe('the Deployed Crews tree', () => {
+describe('the Moots tree', () => {
   it('gives every kind of item a tooltip that says what it is', async () => {
     resetFake();
     const cluster = seedInfrastructure(seedCrew(new FakeCluster()));

@@ -62,7 +62,7 @@ describe('the "Still reading" line of a tree', () => {
     await running;
   });
 
-  it('is said by Deployed Crews and Crew Sources while the cluster is slow', async () => {
+  it('is said by Moots and Crew Sources while the cluster is slow', async () => {
     vi.useFakeTimers();
     const hang = later('{"items":[]}');
     const client = { request: () => hang.promise, stream: () => Promise.resolve() } as unknown as KubeClient;

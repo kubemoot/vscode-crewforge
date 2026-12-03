@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as vscode from 'vscode';
 import { connect, type Connection } from '../connection';
-import { nameProblem } from '../k8s/paths';
+import { chooseMoot } from '../moot/choose';
 import { deployedAtByRevision, stripDirty, type Channel, type Deployment } from '../source/deployments';
 import { confirmModal } from '../views/confirm';
 import { identify } from '../source/identity';
@@ -40,7 +40,7 @@ export class DeployCommands {
     const entry = node?.kind === 'source' ? node.entry : await this.pickSource();
     if (!entry?.crewName) return;
     const connection = this.connectTo();
-    const namespace = await askNamespace(entry.source.label, entry.crewName, connection.context);
+    const namespace = await chooseMoot(connection, `Deploy ${entry.crewName} from ${entry.source.label}`, entry.crewName);
     if (!namespace) return;
     const target = await readTarget(connection.client, namespace);
     const channel = await pickChannel(channelOptions(entry.source, entry.crewName, target));
@@ -166,15 +166,6 @@ export class DeployCommands {
   private pickSource(): Promise<SourceEntry | undefined> {
     return pickSource(this.sources.known.filter((e) => e.crewName), 'Deploy which crew source?', 'No crew sources loaded; open the Crew Sources view first');
   }
-}
-
-function askNamespace(source: string, crew: string, context: string): Thenable<string | undefined> {
-  return vscode.window.showInputBox({
-    title: `Deploy ${crew} from ${source}`,
-    prompt: `Namespace in ${context}; <team>-<crew> reads well`,
-    value: crew,
-    validateInput: (value) => nameProblem('namespace', value),
-  });
 }
 
 /** The deployable channel the developer picks; undefined when cancelled, unavailable, or Flux. */
