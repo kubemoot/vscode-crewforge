@@ -48,7 +48,7 @@ describe('a live crew with its infrastructure', () => {
     expect(big.contextValue).toBe('liveObject-shared');
     expect(String(big.tooltip)).not.toContain('\n');
     expect(leaves(d, 'models')[0].view.tooltip).toContain('Shared: owned by crew other. CrewForge shows it read-only.');
-    expect(mine).toMatchObject({ contextValue: 'liveObject', command: { command: 'crewforge.showLiveYaml' } });
+    expect(mine).toMatchObject({ contextValue: 'liveObject', command: { command: 'crewforge.openObjectPage' } });
     expect(leaves(d, 'models')[1].view.tooltip).toContain('Capabilities: tool-calling');
     expect((mine.iconPath as ThemeIcon).id).toBe('pass-filled');
     expect(String(server.tooltip)).toBe('ModelServer kubemoot/ollama');

@@ -55,24 +55,25 @@ describe('an undeployed kmctl scaffold in Crew Sources', () => {
     const [source] = await provider.getChildren();
     expect(provider.getTreeItem(source).contextValue).toBe('source-helm');
     const children = await provider.getChildren(source);
-    expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'MCP Servers', 'Tools', 'Policies', 'Notifications', 'Fitness Scenarios', 'Not deployed in dev']);
+    expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness Scenarios', 'Not deployed in dev']);
     const agents = await provider.getChildren(children[1]);
     expect(labels(provider, agents)).toEqual(['test-coordinator', 'test-events', 'test-workloads']);
     const click = provider.getTreeItem(agents[1]).command!;
-    expect(click.command).toBe('vscode.open');
-    expect((click.arguments![0] as { fsPath: string }).fsPath).toBe(path.join(SCAFFOLD, 'templates', 'agents.yaml'));
-    expect((click.arguments![1] as { selection: { startLine: number } }).selection.startLine).toBe(48);
+    expect(click.command).toBe('crewforge.openObjectPage');
+    const item = (click.arguments![0] as Extract<SourceNode, { kind: 'declared' }>).item;
+    expect(item.file).toBe(path.join(SCAFFOLD, 'templates', 'agents.yaml'));
+    expect(item.line).toBe(48);
     expect(await provider.getChildren(children[2])).toHaveLength(7);
     // The crew ships no Models: the cluster's model catalog supplies them.
     expect(await provider.getChildren(children[4])).toEqual([]);
     expect(provider.getTreeItem(children[4]).description).toBe("the cluster's model catalog");
-    expect(labels(provider, await provider.getChildren(children[8]))).toEqual(['test-scheduling', 'consent-3']);
+    expect(labels(provider, await provider.getChildren(children[7]))).toEqual(['test-scheduling', 'consent-3']);
     expect(provider.getTreeItem(children[5]).description).toBe('none');
-    const servers = (await provider.getChildren(children[6])).map((n) => provider.getTreeItem(n));
-    expect(servers.map((i) => `${String(i.label)}|${String(i.description)}`)).toEqual(['test-kubernetes-mcp|declared here', 'test-gateway|MCPGateway · kubemoot']);
-    expect(provider.getTreeItem(children[7]).description).toBe('6');
-    expect(labels(provider, await provider.getChildren(children[7]))).toEqual(['events_list', 'pods_get', 'pods_list_in_namespace', 'pods_log', 'resources_get', 'resources_list']);
-    expect(labels(provider, await provider.getChildren(children[10]))).toEqual(['pods-in-namespace', 'coordinator-deployment', 'refuse-delete', 'warnings-and-restarts']);
+    // Tools lists the MCP servers and what they relate to, then the tools the agents enable.
+    const tools = (await provider.getChildren(children[6])).map((n) => provider.getTreeItem(n));
+    expect(tools.slice(0, 2).map((i) => `${String(i.label)}|${String(i.description)}`)).toEqual(['test-kubernetes-mcp|undefined', 'test-gateway|undefined']);
+    expect(tools.slice(2).map((i) => String(i.label))).toEqual(['events_list', 'pods_get', 'pods_list_in_namespace', 'pods_log', 'resources_get', 'resources_list']);
+    expect(labels(provider, await provider.getChildren(children[9]))).toEqual(['pods-in-namespace', 'coordinator-deployment', 'refuse-delete', 'warnings-and-restarts']);
     const crewItem = provider.getTreeItem(children[0]);
     expect((crewItem.command!.arguments![0] as { fsPath: string }).fsPath).toBe(path.join(SCAFFOLD, 'templates', 'crew.yaml'));
   }, 30_000);

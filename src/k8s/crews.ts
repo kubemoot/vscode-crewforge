@@ -123,7 +123,9 @@ async function listEverywhere(client: KubeTransport): Promise<CrewSummary[]> {
   return parseCrewList(await client.request('GET', CREWS_PATH));
 }
 
-const ALL = 'all Moots';
+/** What the scope says when the crews were read from every Moot; views compare against this, never the text. */
+export const ALL_MOOTS = 'all Moots';
+const ALL = ALL_MOOTS;
 
 /** The words that say which namespaces a listing covered. */
 function describeScope(namespaces: string[]): string {

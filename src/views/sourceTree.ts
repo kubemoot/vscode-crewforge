@@ -182,7 +182,7 @@ export class SourceTreeProvider implements vscode.TreeDataProvider<SourceNode> {
       case 'declSection':
         return declSectionItem(node);
       case 'declared':
-        return declaredItem(node.item, node.entry.source.root);
+        return declaredItem(node);
       default:
         return messageItem(node);
     }
@@ -347,15 +347,18 @@ function declSectionItem(node: Extract<SourceNode, { kind: 'declSection' }>): vs
   return item;
 }
 
-/** One declared object; clicking it opens its file at the object. */
-function declaredItem(declared: DeclaredItem, root: string): vscode.TreeItem {
+/** One declared object; clicking it opens the object's page, whose Source tab opens its file. */
+function declaredItem(node: Extract<SourceNode, { kind: 'declared' }>): vscode.TreeItem {
+  const declared = node.item;
+  const root = node.entry.source.root;
   const item = new vscode.TreeItem(declared.label, vscode.TreeItemCollapsibleState.None);
   item.id = `declared:${root}:${declared.icon}:${declared.label}:${declared.file ?? ''}`;
-  item.description = declared.description;
+  item.description = declared.status;
   item.tooltip = rowTip(declared.tooltip);
   item.iconPath = new vscode.ThemeIcon(declared.icon, declared.warn ? new vscode.ThemeColor('list.warningForeground') : undefined);
   item.contextValue = declaredContext(declared);
-  if (declared.file) item.command = openAt(declared.file, declared.line);
+  if (declared.object) item.command = { command: 'crewforge.openObjectPage', title: 'Open', arguments: [node] };
+  else if (declared.file) item.command = openAt(declared.file, declared.line);
   return item;
 }
 

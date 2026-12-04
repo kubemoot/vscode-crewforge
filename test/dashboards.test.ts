@@ -4,9 +4,10 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from '../src/connection';
 import { loadCrewDetails } from '../src/crew/details';
-import { Dashboards, type DashboardParts } from '../src/dashboard/register';
+import { Dashboards, mootEvents, type DashboardParts } from '../src/dashboard/register';
 import { FitnessActivity } from '../src/fitness/controls';
 import type { CrewSummary } from '../src/k8s/crews';
+import { KubeError } from '../src/k8s/request';
 import { OPENAPI_PATH } from '../src/schema/kubemootSchema';
 import { discoverKinds } from '../src/source/live';
 import type { Located } from '../src/source/locate';
@@ -304,6 +305,45 @@ describe('the fitness dashboard', () => {
   });
 });
 
+describe("a leaf object's page", () => {
+  const member = (): never => ({ kind: 'member', crew: liveCrew(), view: { label: 'demo-coordinator', status: 'Ready', description: 'coordinator · reasoning', tooltip: 'Agent demo-coordinator\nRole: coordinator', icon: 'x', ref: { kind: 'Agent', name: 'demo-coordinator', namespace: NS } } }) as never;
+  const shown = (panel: FakePanel) => (panel.webview.posted.filter((m) => (m as { type: string }).type === 'render').at(-1) as { html: string }).html;
+
+  it('opens from a member row, shows the dropped facts, and its tabs and actions work', async () => {
+    const dashboards = new Dashboards(parts);
+    expect(dashboards.openObject()).toBeUndefined();
+    expect(dashboards.openObject({ kind: 'crew', crew: liveCrew() } as never)).toBeUndefined();
+    dashboards.openObject(member());
+    dashboards.openObject(member());
+    expect(recorded.panels.filter((p) => p.title === 'demo-coordinator')).toHaveLength(1);
+    const [panel] = recorded.panels;
+    expect(await body(panel)).toContain('coordinator · reasoning');
+    for (const tab of ['source', 'live', 'runtime', 'diff']) {
+      await press(panel, 'tab', tab);
+      expect(shown(panel).length).toBeGreaterThan(100);
+    }
+    await press(panel, 'tab', 'live');
+    expect(shown(panel)).toContain('discussRole');
+    await press(panel, 'tab', 'runtime');
+    expect(shown(panel)).toContain('demo-coordinator');
+    await press(panel, 'tab', 'source');
+    await press(panel, 'openAt', '0');
+    await press(panel, 'editSource');
+    await press(panel, 'removeFromSource');
+    await press(panel, 'openDiff');
+    await press(panel, 'refresh');
+  });
+
+  it('opens from a declared row of a source and finds where it is deployed', async () => {
+    const declared = { kind: 'declared', entry, item: { label: 'demo-coordinator', tooltip: 't', icon: 'x', status: 'Missing', object: { kind: 'Agent', name: 'demo-coordinator' }, file: '/w/demo/templates/agents.yaml', line: 4 } } as never;
+    new Dashboards(parts).openObject(declared);
+    const [panel] = recorded.panels;
+    expect(await body(panel)).toContain('Missing');
+    await press(panel, 'tab', 'live');
+    expect(shown(panel)).toContain('demo-coordinator');
+  });
+});
+
 describe("a Moot's page", () => {
   const withMoot = () => cluster.add(mootFor('moot-demo', NS));
 
@@ -405,5 +445,20 @@ describe('the crew page buttons of the one action set', () => {
     await press(panel, 'format', 'toml');
     await press(panel, 'tab', 'runtime');
     expect(shown()).toMatch(/Read-only|Cannot read what/);
+  });
+});
+
+describe("a Moot's events", () => {
+  it('reads only the namespace of the Moot, says when the account may not read them, and says a failure', async () => {
+    expect(await mootEvents(cluster as never, 'moot-demo')).toEqual({ events: [] });
+    expect(cluster.calls.filter((c) => c.path.includes('/events'))).toEqual([]);
+    await mootEvents(cluster as never, 'moot-demo', NS).catch(() => undefined);
+    const paths = cluster.calls.filter((c) => c.path.includes('events')).map((c) => c.path);
+    expect(paths).toHaveLength(1);
+    expect(paths[0]).toContain(`/api/v1/namespaces/${NS}/events?`);
+    const forbidden = { request: async () => { throw new KubeError('forbidden', 403); } };
+    expect(await mootEvents(forbidden as never, 'm', NS)).toEqual({ events: [], eventsNote: 'No permission to read events.' });
+    const broken = { request: async () => { throw new Error('socket closed'); } };
+    expect(await mootEvents(broken as never, 'm', NS)).toEqual({ events: [], eventsNote: 'Cannot read events: socket closed' });
   });
 });

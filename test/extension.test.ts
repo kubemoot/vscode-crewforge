@@ -417,7 +417,7 @@ describe('the inner loop in the extension', () => {
   });
 
   it('registers the Moot commands, with New Moot as the one way to make a Moot, and does nothing when the person cancels', async () => {
-    for (const id of ['crewforge.newMoot', 'crewforge.editMoot', 'crewforge.deleteMoot', 'crewforge.openMootPage', 'crewforge.createCrewHere', 'crewforge.deploySourceHere']) expect(recorded.commands.has(id), id).toBe(true);
+    for (const id of ['crewforge.newMoot', 'crewforge.editMoot', 'crewforge.deleteMoot', 'crewforge.openMootPage', 'crewforge.openObjectPage', 'crewforge.createCrewHere', 'crewforge.deploySourceHere']) expect(recorded.commands.has(id), id).toBe(true);
     for (const id of ['crewforge.createMoot', 'crewforge.applyMoot', 'crewforge.deploySource', 'crewforge.runDeployedScenario']) expect(recorded.commands.has(id), id).toBe(false);
     recorded.inputs.push(undefined);
     await run('crewforge.newMoot');

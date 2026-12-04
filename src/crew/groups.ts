@@ -6,8 +6,8 @@ export const GROUP_ORDER = ['agents', 'prompts', 'skills', 'models', 'rag', 'mcp
 export type Group = (typeof GROUP_ORDER)[number];
 
 /**
- * The groups of a live crew: the MCP Servers group is not one of them, since MCP servers are one kind of
- * tool and are listed in Tools. A crew's source tree keeps its own MCP Servers group, where they are added.
+ * The groups of a crew in either tree: the MCP Servers group is not one of them, since MCP servers are one kind of
+ * tool and are listed in Tools, in a crew source (where they are added) as in a live crew.
  */
 export const LIVE_ORDER: readonly Group[] = GROUP_ORDER.filter((g) => g !== 'mcp');
 

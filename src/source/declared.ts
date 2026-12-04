@@ -10,12 +10,14 @@ import { scriptForm, scriptName } from './scripts';
 import { crewOf, isKubemoot, type Manifest } from './manifests';
 
 /** The groups a crew source's declarations appear in, in tree order. */
-export type DeclaredSection = 'agents' | 'prompts' | 'skills' | 'models' | 'rag' | 'mcp' | 'tools' | 'policies' | 'notifications' | 'fitness';
+export type DeclaredSection = 'agents' | 'prompts' | 'skills' | 'models' | 'rag' | 'tools' | 'policies' | 'notifications' | 'fitness';
 
 /** One thing a source declares, ready to show, and where it starts in its file. */
 export interface DeclaredItem {
   label: string;
   description?: string;
+  /** The short status the tree row shows (Missing, Shared); the rest of the account is on the object's page. */
+  status?: string;
   tooltip: string;
   icon: string;
   /** A warning color for something named but not declared. */
@@ -52,7 +54,7 @@ type Obj = Manifest & { spec?: Record<string, unknown> };
 /**
  * What a crew source declares, read from its rendered objects: the Crew, its Agents
  * (role, capabilities), the PromptModules they compose (ADL or prose), Skills, MCP
- * servers, and fitness scenarios. `fitness` holds the fitness definitions found beside
+ * servers (listed under Tools with the tools the agents enable), and fitness scenarios. `fitness` holds the fitness definitions found beside
  * the chart as well as the rendered ones; `readText` finds each scenario's line.
  */
 export async function declarationsOf(located: Located[], fitness: Located[], readText: (file: string) => Promise<string>, scripts: string[] = []): Promise<Declarations> {
@@ -76,8 +78,7 @@ export async function declarationsOf(located: Located[], fitness: Located[], rea
       { section: 'skills', items: skills.map((s) => ({ label: s.name, description: `order ${s.order}`, tooltip: lines(`Skill ${s.name}`, `Order: ${s.order}`, s.description), icon: 'mortar-board', ...declared(s.object) })) },
       { section: 'models', items: relatedItems(related.models) },
       { section: 'rag', items: relatedItems(related.rag) },
-      { section: 'mcp', items: [...serversOf([...agents.map((a) => a.object as Obj), ...skills.map((s) => s.object as Obj)], ofKind('MCPServer'), declared), ...relatedItems(related.mcp)] },
-      { section: 'tools', items: toolItems(agents, at) },
+      { section: 'tools', items: [...serversOf([...agents.map((a) => a.object as Obj), ...skills.map((s) => s.object as Obj)], ofKind('MCPServer'), declared), ...relatedItems(related.mcp), ...toolItems(agents, at)] },
       { section: 'policies', items: relatedItems(related.policies) },
       { section: 'notifications', items: relatedItems(related.notifications) },
       { section: 'fitness', items: [...(await scenariosOf(fitness, readText)), ...scripts.map(scriptItem)] },
@@ -112,6 +113,7 @@ function relatedItem(r: Related, declared: (m: Manifest) => Pick<DeclaredItem, '
       tooltip: lines(head, `Why it is listed: ${r.reason}`, shared && sharedLine(r.sharedBy as string)),
       icon: shared ? 'globe' : 'warning',
       warn: !shared,
+      status: shared ? 'Shared' : 'Missing',
       line: 0,
     };
   }
@@ -148,7 +150,7 @@ function promptsOf(agents: AgentInfo[], modules: Obj[]): PromptModuleInfo[] {
 
 function promptItem(m: PromptModuleInfo): Omit<DeclaredItem, 'line'> {
   if (!m.object) {
-    return { label: m.name, description: `not in this source · ${usersText(m)}`, tooltip: missingPromptTooltip(m, 'this source does not declare it'), icon: 'warning', warn: true };
+    return { label: m.name, description: `not in this source · ${usersText(m)}`, tooltip: missingPromptTooltip(m, 'this source does not declare it'), icon: 'warning', status: 'Missing', warn: true };
   }
   return { label: m.name, description: promptLine(m), tooltip: promptTooltip(m), icon: m.form === 'ADL' ? 'symbol-structure' : 'symbol-text' };
 }
@@ -161,7 +163,7 @@ function serversOf(members: Obj[], servers: Obj[], at: (m: Manifest) => Pick<Dec
     return { label: s.metadata.name, description: reason, tooltip: `MCPServer ${s.metadata.name}: ${reason}`, icon: 'server-process', ...at(s) };
   });
   const have = new Set(servers.map((s) => s.metadata.name));
-  const elsewhere = [...named].filter((n) => !have.has(n)).map((n): DeclaredItem => ({ label: n, description: 'named, installed elsewhere', tooltip: `MCPServer ${n} is named by an agent or skill; this source does not install it.`, icon: 'server-process', line: 0 }));
+  const elsewhere = [...named].filter((n) => !have.has(n)).map((n): DeclaredItem => ({ label: n, description: 'named, installed elsewhere', tooltip: `MCPServer ${n} is named by an agent or skill; this source does not install it.`, icon: 'server-process', status: 'Installed elsewhere', line: 0 }));
   return [...declared, ...elsewhere].sort((a, b) => a.label.localeCompare(b.label));
 }
 

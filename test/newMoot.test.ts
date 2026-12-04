@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { KubeError, type KubeClient, type KubeTransport } from '../src/k8s/request';
-import { chooseMoot, promptNewMoot, NEW_MOOT } from '../src/moot/choose';
-import { createMoot, deleteMoot, patternProblem, secureMoot, waitForNamespace } from '../src/moot/newMoot';
+import { chooseMoot, NEW_MOOT } from '../src/moot/choose';
+import { deleteMoot, patternProblem } from '../src/moot/newMoot';
 import { FakeCluster, mootFor } from './fakeCluster';
 import { recorded, resetFake } from './vscodeFake';
 
@@ -30,51 +30,8 @@ class Scripted implements KubeTransport {
 const MOOTS = '/apis/kubemoot.ai/v1alpha1/moots';
 const ONE = `${MOOTS}/team-a`;
 const connection = (client: KubeTransport) => ({ source: '/k', context: 'lab', client: client as unknown as KubeClient });
-const made = (namespace?: string, conditions: unknown[] = []) => JSON.stringify({ metadata: { name: 'team-a' }, status: { ...(namespace ? { namespace } : {}), conditions } });
-const noPause = { pause: () => Promise.resolve() };
 
 beforeEach(resetFake);
-
-describe('createMoot', () => {
-  it('makes the cluster-scoped Moot with the secure defaults, and touches no namespace', async () => {
-    const api = new Scripted();
-    expect(await createMoot(api, 'team-a')).toEqual({ mootCreated: true });
-    expect(api.calls).toEqual([{ method: 'POST', path: MOOTS, body: secureMoot('team-a') }]);
-    expect(secureMoot('team-a')).toEqual({
-      apiVersion: 'kubemoot.ai/v1alpha1',
-      kind: 'Moot',
-      metadata: { name: 'team-a' },
-      spec: { door: { access: { allowAnonymous: false } }, memory: { personScope: { enabled: false } } },
-    });
-  });
-
-  it('carries the namespace pattern when one is given, and none when it is empty', async () => {
-    const api = new Scripted();
-    await createMoot(api, 'pilot', ' moot-* ');
-    expect((api.calls[0].body as { spec: unknown }).spec).toMatchObject({ namespacePattern: 'moot-*' });
-    await createMoot(api, 'pilot', '  ');
-    expect((api.calls[1].body as { spec: Record<string, unknown> }).spec).not.toHaveProperty('namespacePattern');
-  });
-
-  it('leaves an existing Moot as it is', async () => {
-    const there = new Scripted({ [`POST ${MOOTS}`]: 409 });
-    expect(await createMoot(there, 'team-a')).toEqual({ mootCreated: false });
-  });
-
-  it('says plainly when the account may not create Moots, and changes nothing', async () => {
-    const api = new Scripted({ [`POST ${MOOTS}`]: 403 });
-    await expect(createMoot(api, 'team-a')).rejects.toThrow(/may not create a Moot named team-a.*changed nothing/);
-    expect(api.calls.map((c) => `${c.method} ${c.path}`)).toEqual([`POST ${MOOTS}`]);
-  });
-
-  it('rethrows any other failure, and refuses a name that is not a Kubernetes name before any request', async () => {
-    await expect(createMoot(new Scripted({ [`POST ${MOOTS}`]: 500 }), 'team-a')).rejects.toThrow('refused');
-    const api = new Scripted();
-    await expect(createMoot(api, 'Bad Name')).rejects.toThrow('not a valid Kubernetes name');
-    await expect(createMoot(api, 'a'.repeat(64))).rejects.toThrow('not a valid Kubernetes name');
-    expect(api.calls).toEqual([]);
-  });
-});
 
 describe('patternProblem', () => {
   it.each([
@@ -109,49 +66,6 @@ describe('patternProblem', () => {
   });
 });
 
-describe('waitForNamespace', () => {
-  it('returns the namespace the operator made, reading again until it appears (a state, not a clock)', async () => {
-    const api = new Scripted();
-    api.bodies[`GET ${ONE}`] = [made(), made(), made('pilot')];
-    expect(await waitForNamespace(api, 'team-a', noPause)).toBe('pilot');
-    expect(api.calls).toHaveLength(3);
-  });
-
-  it('says what the operator refused, at once, with the reason', async () => {
-    const api = new Scripted();
-    api.bodies[`GET ${ONE}`] = [made(undefined, [{ type: 'NamespaceAvailable', status: 'False', reason: 'AlreadyExists', message: 'namespace x exists' }])];
-    await expect(waitForNamespace(api, 'team-a', noPause)).rejects.toThrow(/AlreadyExists: namespace x exists. Nothing was deployed/);
-    expect(api.calls).toHaveLength(1);
-  });
-
-  it('gives up after its reads as a safety net, saying the operator has not made the namespace', async () => {
-    const api = new Scripted({ [`GET ${ONE}`]: 404 });
-    await expect(waitForNamespace(api, 'team-a', { ...noPause, reads: 3 })).rejects.toThrow(/not set up yet.*nothing was deployed/);
-    expect(api.calls).toHaveLength(3);
-  });
-
-  it('names a refusal that carries no reason, and waits on the clock by default', async () => {
-    const refused = new Scripted();
-    refused.bodies[`GET ${ONE}`] = [made(undefined, [{ type: 'NamespaceAvailable', status: 'False' }])];
-    await expect(waitForNamespace(refused, 'team-a', noPause)).rejects.toThrow('cannot be set up: refused. Nothing');
-    const slow = new Scripted();
-    slow.bodies[`GET ${ONE}`] = [made(), made('pilot')];
-    expect(await waitForNamespace(slow, 'team-a', { intervalMs: 1 })).toBe('pilot');
-  });
-
-  it('pauses between reads for the interval it is given', async () => {
-    const pauses: number[] = [];
-    const api = new Scripted();
-    api.bodies[`GET ${ONE}`] = [made(), made('pilot')];
-    await waitForNamespace(api, 'team-a', { pause: (ms) => {
-        pauses.push(ms);
-        return Promise.resolve();
-      },
-      intervalMs: 250 });
-    expect(pauses).toEqual([250]);
-  });
-});
-
 describe('deleteMoot', () => {
   it('deletes only the Moot resource', async () => {
     const api = new Scripted();
@@ -164,36 +78,6 @@ describe('deleteMoot', () => {
     await expect(deleteMoot(new Scripted({ [`DELETE ${ONE}`]: 403 }), 'team-a')).rejects.toThrow(/may not delete the Moot team-a.*changed nothing/);
     await expect(deleteMoot(new Scripted({ [`DELETE ${ONE}`]: 500 }), 'team-a')).rejects.toThrow('refused');
     await expect(deleteMoot(new Scripted(), 'Bad Name')).rejects.toThrow('not a valid Kubernetes name');
-  });
-});
-
-describe('New Moot', () => {
-  it('asks for a name and a pattern, makes the Moot, waits for its namespace, and returns it', async () => {
-    const api = new Scripted();
-    api.bodies[`GET ${ONE}`] = [made('moot-team-a')];
-    recorded.inputs.push(' team-a ', 'moot-*');
-    expect(await promptNewMoot(connection(api), 'crew-x')).toBe('moot-team-a');
-    expect(recorded.inputOffers[0]).toBe('crew-x');
-    expect(recorded.info).toEqual(['Created the Moot team-a.']);
-    expect(api.calls.find((c) => c.method === 'POST')).toMatchObject({ path: MOOTS, body: { spec: { namespacePattern: 'moot-*' } } });
-  });
-
-  it('says an existing Moot was left as it is, and uses its namespace', async () => {
-    const api = new Scripted({ [`POST ${MOOTS}`]: 409 });
-    api.bodies[`GET ${ONE}`] = [made('team-a')];
-    recorded.inputs.push('team-a', '');
-    expect(await promptNewMoot(connection(api))).toBe('team-a');
-    expect(recorded.info).toEqual(['The Moot team-a already exists; CrewForge left it as it is.']);
-  });
-
-  it('stops on a cancelled name or pattern, or an invalid name, sending nothing', async () => {
-    const api = new Scripted();
-    expect(await promptNewMoot(connection(api))).toBeUndefined();
-    recorded.inputs.push('Bad Name');
-    expect(await promptNewMoot(connection(api))).toBeUndefined();
-    recorded.inputs.push('team-a', undefined);
-    expect(await promptNewMoot(connection(api))).toBeUndefined();
-    expect(api.calls).toEqual([]);
   });
 });
 
@@ -222,13 +106,11 @@ describe("Deploy's Moot pick", () => {
     expect(offered.map((i) => i.label)).toEqual(['pilot', 'team-b', NEW_MOOT]);
   });
 
-  it('continues with New Moot..., which names and makes a Moot, waits for its namespace and returns it', async () => {
-    const c = cluster();
-    c.bodies.set('/apis/kubemoot.ai/v1alpha1/moots/team-c', JSON.stringify({ metadata: { name: 'team-c' }, status: { namespace: 'team-c' } }));
+  it('continues with New Moot... by running the one New Moot flow, and asks to deploy again', async () => {
     recorded.quickPicks.push(pick(NEW_MOOT));
-    recorded.inputs.push('team-c', '');
-    expect(await chooseMoot(connection(c), 'Deploy demo', undefined)).toBe('team-c');
-    expect(c.calls.find((x) => x.method === 'POST')?.path).toBe('/apis/kubemoot.ai/v1alpha1/moots');
+    expect(await chooseMoot(connection(cluster()), 'Deploy demo', undefined)).toBeUndefined();
+    expect(recorded.executed.map((e) => e.id)).toEqual(['crewforge.newMoot']);
+    expect(recorded.info.at(-1)).toBe('Deploy again once the new Moot is Ready.');
   });
 
   it('stops when the pick is cancelled, and offers only New Moot... when the Moots cannot be listed', async () => {

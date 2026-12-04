@@ -2,7 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ACTION_SETS, CREW_ACTIONS, MOOT_ACTIONS, SOURCE_ACTIONS, primaries, type ObjectActions } from '../src/actionModel';
-import { crewButtons } from '../src/dashboard/crewPage';
+import { crewButtons, pageEnabled } from '../src/dashboard/crewPage';
+import { CrewTreeProvider } from '../src/views/crewTree';
+import { sourceContext } from '../src/views/sourceTree';
+import { enabledOn } from '../src/actionModel';
 import { actionBar } from '../src/dashboard/html';
 import { mootButtons } from '../src/dashboard/mootPage';
 
@@ -20,7 +23,7 @@ const command = (id: string) => manifest.contributes.commands.find((c) => c.comm
 
 /** The menu entries of a command in one view that show on the set's rows. */
 const entriesFor = (set: ObjectActions, id: string) =>
-  menu.filter((e) => e.command === id && e.when?.includes(`view == ${set.view}`) && e.when.includes(set.rows.replace(/^\^/, '^')));
+  menu.filter((e) => e.command === id && e.when?.includes(`view == ${set.view}`) && (e.when.includes(set.rows) || set.actions.some((a) => a.command === id && a.enabledOn && e.when?.includes(a.enabledOn))));
 
 describe('one action set per object, in the menu and on the page', () => {
   for (const [kind, set] of Object.entries(ACTION_SETS)) {
@@ -35,7 +38,10 @@ describe('one action set per object, in the menu and on the page', () => {
 
       it('greys an action where it cannot run, with the enablement the table states', () => {
         for (const a of set.actions) {
-          if (a.enabledOn) expect(command(a.command)?.enablement, a.command).toContain(a.enabledOn.replace(/^\^/, '^'));
+          if (!a.enabledOn) continue;
+          // Greyed by the command's enablement, or kept off the menu by the entry's own condition.
+          const kept = command(a.command)?.enablement?.includes(a.enabledOn) || entriesFor(set, a.command).every((e) => e.when?.includes(a.enabledOn as string));
+          expect(kept, a.command).toBe(true);
         }
       });
 
@@ -109,5 +115,46 @@ describe('the pages offer the same actions under the same names', () => {
   it('shows no reason text for an action that can run', () => {
     const html = actionBar(mootButtons({ object: {} as never, crews: [{ namespace: 'a', name: 'b' }] as never }));
     expect(html).not.toContain('class="reason"');
+  });
+});
+
+describe('page enablement is derived from the table, not coded beside it', () => {
+  const crew = { name: 'lab', namespace: 'team-a', ready: true, phase: 'Ready' };
+
+  it('greys a Moot action exactly where its tree row would not offer it, for every Moot state', () => {
+    const tree = new CrewTreeProvider();
+    for (const object of [true, false]) {
+      for (const crews of [[], [crew]]) {
+        const group = { namespace: 'team-a', crews, ...(object ? { moot: { name: 'team-a', namespace: 'team-a', ready: true, conditions: [] } } : {}) };
+        const ctx = tree.getTreeItem({ kind: 'namespace', group } as never).contextValue as string;
+        for (const button of mootButtons({ object: object ? ({} as never) : undefined, crews: crews as never })) {
+          const def = MOOT_ACTIONS.actions.find((a) => (a.page ?? a.command) === button.action);
+          if (def) expect(button.disabled === undefined, `${button.action} on ${ctx}`).toBe(enabledOn(def, ctx));
+        }
+      }
+    }
+  });
+
+  /** What the table offers a crew page button on the source row and the crew row of one state. */
+  function offered(action: string, sourceCtx?: string, crewCtx?: string): boolean {
+    const defs = [[SOURCE_ACTIONS, sourceCtx], [CREW_ACTIONS, crewCtx]] as const;
+    return defs.some(([set, ctx]) => ctx !== undefined && set.actions.some((a) => (a.page ?? a.command) === action && enabledOn(a, ctx)));
+  }
+
+  it('greys a crew action exactly where the table leaves it off the source and crew rows, for every state', () => {
+    const entry = { source: { kind: 'helm', root: '/w', label: 'w' }, crewName: 'lab' } as never;
+    const states = [true, false].flatMap((hasSource) => [undefined, 'helm', 'flux'].flatMap((channel) => [false, true].map((running) => ({ hasSource, channel, running }))));
+    for (const { hasSource, channel, running } of states) {
+      const labels = channel === 'flux' ? { 'helm.toolkit.fluxcd.io/name': 'lab' } : {};
+      const deployment = channel ? { namespace: 'team-a', channel, crew: { ...crew, labels } } : undefined;
+      const v = { source: hasSource ? entry : undefined, deployment, fitnessRunning: running, title: 'lab', context: 'ctx', drift: [] } as never;
+      const sourceCtx = hasSource ? sourceContext('helm', { text: '', changed: false, deployed: deployment !== undefined }, running) : undefined;
+      const crewCtx = deployment ? (channel === 'flux' ? 'crew-flux' : 'crew') + (running ? '-running' : '') : undefined;
+      for (const button of crewButtons(v).filter((b) => !['refresh', 'selectContext'].includes(b.action))) {
+        const expected = offered(button.action, sourceCtx, crewCtx);
+        expect(button.disabled === undefined, `${button.action} source=${hasSource} ${channel} running=${running}`).toBe(expected);
+        expect(pageEnabled(v, button.action)).toBe(expected);
+      }
+    }
   });
 });

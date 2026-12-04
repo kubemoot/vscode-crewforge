@@ -107,7 +107,7 @@ describe('the templates of Add <Kind>', () => {
   });
 
   it('find the labels helper a chart defines', () => {
-    expect(labelsHelperIn('{{- define "homelab-pilot-crew.labels" -}}\nx\n{{- end }}')).toBe('homelab-pilot-crew.labels');
+    expect(labelsHelperIn('{{- define "demo-crew.labels" -}}\nx\n{{- end }}')).toBe('demo-crew.labels');
     expect(labelsHelperIn('{{- define "x.name" -}}')).toBeUndefined();
     expect(fileName('RAGSource', 'docs')).toBe('ragsource-docs.yaml');
   });

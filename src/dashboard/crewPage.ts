@@ -1,7 +1,9 @@
 import { canAnswer, capacityLine, retentionLines } from '../k8s/crewState';
 import type { CrewSummary } from '../k8s/crews';
 import { GROUPS } from '../crew/groups';
-import { CREW_ACTIONS, mergedActions, SOURCE_ACTIONS, type ActionDef } from '../actionModel';
+import { CREW_ACTIONS, enabledOn, mergedActions, SOURCE_ACTIONS, type ActionDef, type ObjectActions } from '../actionModel';
+import { crewContext } from '../views/crewTree';
+import { sourceContext } from '../views/sourceTree';
 import { ACTIONS, HEADINGS, TERMS } from '../definitions';
 import { chartVersionBanner } from '../source/normalize';
 import { META_SEPARATOR } from '../webview/render';
@@ -43,31 +45,51 @@ function reasons(v: CrewVitals): { noSource?: string; notDeployed?: string; flux
 const MORE_ORDER = ['redeploy', 'revision', 'follow', 'fitness', 'fitnessDashboard', 'memory', 'lint', 'rename', 'undeploy', 'removeFromList', 'deleteFiles'];
 
 /**
+ * Whether the table lets an action run on this crew: the Crew Sources set is judged on the context value the
+ * source row would have, the deployed crew's set on the context value its row would have, so a page and the
+ * tree menus cannot differ. An action is available when either object offers it.
+ */
+export function pageEnabled(v: CrewVitals, page: string): boolean {
+  const running = v.fitnessRunning;
+  const sourceCtx = v.source ? sourceContext(v.source.source.kind, { text: '', changed: (v.drift ?? []).length > 0, deployed: v.deployment !== undefined }, running) : undefined;
+  const busy = running ? '-running' : '';
+  const crewCtx = v.deployment ? crewContext(v.deployment.crew) + busy : undefined;
+  const offers = (set: ObjectActions, ctx?: string) => ctx !== undefined && set.actions.some((a) => a.page === page && enabledOn(a, ctx));
+  return offers(SOURCE_ACTIONS, sourceCtx) || offers(CREW_ACTIONS, crewCtx);
+}
+
+/** The words for why an action is not available now: the first thing that blocks it, in the page's own terms. */
+function whyNot(r: ReturnType<typeof reasons>, page: string): string {
+  const byPage: Record<string, (string | undefined)[]> = {
+    deploy: [r.noSource],
+    ask: [r.notDeployed],
+    redeploy: [r.noSource, r.notDeployed, r.flux],
+    revision: [r.notDeployed, r.flux],
+    follow: [r.notDeployed, r.notFlux],
+    fitness: [r.notDeployed, r.noSource, r.running],
+    fitnessDashboard: [r.notDeployed],
+    memory: [r.notDeployed],
+    lint: [r.noSource],
+    rename: [r.noSource],
+    undeploy: [r.notDeployed, r.flux],
+    removeFromList: [r.noSource],
+    deleteFiles: [r.noSource],
+  };
+  return blocked(...(byPage[page] ?? [])) ?? 'Not available for this crew now.';
+}
+
+/**
  * The crew page's buttons: the crew's one action set (the Crew Sources actions and the deployed crew's actions, each
- * under its one name), the primary ones as buttons and the rest in More. An action that does not apply stays,
+ * under its one name), the primary ones as buttons and the rest in More. An action the table does not enable here stays,
  * greyed, with the reason as text beside it.
  */
 export function crewButtons(v: CrewVitals): ButtonSpec[] {
   const r = reasons(v);
-  const why: Record<string, string | undefined> = {
-    deploy: r.noSource,
-    ask: r.notDeployed,
-    redeploy: blocked(r.noSource, r.notDeployed, r.flux),
-    revision: blocked(r.notDeployed, r.flux),
-    follow: blocked(r.notDeployed, r.notFlux),
-    fitness: blocked(r.notDeployed, r.noSource, r.running),
-    fitnessDashboard: r.notDeployed,
-    memory: r.notDeployed,
-    lint: r.noSource,
-    rename: r.noSource,
-    undeploy: blocked(r.notDeployed, r.flux),
-    removeFromList: r.noSource,
-    deleteFiles: r.noSource,
-  };
   const actions = mergedActions(SOURCE_ACTIONS, CREW_ACTIONS);
   const ordered = [...actions.filter((a) => a.primary), ...MORE_ORDER.map((id) => actions.find((a) => a.page === id)).filter((a): a is ActionDef => a !== undefined)];
+  const disabled = (a: ActionDef) => (a.page && !pageEnabled(v, a.page) ? whyNot(r, a.page) : undefined);
   return [
-    ...ordered.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: pageTitle(a.page), disabled: why[a.page ?? ''], primary: a.primary })),
+    ...ordered.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: pageTitle(a.page), disabled: disabled(a), primary: a.primary })),
     { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage },
     ...(v.deploymentError ? [SELECT_CONTEXT_BUTTON] : []),
   ];
@@ -98,7 +120,36 @@ function deploymentSection(v: CrewVitals): string {
     const why = v.deploymentError ? `Cannot tell where it is deployed: ${v.deploymentError}` : `Not deployed in ${v.context}.`;
     return section('Deployment', note(why));
   }
-  return section('Deployment', facts([...whereRows(v), ...whenRows(v)]));
+  return section('Deployment', facts([...whereRows(v), ...whenRows(v)])) + fluxSection(v);
+}
+
+const FLUX_WORDS: Record<string, string> = { True: 'ready', False: 'failed' };
+
+/** One word for how Flux stands: suspended, ready, failed, or reconciling. */
+const fluxWord = (f: NonNullable<CrewVitals['flux']>): string => (f.suspended ? 'suspended' : (FLUX_WORDS[f.ready] ?? 'reconciling'));
+
+/** What the comparison with the source says, in a phrase. */
+function driftWords(drift: CrewVitals['drift'], differing: number): string {
+  if (!drift) return 'not compared';
+  return differing ? `${differing} of ${drift.length} objects differ from the source` : 'none, the deployment matches its source';
+}
+
+/** How Flux stands with a Flux-managed crew: ready, revision, the last attempt, and drift from the source. */
+function fluxSection(v: CrewVitals): string {
+  if (v.deployment?.channel !== 'flux') return '';
+  if (v.fluxError) return section('Flux', note(`Cannot read the HelmRelease: ${v.fluxError}`));
+  if (!v.flux) return section('Flux', note('No HelmRelease is named on this crew.'));
+  const f = v.flux;
+  const differing = (v.drift ?? []).filter((d) => d.state !== 'in-sync').length;
+  const drift = driftWords(v.drift, differing);
+  return section('Flux', facts([
+    ['HelmRelease', `${f.ref.namespace}/${f.ref.name}`],
+    ['State', fluxWord(f)],
+    ['Revision', f.revision],
+    ['Last attempt', f.current ? 'applied the latest spec' : 'has not acted on the latest spec yet'],
+    ['Message', f.message || undefined],
+    ['Drift', drift],
+  ]));
 }
 
 function whereRows(v: CrewVitals): [string, Shown][] {

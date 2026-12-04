@@ -207,7 +207,7 @@ function agentObj(name: string, role: string, ready: boolean) {
 
 const pageEntry: SourceEntry = { source: { kind: 'helm', root: '/w/helpdesk', label: 'helpdesk' }, identity: { id: 'local:helpdesk' }, crewName: 'helpdesk', chart: { name: 'helpdesk', version: '0.2.2', appVersion: '1.0', description: '' } };
 const deps: VitalsDeps = {
-  context: () => 'homelab',
+  context: () => 'primary',
   deploymentOf: async (e) => ({ kind: 'deployment', entry: e, deployment: { namespace: 'crew-helpdesk', crew: crew(), channel: 'helm', release: 'helpdesk', linked: true } }),
   liveCrew: async () => crew(),
   located: async () => [{ manifest: obj('Crew', 'helpdesk', 'default', { description: 'Answers questions.' }), file: '/w/helpdesk/templates/crew.yaml', line: 0 }],
@@ -239,7 +239,7 @@ describe('the dashboard pages', () => {
     const zip = fs.readFileSync(path.join(__dirname, 'fixtures', 'memory-export.zip'));
     const report = parseReport(fs.readFileSync(path.join(__dirname, 'fixtures', 'memory-report.json'), 'utf8'))!;
     const live = obj('Agent', 'helpdesk-k8s', 'crew-helpdesk', {});
-    const connection = { context: 'homelab', source: 'kubeconfig', crewforge: '0.97.0', kubernetes: 'v1.34', kubemoot: { version: '0.96.0', namespace: 'kubemoot' } } as never;
+    const connection = { context: 'primary', source: 'kubeconfig', crewforge: '0.97.0', kubernetes: 'v1.34', kubemoot: { version: '0.96.0', namespace: 'kubemoot' } } as never;
     const pages: Record<string, string> = {
       crew: renderCrewPage(deployed),
       crewNone: renderCrewPage(none),
@@ -255,8 +255,8 @@ describe('the dashboard pages', () => {
       overviewDown: renderOverview({ connection: { ...(connection as object), unreachable: true } as never, rows: [] }),
       fitness: renderFitnessPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', runs: [suite, single], selected: suite, controls: { suspend: true, cancel: true }, iterations: [], xlsxUrl: 'http://d/x', dashboardRunUrl: 'http://d/f' }),
       fitnessSingle: renderFitnessPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', runs: [single], selected: single, controls: { suspend: true, cancel: true }, iterations: [], error: 'cannot read' }),
-      memory: renderMemoryPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', context: 'homelab', parsed: parseExport(zip), report }),
-      memoryFailed: renderMemoryPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', context: 'homelab', error: 'no', contextProblem: true }),
+      memory: renderMemoryPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', context: 'primary', parsed: parseExport(zip), report }),
+      memoryFailed: renderMemoryPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', context: 'primary', error: 'no', contextProblem: true }),
     };
     for (const [name, html] of Object.entries(pages)) expect(controlsWithoutTooltip(parse(html)), name).toEqual([]);
   });

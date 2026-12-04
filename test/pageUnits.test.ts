@@ -2,10 +2,10 @@ import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { eventsPath, parseEvents, readEvents, renderConditions, renderEvents, renderRelated } from '../src/dashboard/describe';
 import { MOOT_TABS, mootButtons, mootLiveBody, mootRuntimeBody, renderMootOverview, renderMootPage, type MootView } from '../src/dashboard/mootPage';
-import { grafanaPanels, parsePods, parseUsage, readRuntime, renderRuntime, runsFor, runtimeOrError } from '../src/dashboard/runtime';
+import { AGENT_LABEL, parsePods, parseUsage, readOwners, readRuntime, renderRuntime, runsFor, runtimeOrError } from '../src/dashboard/runtime';
 import { KubeError, type KubeTransport } from '../src/k8s/request';
 import { kubeconfigStartDir } from '../src/k8s/kubeconfig';
-import { behindUpstream, staleMessage } from '../src/source/staleCheckout';
+import { behindUpstream, FETCH_DEADLINE_MS, staleMessage } from '../src/source/staleCheckout';
 import type { Exec } from '../src/source/render';
 import { withDeadline } from '../src/views/deadline';
 
@@ -44,6 +44,18 @@ describe('the stale-checkout check reads git state', () => {
     expect(seen[0].args).toContain('http.lowSpeedTime=15');
   });
 
+  it('judges by the remote-tracking branch git already has when the fetch never answers', async () => {
+    vi.useFakeTimers();
+    const exec: Exec = async (_cmd, args) => {
+      if (args.includes('fetch')) return new Promise(() => undefined);
+      return args.includes('rev-list') ? reply(0, '2') : reply(0, 'origin/main');
+    };
+    const behind = behindUpstream(exec, '/w');
+    await vi.advanceTimersByTimeAsync(FETCH_DEADLINE_MS + 10);
+    expect(await behind).toEqual({ upstream: 'origin/main', commits: 2 });
+    vi.useRealTimers();
+  });
+
   it('words the warning with the count, singular or plural', () => {
     expect(staleMessage('demo', { upstream: 'origin/main', commits: 1 })).toContain('demo is 1 commit behind origin/main');
     expect(staleMessage('demo', { upstream: 'origin/main', commits: 4 })).toContain('4 commits behind');
@@ -69,15 +81,23 @@ describe('withDeadline is a safety net', () => {
 });
 
 describe('Select Kubeconfig File starts where the kubeconfig lives', () => {
+  const there = () => true;
+
   it('uses the folder of the first KUBECONFIG entry, skipping blanks', () => {
     const list = ['', '/data/k/one.yaml', '/other/two.yaml'].join(path.delimiter);
-    expect(kubeconfigStartDir({ KUBECONFIG: list }, '/home/p')).toBe('/data/k');
-    expect(kubeconfigStartDir({ KUBECONFIG: '~/cfg/config' }, '/home/p')).toBe('/home/p/cfg');
+    expect(kubeconfigStartDir({ KUBECONFIG: list }, '/home/p', there)).toBe('/data/k');
+    expect(kubeconfigStartDir({ KUBECONFIG: '~/cfg/config' }, '/home/p', there)).toBe('/home/p/cfg');
   });
 
   it('falls back to ~/.kube without a usable KUBECONFIG', () => {
-    expect(kubeconfigStartDir({}, '/home/p')).toBe(path.join('/home/p', '.kube'));
-    expect(kubeconfigStartDir({ KUBECONFIG: ' ' + path.delimiter + ' ' }, '/home/p')).toBe(path.join('/home/p', '.kube'));
+    expect(kubeconfigStartDir({}, '/home/p', there)).toBe(path.join('/home/p', '.kube'));
+    expect(kubeconfigStartDir({ KUBECONFIG: ' ' + path.delimiter + ' ' }, '/home/p', there)).toBe(path.join('/home/p', '.kube'));
+  });
+
+  it('falls back to the home folder when the wanted folder does not exist', () => {
+    expect(kubeconfigStartDir({ KUBECONFIG: '/gone/k.yaml' }, '/home/p', () => false)).toBe('/home/p');
+    expect(kubeconfigStartDir({}, '/home/p', (dir) => dir === '/home/p')).toBe('/home/p');
+    expect(kubeconfigStartDir({}, '/', undefined)).toBeTypeOf('string');
   });
 });
 
@@ -85,7 +105,7 @@ const pods = JSON.stringify({
   items: [
     { metadata: { name: 'moot-b', labels: { 'kubemoot.ai/crew': 'lab' } }, status: { phase: 'Running', containerStatuses: [{ name: 'app', ready: true, restartCount: 2 }, { name: 'side' }] } },
     { metadata: { name: 'agent-a', labels: { 'kubemoot.ai/crew': 'lab' } }, status: { phase: 'Pending' } },
-    { metadata: { name: 'lab-xyz', ownerReferences: [{ name: 'lab' }] } },
+    { metadata: { name: 'lab-xyz', ownerReferences: [{ kind: 'ReplicaSet', name: 'rs' }] } },
     { metadata: { name: 'unrelated', labels: { 'kubemoot.ai/crew': 'other' } } },
     {},
   ],
@@ -93,19 +113,49 @@ const pods = JSON.stringify({
 const usage = JSON.stringify({ items: [{ metadata: { name: 'moot-b' }, containers: [{ name: 'app', usage: { cpu: '5m', memory: '20Mi' } }, {}] }, {}] });
 
 describe('the Runtime tab reads what an object runs', () => {
-  it('matches pods to a crew by label, a Moot to every pod, anything else by name, owner or label', () => {
+  const agent = { kind: 'Agent', name: 'lab-coordinator', namespace: 'n' };
+  const index = new Map([
+    ['ReplicaSet/rs-1', [{ kind: 'Deployment', name: 'dep-1' }]],
+    ['Deployment/dep-1', [{ kind: 'Agent', name: 'lab-coordinator' }]],
+    ['StatefulSet/sts-1', [{ kind: 'Agent', name: 'other' }]],
+  ]);
+
+  it('matches a crew by its label, a Moot to every pod, and never by how a pod is named', () => {
     expect(runsFor({ metadata: { labels: { 'kubemoot.ai/crew': 'lab' } } }, { kind: 'Crew', name: 'lab', namespace: 'n' })).toBe(true);
     expect(runsFor({}, { kind: 'Crew', name: 'lab', namespace: 'n' })).toBe(false);
     expect(runsFor({}, { kind: 'Moot', name: 'm', namespace: 'n' })).toBe(true);
-    expect(runsFor({ metadata: { name: 'lab-1' } }, { kind: 'Agent', name: 'lab', namespace: 'n' })).toBe(true);
-    expect(runsFor({ metadata: { name: 'x', labels: { app: 'lab' } } }, { kind: 'Agent', name: 'lab', namespace: 'n' })).toBe(true);
-    expect(runsFor({ metadata: { name: 'x', ownerReferences: [{ name: 'lab' }] } }, { kind: 'Agent', name: 'lab', namespace: 'n' })).toBe(true);
-    expect(runsFor({ metadata: { name: 'x' } }, { kind: 'Agent', name: 'lab', namespace: 'n' })).toBe(false);
+    expect(runsFor({ metadata: { name: 'lab-coordinator-7d9', labels: { app: 'lab-coordinator' } } }, agent)).toBe(false);
+  });
+
+  it('matches an agent by its label, or by the owner chain Pod, ReplicaSet, Deployment, Agent', () => {
+    expect(runsFor({ metadata: { labels: { [AGENT_LABEL]: 'lab-coordinator' } } }, agent)).toBe(true);
+    expect(runsFor({ metadata: { ownerReferences: [{ kind: 'ReplicaSet', name: 'rs-1' }] } }, agent, index)).toBe(true);
+    expect(runsFor({ metadata: { ownerReferences: [{ kind: 'StatefulSet', name: 'sts-1' }] } }, agent, index)).toBe(false);
+    expect(runsFor({ metadata: { ownerReferences: [{ kind: 'ReplicaSet', name: 'rs-1' }] } }, agent)).toBe(false);
+    expect(runsFor({ metadata: { ownerReferences: [{ kind: 'Agent', name: 'lab-coordinator' }] } }, agent)).toBe(true);
+    const loop = new Map([['ReplicaSet/a', [{ kind: 'ReplicaSet', name: 'a' }]]]);
+    expect(runsFor({ metadata: { ownerReferences: [{ kind: 'ReplicaSet', name: 'a' }] } }, agent, loop)).toBe(false);
+  });
+
+  it('reads the owners of a namespace from its workloads, and leaves out one this account may not read', async () => {
+    const client = {
+      request: async (_m: string, p: string) => {
+        if (p.endsWith('/replicasets')) return JSON.stringify({ items: [{ metadata: { name: 'rs-1', ownerReferences: [{ kind: 'Deployment', name: 'dep-1' }] } }, {}] });
+        if (p.endsWith('/deployments')) throw new KubeError('forbidden', 403);
+        return '{}';
+      },
+    } as unknown as KubeTransport;
+    const owners = await readOwners(client, 'n');
+    expect(owners.get('ReplicaSet/rs-1')).toEqual([{ kind: 'Deployment', name: 'dep-1' }]);
+    expect(owners.has('Deployment/dep-1')).toBe(false);
+    const broken = { request: async () => { throw new Error('socket'); } } as unknown as KubeTransport;
+    await expect(readOwners(broken, 'n')).rejects.toThrow('socket');
   });
 
   it('lists pods sorted by name with their containers, and tolerates missing fields', () => {
     const rows = parsePods(pods, { kind: 'Moot', name: 'm', namespace: 'n' });
     expect(rows.map((r) => r.name)).toEqual(['', 'agent-a', 'lab-xyz', 'moot-b', 'unrelated']);
+    expect(parsePods(pods, { kind: 'Agent', name: 'lab', namespace: 'n' }, new Map([['ReplicaSet/rs', [{ kind: 'Agent', name: 'lab' }]]])).map((r) => r.name)).toEqual(['lab-xyz']);
     expect(rows.find((r) => r.name === 'moot-b')?.containers).toEqual([{ name: 'app', ready: true, restarts: 2 }, { name: 'side', ready: false, restarts: 0 }]);
     expect(rows.find((r) => r.name === '')?.phase).toBe('Unknown');
     expect(parsePods('{}', { kind: 'Moot', name: 'm', namespace: 'n' })).toEqual([]);
@@ -153,7 +203,6 @@ describe('the Runtime tab reads what an object runs', () => {
     expect(renderRuntime(await readRuntime(client(new KubeError('x', 403)), target), target)).toContain('Usage is unavailable');
     expect(renderRuntime({ pods: [], metrics: true, events: [] }, target)).toContain('No pods found for lab.');
     expect(renderRuntime({ error: '<b>no</b>' }, target)).toContain('Cannot read what lab runs: &lt;b&gt;no&lt;/b&gt;');
-    expect(grafanaPanels(target)).toBeUndefined();
   });
 });
 
@@ -209,6 +258,12 @@ describe("a Moot's page", () => {
     const bare = renderMootPage(view({ summary: undefined, object: undefined, crews: [] }));
     for (const text of ['Starting', 'not up yet', 'Kubernetes tokens', 'No crews in this Moot yet.']) expect(bare).toContain(text);
     expect(renderMootOverview(view({ error: '<boom>' }))).toContain('Cannot read the Moot team-a: &lt;boom&gt;');
+  });
+
+  it('says why the events are missing instead of leaving the section out', () => {
+    const html = renderMootOverview(view({ eventsNote: 'No permission to read events.' }));
+    expect(html).toContain('No permission to read events.');
+    expect(html).not.toContain('No recent events.');
   });
 
   it('greys what cannot run, with the reason', () => {

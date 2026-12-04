@@ -254,11 +254,11 @@ describe('createCrewCommand', () => {
 
   it('asks for the display name, then suggests the Kubernetes name from it, editable', async () => {
     recorded.workspaceFolders = [{ name: 'crews', uri: Uri.file('/w') }];
-    recorded.inputs.push('  Homelab Health Guide ', 'health-guide');
+    recorded.inputs.push('  Help Desk Guide ', 'health-guide');
     recorded.quickPicks.push(first, first);
     await run();
-    expect(recorded.inputOffers).toEqual([undefined, 'homelab-health-guide']);
-    expect(ran[0].args.slice(0, 4)).toEqual(['create', 'health-guide', '--display-name', 'Homelab Health Guide']);
+    expect(recorded.inputOffers).toEqual([undefined, 'help-desk-guide']);
+    expect(ran[0].args.slice(0, 4)).toEqual(['create', 'health-guide', '--display-name', 'Help Desk Guide']);
     expect(created).toEqual(['/w/health-guide']);
   });
 

@@ -262,6 +262,15 @@ describe('MootCommands', () => {
       expect(ran.filter((r) => r.command === 'kubectl')).toHaveLength(1);
     });
 
+    it('refuses an edit that changes metadata.name, which would apply a different Moot', async () => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot(undefined));
+      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: other\nspec: {}\n';
+      recorded.infoAnswers.push('Apply');
+      expect(await commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).toBeUndefined();
+      expect(recorded.errors.at(-1)).toContain('metadata.name stays team-a');
+      expect(ran.filter((r) => r.command === 'kubectl')).toHaveLength(0);
+    });
+
     it('asks for the name when none is given', async () => {
       api.answers[BY_NAME] = JSON.stringify(liveMoot(undefined));
       recorded.inputs.push('team-a');

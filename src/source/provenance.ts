@@ -34,7 +34,7 @@ export interface Provenance {
 const VERSION_AT = /v?\d+\.\d+\.\d+/y;
 
 /**
- * Splits helm.sh/chart ("homelab-pilot-crew-0.45.1-rc.0") into its name and version: the
+ * Splits helm.sh/chart ("demo-crew-0.45.1-rc.0") into its name and version: the
  * version starts after the first hyphen that a version follows, past the first character.
  * A label with a line break has no version. Linear time: each hyphen is tried once.
  */

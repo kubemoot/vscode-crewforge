@@ -207,6 +207,23 @@ describe('renderCrewPage', () => {
     expect(crewButtons(flux).find((b) => b.action === 'undeploy')?.disabled).toBe('Flux manages this crew; change it through git.');
   });
 
+  it('shows how Flux stands on the Overview of a Flux crew, and says when it cannot be read', async () => {
+    const fluxDeploy = async (e: SourceEntry) => ({ kind: 'deployment' as const, entry: e, deployment: { namespace: 'n', crew: crew(), channel: 'flux' as const, linked: true } });
+    const state = { ref: { name: 'demo', namespace: 'flux-system' }, ready: 'False', message: 'upgrade failed', current: false, suspended: false, revision: '0.5.0', values: {}, hasValuesFrom: false };
+    const html = renderCrewPage(await vitals({ deploymentOf: fluxDeploy, flux: async () => state }));
+    for (const text of ['flux-system/demo', 'failed', '0.5.0', 'has not acted on the latest spec yet', 'upgrade failed', 'not compared']) expect(html).toContain(text);
+    expect(renderCrewPage(await vitals({ deploymentOf: fluxDeploy, flux: async () => ({ ...state, ready: 'True', current: true }) }))).toContain('applied the latest spec');
+    expect(renderCrewPage(await vitals({ deploymentOf: fluxDeploy, flux: async () => ({ ...state, suspended: true }) }))).toContain('suspended');
+    expect(renderCrewPage(await vitals({ deploymentOf: fluxDeploy, flux: async () => ({ ...state, ready: 'Unknown' }) }))).toContain('reconciling');
+    expect(renderCrewPage(await vitals({ deploymentOf: fluxDeploy, flux: async () => undefined }))).toContain('No HelmRelease is named on this crew.');
+    const failed = renderCrewPage(await vitals({ deploymentOf: fluxDeploy, flux: async () => Promise.reject(new Error('boom')) }));
+    expect(failed).toContain('Cannot read the HelmRelease: boom');
+    expect(renderCrewPage(await vitals())).not.toContain('HelmRelease');
+    const drift = [{ kind: 'Agent', name: 'a', state: 'changed' as const, paths: ['spec.x'] }, { kind: 'Agent', name: 'b', state: 'in-sync' as const, paths: [] }];
+    expect(renderCrewPage(await vitals({ deploymentOf: async (e) => ({ ...(await fluxDeploy(e)), drift }), flux: async () => state }))).toContain('1 of 2 objects differ from the source');
+    expect(renderCrewPage(await vitals({ deploymentOf: async (e) => ({ ...(await fluxDeploy(e)), drift: [drift[1]] }), flux: async () => state }))).toContain('none, the deployment matches its source');
+  });
+
   it('shows a live crew without a source, and every failure as text', async () => {
     const v = await gatherVitals(
       { crew: crew({ ready: false, phase: 'Pending', message: '<script>alert(1)</script>', conditions: [{ type: 'Ready', status: 'False' }] }) },
@@ -226,7 +243,8 @@ describe('renderCrewPage', () => {
     expect(html).not.toContain('Discussions (Kubemoot)');
     expect(html).toContain('No failed turns or agent failures saved.');
     expect(html).toContain('badge warn');
-    expect(enabled(v)).toEqual(['ask', 'revision', 'fitnessDashboard', 'memory', 'undeploy', 'refresh']);
+    // The tree cannot know whether a live crew has a source, so its menu offers Redeploy and Run Fitness, and so does the page; the command says what is missing.
+    expect(enabled(v)).toEqual(['ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'undeploy', 'refresh']);
   });
 
   it('says when it cannot tell where the crew is deployed, and when the source failed to render', async () => {

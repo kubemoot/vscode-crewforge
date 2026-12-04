@@ -156,3 +156,30 @@ describe('Remove from List', () => {
     expect(list.roots()).toEqual(['/w/crews/alpha']);
   });
 });
+
+describe('listing the files under a folder outside the workspace', () => {
+  it('reads the disk, finds charts and YAML at any depth, and skips dependencies, git files, build output and symlinks', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { listFilesUnder } = await import('../src/source/walk');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-walk-'));
+    const put = (rel: string, text = 'x: 1\n') => {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), text);
+    };
+    put('chart/Chart.yaml');
+    put('chart/templates/crew.yaml');
+    put('bundle/a.yml');
+    put('bundle/notes.txt');
+    put('node_modules/p/Chart.yaml');
+    put('.git/x.yaml');
+    put('dist/y.yaml');
+    fs.symlinkSync(path.join(root, 'bundle'), path.join(root, 'link'));
+    const found = await listFilesUnder(root);
+    expect(found.charts).toEqual([path.join(root, 'chart', 'Chart.yaml')]);
+    expect(found.yamls).toEqual([path.join(root, 'bundle', 'a.yml'), path.join(root, 'chart', 'templates', 'crew.yaml')]);
+    expect(await listFilesUnder(path.join(root, 'missing'))).toEqual({ charts: [], yamls: [] });
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+});

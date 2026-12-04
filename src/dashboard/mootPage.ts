@@ -1,4 +1,4 @@
-import { MOOT_ACTIONS } from '../actionModel';
+import { enabledOn, MOOT_ACTIONS, mootContext } from '../actionModel';
 import { ACTIONS } from '../definitions';
 import type { CrewSummary } from '../k8s/crews';
 import { plainStatus } from '../k8s/crewState';
@@ -23,22 +23,25 @@ export interface MootView {
   crews: CrewSummary[];
   context: string;
   events: EventRow[];
+  /** Why the events are not shown: no permission to read them, or the read failed. */
+  eventsNote?: string;
   /** Why the Moot could not be read, in words. */
   error?: string;
 }
 
-/** The Moot's page buttons: its action set, Ask as the primary one, an unavailable action greyed with its reason as text. */
-export function mootButtons(v: Pick<MootView, 'object' | 'crews'>): ButtonSpec[] {
+/** Why a Moot action is not available: the Moot object or its crews are missing. */
+function mootWhy(v: Pick<MootView, 'object' | 'crews'>, page: string): string {
   const noObject = 'The operator has not made this Moot yet, so there is no manifest to change or delete.';
   const noCrews = 'This Moot has no crews yet.';
-  const why: Record<string, string | undefined> = {
-    ask: v.crews.length ? undefined : noCrews,
-    memory: v.crews.length ? undefined : noCrews,
-    edit: v.object ? undefined : noObject,
-    delete: v.object ? undefined : noObject,
-  };
+  if (page === 'edit' || page === 'delete') return v.object ? noCrews : noObject;
+  return noCrews;
+}
+
+/** The Moot's page buttons: its action set, Ask as the primary one, an action the table does not enable here greyed with its reason as text. */
+export function mootButtons(v: Pick<MootView, 'object' | 'crews'>): ButtonSpec[] {
+  const context = mootContext(v.object !== undefined, v.crews.length);
   const titles: Record<string, string> = ACTIONS;
-  const specs = MOOT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: why[a.page ?? ''], primary: a.primary }));
+  const specs = MOOT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: enabledOn(a, context) ? undefined : mootWhy(v, a.page ?? ''), primary: a.primary }));
   return [...specs, { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage }];
 }
 
@@ -57,18 +60,21 @@ function crewsTable(crews: CrewSummary[]): string {
   return table(['Crew', 'Status'], rows, 'No crews in this Moot yet.');
 }
 
+const signIn = (issuer?: string): string => (issuer ? `people sign in at ${issuer}` : 'Kubernetes tokens');
+
 /** The Overview tab: a describe-style account of the Moot: its door and sign-in, its crews, conditions, and events. */
 export function renderMootOverview(v: MootView): string {
   if (v.error) return `<p class="error">${escape('Cannot read the Moot ' + v.name + ': ' + v.error)}</p>`;
   const s = v.summary;
   const head = facts([
     ['Door', s?.doorAddress ?? 'not up yet'],
-    ['Sign-in', s?.issuer ? `people sign in at ${s.issuer}` : 'Kubernetes tokens'],
+    ['Sign-in', signIn(s?.issuer)],
     ['namespacePattern', v.object?.spec?.namespacePattern],
     ['Created', moment(s?.created)],
   ]);
+  const events = v.eventsNote ? section('Events', note(v.eventsNote)) : renderEvents(v.events);
   const related = renderRelated(v.crews.map((c) => ({ kind: 'Crew', name: titleOf(c), note: 'runs in this Moot' })));
-  return `${section('Crews', crewsTable(v.crews))}${section('Details', head)}${renderConditions(s?.conditions)}${renderEvents(v.events)}${related}`;
+  return `${section('Crews', crewsTable(v.crews))}${section('Details', head)}${renderConditions(s?.conditions)}${events}${related}`;
 }
 
 /** A Moot's page: its name and state, the action set, the tabs, and the shown tab. */

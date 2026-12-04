@@ -223,6 +223,8 @@ export const ACTIONS = {
   openTokenSetting: 'Open the crewforge.tokenServiceAccount setting, which names the ServiceAccount a token is minted for',
   deploy: 'Deploy to a Moot you pick, or make a new one; the channel (Helm, a bundle, or Flux) is a step of the flow',
   deployShort: 'Deploy the source to a Moot you pick',
+  editSource: 'Open the file that declares this object, at the object',
+  removeFromSource: 'Take this object out of the crew source (its file goes to the trash)',
   redeploy: 'Redeploy from source to the Moot it was last deployed to (helm upgrade)',
   undeploy: 'Remove the deployment (helm uninstall, or delete its Kubemoot objects)',
   ask: 'Open the chat with this crew',
