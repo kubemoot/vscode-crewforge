@@ -38,10 +38,11 @@ CrewForge says so and names the command.
    in progress) and then lists the Moots you may view: Moot, then its crews, then each crew's
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
-   the object's page, where the detail lives. **New Moot...** in the title bar makes a Moot.
-   **Crew Sources** lists the crews you added: it starts empty, **Add Existing Crew** searches a
-   folder you pick, **Create Crew** scaffolds one, and **Remove from List** forgets one and keeps
-   its files. Each crew shows by its display name, such as "Help Desk".
+   the object's page, where the detail lives. **New Moot...** in the title bar makes a Moot; it asks only for the name, and the
+   manifest it opens is where you set a namespace pattern or a sign-in.
+   **Crew Sources** lists the crews you added: it starts empty, **Add Crew...** either adds an
+   existing crew from a folder you pick or creates a new one, and **Remove from List** forgets one
+   and keeps its files. Each crew shows by its display name, such as "Help Desk".
 2. Choose **Ask** on a deployed crew. A chat opens; type a question and press Enter. Each
    agent reports as it works, then the crew's answer follows, with how long it took.
    Under the answer, **The Moot** folds open to show what each agent said. The **...**
@@ -58,7 +59,7 @@ CrewForge says so and names the command.
    ships no Models selects from the cluster's model catalog, so its Models group lists the
    ModelServers that publish the catalog, each with the models it offers. Click a
    crew, deployed or in your workspace, for its page: **Overview**, **Source**,
-   **Live** (YAML, JSON or KYAML, chosen on the tab; `crewforge.yamlFormat` sets the default),
+   **Live** (YAML, JSON or KYAML, normalized or raw, chosen in the tab's Format dropdown, with **Open in Editor** for a read-only document; `crewforge.yamlFormat` sets the default),
    **Runtime** (read-only pods, usage and events), and **Diff** tabs. A Moot has a page too, with
    Overview, Live and Runtime. A crew's state reads the way Kubemoot reports it: `Ready` means
    the crew is reconciled as declared, while a reconciled crew whose models are away shows
