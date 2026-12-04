@@ -86,8 +86,8 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const crew = await liveCrew(api, 'somewhere', 'demo');
     const fitness = (await api.crews.getChildren(crew)).find((n) => n.kind === 'section' && n.section === 'fitness');
     assert.ok(fitness, 'the crew has a Fitness group');
-    // The group's row carries no counts; the scenarios and runs are its children.
-    assert.equal(api.crews.getTreeItem(fitness).description, undefined);
+    // The group's row says only that the source's scenarios changed since the deploy; the scenarios and runs are its children.
+    assert.equal(api.crews.getTreeItem(fitness).description, 'Changed since deploy');
     const rowsUnder = (await api.crews.getChildren(fitness)).map((n) => api.crews.getTreeItem(n));
     assert.equal(rowsUnder.filter((i) => i.contextValue === 'liveScenario').length, 1);
     assert.equal(rowsUnder.filter((i) => String(i.contextValue).startsWith('liveObject')).length, 1);
@@ -141,7 +141,11 @@ describe('CrewForge views and commands in a real VS Code', () => {
     assert.equal(demo.description, 'Ready');
     const demoNode = await liveCrew(api, 'somewhere', 'demo');
     await vscode.commands.executeCommand('crewforge.openCrewDashboard', demoNode);
-    await pageShows(api, 'crew:somewhere/demo', ['Source']);
+    // A crew with a source has one page, keyed by its source, whichever row opens it.
+    const key = `crew:${(await sourceNode(api, 'demo/crew')).entry.source.root}`;
+    await pageShows(api, key, ['Source']);
+    await vscode.commands.executeCommand('crewforge.openCrewDashboard', await sourceNode(api, 'demo/crew'));
+    assert.equal(api.pages().filter((p) => p.title === 'Demo Crew').length, 1);
   });
 
   it('a live crew shows every group in order, a shared Model marked so, and where a tool comes from', async () => {
@@ -194,7 +198,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const source = await sourceNode(api, 'demo/crew');
     const item = api.sources.getTreeItem(source);
     assert.equal(item.label, 'demo');
-    await until('the source to say where it stands', () => /deployed in somewhere|not deployed/.test(String(api.sources.getTreeItem(source).description)) || undefined, () => api.sources.getTreeItem(source).description);
+    await until('the source to say it changed since its deploy', () => api.sources.getTreeItem(source).description === 'Changed' || undefined, () => api.sources.getTreeItem(source).description);
     const children = await api.sources.getChildren(source);
     assert.ok(children.some((n) => n.kind === 'deployment' && n.deployment.namespace === 'somewhere'), children.map((n) => n.kind).join(', '));
   });

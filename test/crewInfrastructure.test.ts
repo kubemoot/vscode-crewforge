@@ -149,8 +149,10 @@ describe('the Tools group of a live crew', () => {
     const tools = (await provider.getChildren(kubernetes)) as Member[];
     expect(tools.map((t) => t.view.label)).toEqual(['helm_list', 'pods_list']);
     expect(cluster.calls.filter((c) => c.path === CATALOG)).toHaveLength(0);
-    await showToolDetails(new LiveDocuments(), tools[1]);
+    await showToolDetails(new LiveDocuments(), tools[1], (crew) => provider.catalogFor(crew));
     expect(recorded.shownDocuments).toEqual(['crewforge-live:/team-a/lab-ops/tools/pods_list.md (markdown)']);
+    // Opening a tool's page is the one read of the catalog, so its description and inputs are there.
+    expect(cluster.calls.filter((c) => c.path === CATALOG)).toHaveLength(1);
   });
 
   it('never spins: the other-tools node reads the catalog once, and a gateway that does not answer ends as unavailable', async () => {
