@@ -115,6 +115,30 @@ describe('SourceTreeProvider', () => {
     return new SourceTreeProvider(new SourceService(d), () => ({ source: 'fake', context: 'lab', client: cluster as unknown as KubeClient }));
   }
 
+  it('gives every row one short hover with its kind and no engineering sentence, and a screen reader label', async () => {
+    cluster.add(
+      { ...obj('Crew', 'demo', 'team-a', { description: 'new' }), metadata: { name: 'demo', namespace: 'team-a', annotations: { [ANNOTATIONS.source]: 'local:demo-crew' } } },
+      obj('PromptModule', 'demo-rules', 'team-a', { content: 'rules' }),
+    );
+    const tree = provider();
+    const rows: { item: ReturnType<typeof tree.getTreeItem> }[] = [];
+    const walk = async (node?: SourceNode): Promise<void> => {
+      for (const child of await tree.getChildren(node)) {
+        rows.push({ item: tree.getTreeItem(child) });
+        await walk(child);
+      }
+    };
+    await walk();
+    expect(rows.length).toBeGreaterThan(3);
+    for (const { item } of rows) {
+      const label = String(item.label);
+      if (item.accessibilityInformation === undefined) continue;
+      expect(String(item.tooltip).length, label).toBeLessThanOrEqual(100);
+      expect(String(item.tooltip), label).not.toMatch(/kubemoot\.ai\/|labeled|label selector/);
+      expect(item.accessibilityInformation.label, label).toContain(label);
+    }
+  });
+
   it('lists sources, their deployments with drift, and each resource', async () => {
     cluster.add(
       { ...obj('Crew', 'demo', 'team-a', { description: 'new' }), metadata: { name: 'demo', namespace: 'team-a', annotations: { [ANNOTATIONS.source]: 'local:demo-crew', [ANNOTATIONS.owner]: 'me', [ANNOTATIONS.revision]: 'abc' } } },
@@ -132,7 +156,7 @@ describe('SourceTreeProvider', () => {
       ['team-b', '1 changed, 1 missing'],
     ]);
     // A row is a name and a short status: no owner, channel or chart on it, and a one-line tooltip.
-    expect(items.map((i) => String(i.tooltip))).toEqual(['team-a: in sync', 'team-b: 1 changed, 1 missing']);
+    expect(items.map((i) => String(i.tooltip))).toEqual(['team-a (Deployment): In sync', 'team-b (Deployment): 1 changed, 1 missing']);
     const children = await tree.getChildren(deployments[1]);
     expect(children.at(-1)?.kind).toBe('fitness');
     const resources = children.slice(0, -1);

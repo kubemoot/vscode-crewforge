@@ -11,6 +11,7 @@ import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
 import { audienceProblem, editableMootYaml, issuerProblem, mootProblem, mootYaml } from './manifest';
+import { said } from '../views/said';
 
 /** The file name a Moot manifest is first offered under. */
 export const MOOT_FILE = 'moot.yaml';
@@ -157,7 +158,7 @@ export class MootCommands {
     if (choice !== DELETE) return false;
     await deleteMoot(connection.client, name);
     this.deps.refresh();
-    void vscode.window.showInformationMessage(`Deleting the Moot ${name}. The operator is removing its crews and its data.`);
+    said(`Deleting the Moot ${name}. The operator is removing its crews and its data.`);
     return true;
   }
 
@@ -200,7 +201,7 @@ export class MootCommands {
     const result = await tools.kubectl(['apply', '--server-side', '--field-manager=crewforge', '-f', '-'], toDocuments([moot]));
     if (result.code !== 0) throw new Error(`kubectl apply failed: ${failureText(result)} A field that another tool manages (Flux, for one) is not taken from it; the change belongs in git.`);
     this.deps.refresh();
-    void vscode.window.showInformationMessage(`Applied the Moot ${name}. The operator reconciles it now.`);
+    said(`Applied the Moot ${name}. The operator reconciles it now.`);
   }
 
   /** Writes a copy of the manifest where the person chooses (the workspace folder is offered) and opens it. */

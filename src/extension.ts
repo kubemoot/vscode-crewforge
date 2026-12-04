@@ -5,7 +5,8 @@ import * as vscode from 'vscode';
 import { connect, yamlFormat, type Connection } from './connection';
 import { MootCommands, type MootTarget } from './moot/commands';
 import { registerIdentity } from './identity/register';
-import { kubeconfigStartDir, loadKubeconfig } from './k8s/kubeconfig';
+import { kubeconfigStartDir, loadKubeconfig, resolveKubeconfigSource } from './k8s/kubeconfig';
+import { KubeconfigWatch } from './connectionInfo';
 import type { CrewSummary } from './k8s/crews';
 import { canAnswer } from './k8s/crewState';
 import { titleOf } from './crew/displayName';
@@ -243,6 +244,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   const updateStatus = () => void dashboards.status.update().then(() => tree.refresh());
   updateStatus();
   followConnection = () => void dashboards.status.update();
+  const settings = () => vscode.workspace.getConfiguration('crewforge').get<string>('kubeconfig', '');
+  const kubeconfigWatch = new KubeconfigWatch(updateStatus);
+  kubeconfigWatch.watch(resolveKubeconfigSource(settings(), process.env));
   const explorer = new ExplorerCrews({
     sources,
     reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: node.kind === 'source' }),
@@ -273,9 +277,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       if (e.affectsConfiguration('crewforge')) {
         tree.refresh();
         sources.refresh();
+        kubeconfigWatch.watch(resolveKubeconfigSource(settings(), process.env));
         updateStatus();
       }
     }),
+    kubeconfigWatch,
     dashboards,
     activity.onDidChange(() => {
       sources.redraw();

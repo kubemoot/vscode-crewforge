@@ -182,7 +182,7 @@ function memberContext(view: MemberView): string | undefined {
 }
 
 /** What a leaf without an object is: a tool, a scenario, or a fact. */
-function leafKind(view: MemberView): string {
+export function leafKind(view: MemberView): string {
   if (view.tool) return 'tool';
   return view.scenario ? 'scenario' : 'fact';
 }

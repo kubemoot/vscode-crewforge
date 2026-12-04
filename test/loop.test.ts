@@ -297,7 +297,7 @@ describe('DevLoop', () => {
     onApply = () => liveCrew('crew-demo', { ready: false, phase: 'Pending' });
     onSleep = () => recorded.cancel?.();
     await loop().redeploy(source);
-    expect(recorded.info.at(-1)).toBe('Stopped waiting. demo in crew-demo keeps deploying; the Moots view shows its state.');
+    expect(recorded.said.at(-1)).toBe('Stopped waiting. demo in crew-demo keeps deploying; the Moots view shows its state.');
     expect(calls.filter((c) => c.startsWith('reveal'))).toEqual([]);
   });
 

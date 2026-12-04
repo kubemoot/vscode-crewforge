@@ -1,3 +1,4 @@
+import type * as vscode from 'vscode';
 import type { CrewCondition, CrewSummary } from '../k8s/crews';
 import { mootState, type MootSummary } from '../k8s/moot';
 import { capacityLine, plainStatus, retentionLines } from '../k8s/crewState';
@@ -67,6 +68,19 @@ export function shortLine(text: string, max = TOOLTIP_MAX): string {
 /** A row's tooltip: the first line of what there is to say, cut short. The page a click opens has the rest. */
 export function rowTip(text: string): string {
   return shortLine(text);
+}
+
+/**
+ * Gives a row its one-line hover and its screen reader label: the hover is name, kind and status (never a sentence of
+ * engineering detail, which the row's page holds), and the label is the row's name and status. A message keeps its own text, cut short.
+ */
+export function finishRow(item: vscode.TreeItem, kind?: string): vscode.TreeItem {
+  const name = typeof item.label === 'string' ? item.label : (item.label?.label ?? '');
+  const status = typeof item.description === 'string' ? item.description : '';
+  const after = status ? `: ${status}` : '';
+  if (kind) item.tooltip = shortLine(`${name} (${kind})${after}`);
+  item.accessibilityInformation = { label: status ? `${name}, ${status}` : name };
+  return item;
 }
 
 /** What the Moot row says beside its name: how it stands, in one or two words. */

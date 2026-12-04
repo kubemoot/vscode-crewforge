@@ -164,7 +164,7 @@ describe('GitOps in the tree and the Follow command', () => {
     const tree = new SourceTreeProvider(service, () => ({ source: '/k', context: 'lab', client: client as unknown as KubeClient }));
     const [node] = await (tree as unknown as { loadDeployments(e: unknown): Promise<unknown[]> }).loadDeployments(entry) as never[];
     expect((node as { fluxError?: string }).fluxError).toContain('forbidden');
-    expect(String(tree.getTreeItem(node).tooltip)).toBe('ns: in sync');
+    expect(String(tree.getTreeItem(node).tooltip)).toBe('ns (Deployment): In sync');
   });
 
   it('leaves out an empty Flux message', async () => {

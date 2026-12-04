@@ -3,6 +3,7 @@ import type { SourceEntry } from '../source/service';
 import { errorText } from '../views/errors';
 import { showError } from '../views/notify';
 import { lintSource, MissingToolError, type Finding, type LintDeps, type LintResult, type Severity } from './lint';
+import { said } from '../views/said';
 
 const SEVERITY: Record<Severity, vscode.DiagnosticSeverity> = {
   error: vscode.DiagnosticSeverity.Error,
@@ -35,7 +36,7 @@ export class CrewLinter implements vscode.Disposable {
     const result = await this.run(entry, true);
     if (!result) return;
     const count = result.findings.filter((f) => f.severity !== 'info').length;
-    void vscode.window.showInformationMessage([`Lint: ${entry.crewName ?? entry.source.label} has ${problemsFound(count)}.`, ...result.notes].join(' '));
+    said([`Lint: ${entry.crewName ?? entry.source.label} has ${problemsFound(count)}.`, ...result.notes].join(' '));
   }
 
   /** Lints the saved file's crew once saves settle; `after` runs when it has. */

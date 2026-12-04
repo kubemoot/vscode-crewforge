@@ -23,6 +23,7 @@ import { waitUntilReady, type CrewReadiness, type WaitOutcome } from './ready';
 import { showError } from '../views/notify';
 import { pickSource } from '../views/pickSource';
 import { stateFrom, stateText, type CrewState, type LoopMemory, type LoopStates } from './state';
+import { said } from '../views/said';
 
 /** The chat, as the inner loop uses it: ask a crew, or ask its last question again. */
 export interface ChatActions {
@@ -324,7 +325,7 @@ export class DevLoop {
 
 function notReady(where: string, result: WaitOutcome): void {
   if (result.outcome === 'failed') void vscode.window.showErrorMessage(`${where} did not come up: ${result.message}. See its agents in the Moots view.`);
-  else if (result.outcome === 'stopped') void vscode.window.showInformationMessage(`Stopped waiting. ${where} keeps deploying; the Moots view shows its state.`);
+  else if (result.outcome === 'stopped') said(`Stopped waiting. ${where} keeps deploying; the Moots view shows its state.`);
   else void vscode.window.showWarningMessage(`${where} is not ready yet: ${result.message}. See its agents in the Moots view.`);
 }
 

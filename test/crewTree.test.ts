@@ -73,7 +73,7 @@ describe('CrewTreeProvider', () => {
     expect(crewItem.collapsibleState).toBe(TreeItemCollapsibleState.Collapsed);
     expect(crewItem.description).toBe('Ready');
     expect(crewItem.contextValue).toBe('crew');
-    expect(String(crewItem.tooltip)).toBe('lab-ops: Ready');
+    expect(String(crewItem.tooltip)).toBe('lab-ops (Crew): Ready');
 
     const sections = await tree.getChildren(crewNode);
     expect(sections.map((n) => String(tree.getTreeItem(n).label))).toEqual(['Agents', 'Prompts', 'Skills', 'Models', 'Tools', 'Policies', 'Deployment']);
@@ -85,6 +85,27 @@ describe('CrewTreeProvider', () => {
     tree.onDidChangeTreeData(() => fired++);
     tree.refresh();
     expect(fired).toBe(1);
+  });
+
+  it('gives every row one short hover (name, kind, status) with no engineering sentence, and a short screen reader label', async () => {
+    const tree = onCluster(seedCrew(new FakeCluster()));
+    const rows: { node: CrewNode; item: ReturnType<typeof tree.getTreeItem> }[] = [];
+    const walk = async (node?: CrewNode): Promise<void> => {
+      for (const child of await tree.getChildren(node)) {
+        rows.push({ node: child, item: tree.getTreeItem(child) });
+        await walk(child);
+      }
+    };
+    await walk();
+    expect(new Set(rows.map((r) => r.node.kind))).toContain('member');
+    expect(new Set(rows.map((r) => r.node.kind))).toContain('section');
+    for (const { item } of rows) {
+      const label = String(item.label);
+      expect(String(item.tooltip).length, label).toBeLessThanOrEqual(100);
+      expect(String(item.tooltip), label).toContain(label);
+      expect(String(item.tooltip), label).not.toMatch(/kubemoot\.ai\/|labeled|label selector|\. [A-Z]/);
+      expect(item.accessibilityInformation?.label, label).toBe(item.description ? `${label}, ${String(item.description)}` : label);
+    }
   });
 
   it('lists what it cannot read under the crew, and says why a crew cannot be read at all', async () => {

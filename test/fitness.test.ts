@@ -189,7 +189,7 @@ describe('fitness in the tree and commands', () => {
     expect(cluster.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
     await commands().runFitness({ kind: 'deployment', entry, deployment });
     expect(cluster.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
-    expect(recorded.info[0]).toMatch(/^Started rendered-suite-\d{8}-\d{6} in ns/);
+    expect(recorded.said[0]).toMatch(/^Started rendered-suite-\d{8}-\d{6} in ns/);
     expect(started).toBe(1);
   });
 

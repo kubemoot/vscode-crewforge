@@ -86,7 +86,7 @@ describe('the Moots view with a Moot', () => {
     expect(item.contextValue).toBe('moot');
     expect(item.id).toBe('namespace:team-a');
     expect(item.command).toMatchObject({ command: 'crewforge.openMootPage' });
-    expect(item.tooltip).toBe('team-a: Ready');
+    expect(item.tooltip).toBe('team-a (Moot): Ready');
     const [crewNode] = await t.getChildren(a);
     expect(t.getParent(crewNode)).toMatchObject({ kind: 'namespace', group: { namespace: 'team-a' } });
     expect(tree(cluster(), false).getParent(crewNode)).toBeUndefined();

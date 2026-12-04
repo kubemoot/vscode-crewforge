@@ -9,6 +9,7 @@ import { refuseIfDirty, renameWithEdit } from './fsEdit';
 import { setChartDisplayName, setCrewDisplayName } from './displayNameEdit';
 import { renameCrewFiles } from './rename';
 import { fitnessFolders, sourceTitle, type SourceEntry } from './service';
+import { said } from '../views/said';
 
 export interface SourceActionDeps {
   sources: Pick<SourceTreeProvider, 'loadDeployments' | 'reload' | 'known'>;
@@ -70,7 +71,7 @@ export class SourceActions {
     const done = await removeFolder(entry.source.root);
     if (done) await this.deps.forget?.(entry.source.root);
     await this.deps.sources.reload();
-    if (done) void vscode.window.showInformationMessage(done);
+    if (done) said(done);
   }
 
   /**
@@ -124,7 +125,7 @@ export class SourceActions {
     try {
       const changed = await writeDisplayName(entry, crewFile, value);
       const live = await this.annotateDeployed(entry, crewName, value);
-      void vscode.window.showInformationMessage(`Changed the display name of ${crewName} to "${value}" in ${changed.map((f) => path.basename(f)).join(' and ')}.${live}`);
+      said(`Changed the display name of ${crewName} to "${value}" in ${changed.map((f) => path.basename(f)).join(' and ')}.${live}`);
     } catch (err) {
       void vscode.window.showErrorMessage(`CrewForge: changing the display name of ${crewName} failed: ${errorText(err)}`);
     } finally {
@@ -166,7 +167,7 @@ export class SourceActions {
       await this.followDisplayName(entry, from, to, changed);
       const moved = isWorkspaceFolder(entry.source.root) ? undefined : await renameFolder(entry.source.root, from, to);
       const folder = moved ? ` and its folder to ${moved}` : '';
-      void vscode.window.showInformationMessage(`Renamed crew ${from} to ${to} in ${files(new Set(changed).size)}${folder}. Redeploy to deploy it as ${to}.`);
+      said(`Renamed crew ${from} to ${to} in ${files(new Set(changed).size)}${folder}. Redeploy to deploy it as ${to}.`);
     } catch (err) {
       void vscode.window.showErrorMessage(`CrewForge: renaming ${from} stopped after changing ${files(new Set(changed).size)}: ${errorText(err)}. git checkout restores them.`);
     } finally {

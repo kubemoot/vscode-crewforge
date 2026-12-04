@@ -179,7 +179,7 @@ describe('Remove from List', () => {
     expect(await commands.removeFromList({ kind: 'source', entry: entryAt('/w/crews/alpha') })).toBe(true);
     expect(list.roots()).toEqual(['/w/crews/beta']);
     expect(reloaded).toBe(1);
-    expect(recorded.info.at(-1)).toBe('Removed alpha from Crew Sources. Its files are kept in /w/crews/alpha.');
+    expect(recorded.said.at(-1)).toBe('Removed alpha from Crew Sources. Its files are kept in /w/crews/alpha.');
     expect(recorded.trashed).toEqual([]);
   });
 

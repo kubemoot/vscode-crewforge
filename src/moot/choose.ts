@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { nameProblem } from '../k8s/paths';
 import { listMoots, mootState, type MootSummary } from '../k8s/moot';
+import { said } from '../views/said';
 
 /** The pick that makes a new Moot instead of choosing one. */
 export const NEW_MOOT = 'New Moot...';
@@ -37,6 +38,6 @@ export async function chooseMoot(connection: Connection, title: string, current?
   if (!pick) return undefined;
   if (pick.moot) return pick.moot.namespace;
   await vscode.commands.executeCommand('crewforge.newMoot');
-  void vscode.window.showInformationMessage('Deploy again once the new Moot is Ready.');
+  said('Deploy again once the new Moot is Ready.');
   return undefined;
 }

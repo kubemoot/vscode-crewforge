@@ -181,7 +181,7 @@ describe('ChatPanel', () => {
     recorded.saveDialog = Uri.file(target);
     await panel.webview.receive({ type: 'export' });
     expect(fs.readFileSync(target, 'utf8')).toContain('hello there');
-    expect(recorded.info.some((m) => m.includes(target))).toBe(true);
+    expect(recorded.said.some((m) => m.includes(target))).toBe(true);
   });
 
   it('asks the question behind a message again, as a new turn', async () => {

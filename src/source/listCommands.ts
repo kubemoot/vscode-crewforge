@@ -3,6 +3,7 @@ import type { CrewSource } from './discover';
 import type { SourceList } from './sourceList';
 import type { SourceEntry } from './service';
 import type { SourceNode } from '../views/sourceTree';
+import { said } from '../views/said';
 
 export interface ListDeps {
   list: Pick<SourceList, 'add' | 'remove'>;
@@ -78,7 +79,7 @@ export class SourceListCommands {
     if (!entry) return false;
     await this.deps.list.remove(entry.source.root);
     await this.deps.reload();
-    void vscode.window.showInformationMessage(`Removed ${entry.source.label} from Crew Sources. Its files are kept in ${entry.source.root}.`);
+    said(`Removed ${entry.source.label} from Crew Sources. Its files are kept in ${entry.source.root}.`);
     return true;
   }
 }

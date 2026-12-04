@@ -110,7 +110,7 @@ describe("Deploy's Moot pick", () => {
     recorded.quickPicks.push(pick(NEW_MOOT));
     expect(await chooseMoot(connection(cluster()), 'Deploy demo', undefined)).toBeUndefined();
     expect(recorded.executed.map((e) => e.id)).toEqual(['crewforge.newMoot']);
-    expect(recorded.info.at(-1)).toBe('Deploy again once the new Moot is Ready.');
+    expect(recorded.said.at(-1)).toBe('Deploy again once the new Moot is Ready.');
   });
 
   it('stops when the pick is cancelled, and offers only New Moot... when the Moots cannot be listed', async () => {

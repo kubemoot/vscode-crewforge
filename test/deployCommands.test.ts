@@ -69,7 +69,7 @@ describe('deploySource', () => {
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', '/w/demo-crew', '--namespace', 'team-a']);
     expect(recorded.warnings).toEqual([]);
-    expect(recorded.info[0]).toBe('Deploying demo in team-a via helm: done. The operator reconciles it now.');
+    expect(recorded.said[0]).toBe('Deploying demo in team-a via helm: done. The operator reconciles it now.');
     expect(recorded.output).toEqual(['> Deploying demo in team-a via helm', 'helm done']);
     expect(changes).toBe(1);
   });
@@ -149,7 +149,7 @@ describe('updateDeployment', () => {
 
   it('says when a bundle already matches, and upgrades a Helm release by its name', async () => {
     await commands().updateDeployment(deploymentNode('bundle', {}, [drift('in-sync', 'Crew', 'demo')]));
-    expect(recorded.info[0]).toContain('already matches its source');
+    expect(recorded.said[0]).toContain('already matches its source');
     await commands().updateDeployment(deploymentNode('helm', { release: 'rel' }));
     expect(tools('helm')[0].args[4]).toBe('rel');
   });
@@ -173,7 +173,7 @@ describe('applyResource and removeDeployment', () => {
     expect((loadAll(tools('kubectl')[0].options?.input ?? '') as Manifest[]).map((d) => d.kind)).toEqual(['Crew', 'Agent']);
     const helm = deploymentNode('helm');
     await commands().applyResource({ kind: 'resource', entry: helm.entry, deployment: helm.deployment, drift: { kind: 'Agent', name: 'helper', state: 'missing', paths: [] } });
-    expect(recorded.info[1]).toContain('came through helm');
+    expect(recorded.info[0]).toContain('came through helm');
     await commands().applyResource(node);
   });
 

@@ -11,6 +11,7 @@ import { findMintableAccounts, noAccountsMessage, TOKEN_SETTING } from '../memor
 import { errorDetail, errorText, SELECT_CONTEXT } from '../views/errors';
 import { renderMemoryPage, type MemoryView } from './memoryPage';
 import type { PageModel } from './pagePanel';
+import { said } from '../views/said';
 
 /** The file name of the saved export. */
 export function exportFileName(crew: string): string {
@@ -109,6 +110,6 @@ export class MemoryDashboard implements PageModel {
       void vscode.window.showErrorMessage(`CrewForge: ${why}`);
       return;
     }
-    void vscode.window.showInformationMessage(`Saved the memory export of ${this.crew.name} to ${target}.`);
+    said(`Saved the memory export of ${this.crew.name} to ${target}.`);
   }
 }

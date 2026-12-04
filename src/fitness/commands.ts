@@ -9,6 +9,7 @@ import type { KubeTransport } from '../k8s/request';
 import type { KubemootKind } from '../source/live';
 import type { FitnessActivity } from './controls';
 import { isRunning, listRuns, runReport, runsInProgress, startRun } from './fitness';
+import { said } from '../views/said';
 
 /** Run a crew's fitness from the Crew Sources view, and read a run's report. */
 export class FitnessCommands {
@@ -67,7 +68,7 @@ export class FitnessCommands {
     if (busy.length && !(await this.confirmBusy(busy.map((r) => `${r.namespace}/${r.name}`)))) return undefined;
     const name = await startRun(client, kinds, deployment.namespace, definition);
     this.activity?.started(deployment.namespace, deployment.crew.name, name);
-    void vscode.window.showInformationMessage(`Started ${name} in ${deployment.namespace}. Its Fitness dashboard follows it.`);
+    said(`Started ${name} in ${deployment.namespace}. Its Fitness dashboard follows it.`);
     this.afterStart();
     return name;
   }

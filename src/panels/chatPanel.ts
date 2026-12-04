@@ -26,6 +26,7 @@ import type { Located } from '../source/locate';
 import { errorText } from '../views/errors';
 import { showError } from '../views/notify';
 import { trimEnd } from '../text';
+import { said } from '../views/said';
 
 /** How often a conversation in flight on the crew is read again, and how often the listed ones are, and how many listed ones are read. */
 const STATE_READ_MS = 4000;
@@ -204,7 +205,7 @@ export class ChatPanel {
     });
     if (!target) return;
     await fs.writeFile(target.fsPath, exportAsMarkdown(c), 'utf8');
-    void vscode.window.showInformationMessage(`Saved ${target.fsPath}`);
+    said(`Saved ${target.fsPath}`);
   }
 
   private async onMessage(m: WebviewMessage): Promise<void> {
