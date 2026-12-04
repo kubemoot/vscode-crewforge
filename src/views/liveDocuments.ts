@@ -5,7 +5,8 @@ import { checkName } from '../k8s/paths';
 import { clusterPath, discoverKinds, objectPath, type KubemootKind } from '../source/live';
 import { dumpYaml, joinDocuments, KUBEMOOT_GROUP, toLiveYaml, type Manifest, type YamlFormat } from '../source/manifests';
 import { NORMALIZED_NOTE, normalizedYaml } from '../source/normalize';
-import { toolDocument } from '../crew/toolCatalog';
+import { toolDocument, type ToolCatalog } from '../crew/toolCatalog';
+import type { CrewSummary } from '../k8s/crews';
 import type { DetailNode, ObjectRef } from './crewDetailsTree';
 import { errorText } from './errors';
 
@@ -102,10 +103,11 @@ export class LiveDocuments implements vscode.TextDocumentContentProvider {
 }
 
 /** Opens a read-only page about a tool of a crew: where it comes from, what it does, who enables it, and its input schema. */
-export async function showToolDetails(documents: Pick<LiveDocuments, 'show'>, node?: { kind: string }): Promise<void> {
+export async function showToolDetails(documents: Pick<LiveDocuments, 'show'>, node?: { kind: string }, catalogOf?: (crew: CrewSummary) => Promise<ToolCatalog>): Promise<void> {
   const member = node as DetailNode | undefined;
   if (member?.kind !== 'member' || !member.view.tool) return;
-  const { info, catalog } = member.view.tool;
+  const { info } = member.view.tool;
+  const catalog = member.view.tool.catalog ?? (await catalogOf?.(member.crew));
   const { namespace, name } = member.crew;
   await documents.show({ kind: 'text', path: `/${namespace}/${name}/tools/${encodeURIComponent(info.name)}.md`, text: toolDocument(info, catalog), language: 'markdown' });
 }

@@ -105,6 +105,11 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     return catalog;
   }
 
+  /** The gateway's tool catalog for a crew, read when a tool's page is opened; the tree rows of a server's tools read nothing. */
+  async catalogFor(crew: CrewSummary): Promise<ToolCatalog> {
+    return this.catalogOf(this.details.get(crewKey(crew)) ?? (await this.detailsOf(crew)));
+  }
+
   /** A group of a crew as its node, reading the crew's details, so the group can be revealed. */
   async sectionNode(crew: CrewSummary, section: Group): Promise<CrewNode> {
     return { kind: 'section', crew, section, details: await this.detailsOf(crew) };
