@@ -163,7 +163,7 @@ const MCP_SERVER: KindDefinition = {
       type: 'pick',
       title: 'Where the server runs',
       items: () => [
-        { label: 'Container image', description: 'the operator runs it in the crew\'s namespace', value: 'image' },
+        { label: 'Container image', description: 'the operator runs it in the crew\'s Moot', value: 'image' },
         { label: 'External endpoint', description: 'a server that already runs elsewhere', value: 'endpoint' },
       ],
     },

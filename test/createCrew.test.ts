@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCrewCommand, CREW_SIZES, DEPLOY_NEXT, showCreatedCrew, SIZE_QUESTION } from '../src/create/createCrew';
 import type { SourceNode } from '../src/views/sourceTree';
-import { atLeast, compareVersions, createArgs, KMCTL_MIN_BUILD, KMCTL_MIN_VERSION, kmctlProblem, parseVersion, scaffoldCrew } from '../src/create/scaffold';
+import { atLeast, compareVersions, createArgs, findOnPath, KMCTL_MIN_BUILD, KMCTL_MIN_VERSION, kmctlProblem, parseVersion, scaffoldCrew } from '../src/create/scaffold';
 import type { Exec, ExecOptions } from '../src/source/render';
 import { recorded, resetFake, Uri } from './vscodeFake';
 
 let ran: { command: string; args: string[]; options?: ExecOptions }[];
 let answer: { code: number; stdout: string; stderr: string };
+const here = async (): Promise<string> => '/opt/bin/kmctl';
 let version: { code: number; stdout: string; stderr: string };
 let help: { code: number; stdout: string; stderr: string };
 const exec: Exec = async (command, args, options) => {
@@ -90,28 +91,44 @@ describe('kmctl version check', () => {
   it('asks kmctl create for its help and needs --display-name there, whatever the version says', async () => {
     version = { code: 0, stdout: 'dev\n', stderr: '' };
     help = { code: 0, stdout: 'Flags:\n      --members int\n', stderr: '' };
-    expect(await kmctlProblem(exec)).toBe(
-      'Creating a crew needs a kmctl whose create command takes --display-name, which stores the name people read; found kmctl dev. Install a current release from https://github.com/kubemoot/kmctl/releases',
+    expect(await kmctlProblem(exec, here)).toBe(
+      'Creating a crew needs a kmctl whose create command takes --display-name, which stores the name people read; found kmctl dev at /opt/bin/kmctl. Install a current release from https://github.com/kubemoot/kmctl/releases',
     );
     version = { code: 0, stdout: '0.19.0\n', stderr: '' };
-    expect(await kmctlProblem(exec)).toContain('found kmctl 0.19.0');
+    expect(await kmctlProblem(exec, here)).toContain('found kmctl 0.19.0');
     help = { code: 1, stdout: '', stderr: 'unknown command' };
-    expect(await kmctlProblem(exec)).toContain('takes --display-name');
+    expect(await kmctlProblem(exec, here)).toContain('takes --display-name');
     help = { code: 0, stdout: '  --display-name string\n', stderr: '' };
-    expect(await kmctlProblem(exec)).toBeUndefined();
+    expect(await kmctlProblem(exec, here)).toBeUndefined();
   });
 
   it('names the version found, the one needed, and where to get it', async () => {
     version = { code: 0, stdout: '0.13.0\n', stderr: '' };
-    expect(await kmctlProblem(exec)).toBe(
-      'Creating a crew needs kmctl 0.19.0 or later (for the starter crew); found kmctl 0.13.0. Install a current release from https://github.com/kubemoot/kmctl/releases',
+    expect(await kmctlProblem(exec, here)).toBe(
+      'Creating a crew needs kmctl 0.19.0 or later (for the starter crew); found kmctl 0.13.0 at /opt/bin/kmctl. Install a current release from https://github.com/kubemoot/kmctl/releases',
     );
     version = { code: 127, stdout: '', stderr: 'not found' };
-    expect(await kmctlProblem(exec)).toMatch(/needs kmctl 0\.19\.0 or later on your PATH, and none was found\. Install it from https:\/\/github\.com\/kubemoot\/kmctl\/releases/);
+    expect(await kmctlProblem(exec, here)).toMatch(/needs kmctl 0\.19\.0 or later on your PATH, and none was found\. Install it from https:\/\/github\.com\/kubemoot\/kmctl\/releases/);
     version = { code: 1, stdout: '', stderr: 'unknown flag: --short' };
-    expect(await kmctlProblem(exec)).toMatch(/`kmctl version` failed: unknown flag: --short/);
+    expect(await kmctlProblem(exec, here)).toMatch(/`kmctl version` failed at \/opt\/bin\/kmctl: unknown flag: --short/);
     version = { code: 2, stdout: 'odd', stderr: '' };
-    expect(await kmctlProblem(exec)).toMatch(/failed: odd/);
+    expect(await kmctlProblem(exec, here)).toMatch(/failed at .*: odd/);
+  });
+});
+
+describe('where kmctl is found', () => {
+  it('finds the first kmctl on the path list, and says none when no folder holds one', () => {
+    const files = new Set(['/b/kmctl', '/c/kmctl']);
+    expect(findOnPath('kmctl', '/a:/b:/c', (f) => files.has(f), ':')).toBe('/b/kmctl');
+    expect(findOnPath('kmctl', '/a::/z', (f) => files.has(f), ':')).toBeUndefined();
+    expect(findOnPath('kmctl', undefined, () => true, ':')).toBeUndefined();
+  });
+
+  it('leaves the place out when the path has no kmctl, and the message still names the versions', async () => {
+    const exec: Exec = async (_cmd, args) => (args[0] === 'version' ? { code: 0, stdout: '0.13.0\n', stderr: '' } : { code: 0, stdout: '', stderr: '' });
+    expect(await kmctlProblem(exec, async () => undefined)).toBe(
+      'Creating a crew needs kmctl 0.19.0 or later (for the starter crew); found kmctl 0.13.0. Install a current release from https://github.com/kubemoot/kmctl/releases',
+    );
   });
 });
 
@@ -312,14 +329,14 @@ describe('showCreatedCrew', () => {
     expect(revealed).toEqual([nodes[2]]);
     expect(recorded.shownDocuments).toEqual(['/w/demo/README.md', '/w/demo/templates/crew.yaml']);
     expect(recorded.shownOptions[1]).toEqual({ viewColumn: -2, preview: false });
-    expect(recorded.info[0]).toContain("It ships no models; the cluster's model catalog supplies them. Next: deploy it to a namespace");
+    expect(recorded.info[0]).toContain("It ships no models; the cluster's model catalog supplies them. Next: deploy it to a Moot");
     await vi.waitFor(() => expect(recorded.executed).toEqual([{ id: 'crewforge.deployToNamespace', args: [nodes[2]] }]));
   });
 
   it('does nothing more when the offer is dismissed, and says when the crew is outside the workspace', async () => {
     const offer = recorded.infoReplies.length;
     await showCreatedCrew('/w/demo', deps());
-    expect(recorded.info[offer]).toContain('Next: deploy it to a namespace');
+    expect(recorded.info[offer]).toContain('Next: deploy it to a Moot');
     // Dismissing the offer is acted on once its reply is handled; nothing runs.
     await recorded.infoReplies[offer];
     expect(recorded.executed).toEqual([]);

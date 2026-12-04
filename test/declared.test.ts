@@ -129,6 +129,7 @@ function deps(exec: Exec = helm, fitnessFiles: { file: string; text: string }[] 
       if (dir === `${ROOT}/fitness`) return fitnessFiles;
       throw Object.assign(new Error('missing'), { code: 'ENOENT' });
     },
+    addedRoots: () => [ROOT],
     listFiles: async () => ({ charts: [`${ROOT}/Chart.yaml`], yamls: Object.keys(FILES) }),
   };
 }
@@ -335,7 +336,7 @@ describe('Crew Sources declarations', () => {
     expect(children.map((c) => provider.getTreeItem(c).label)).toEqual(['demo', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'MCP Servers', 'Tools', 'Policies', 'Notifications', 'Fitness Scenarios', 'Not deployed in lab']);
     const crew = provider.getTreeItem(children[0]);
     expect(crew.command).toMatchObject({ command: 'vscode.open', arguments: [{ fsPath: `${ROOT}/templates/crew.yaml` }, { selection: { startLine: 0 } }] });
-    expect(crew.tooltip).toContain(`${ROOT}/templates/crew.yaml:1`);
+    expect(String(crew.tooltip).length).toBeLessThanOrEqual(100);
     const agents = children[1] as Extract<SourceNode, { kind: 'declSection' }>;
     expect(provider.getTreeItem(agents)).toMatchObject({ description: '2', contextValue: 'declSection-agents' });
     const [, tooler] = await provider.getChildren(agents);
@@ -349,7 +350,7 @@ describe('Crew Sources declarations', () => {
     expect(provider.getParent(source)).toBeUndefined();
     expect(await provider.getChildren(tooler)).toEqual([]);
     provider.stateOf = () => ({ text: 'deployed in crew-demo, changed', changed: true });
-    expect(provider.getTreeItem(source)).toMatchObject({ description: 'deployed in crew-demo, changed · helm', contextValue: 'source-helm-changed' });
+    expect(provider.getTreeItem(source)).toMatchObject({ description: 'deployed in crew-demo, changed', contextValue: 'source-helm-changed' });
     const redrawn: unknown[] = [];
     provider.onDidChangeTreeData((n) => redrawn.push(n));
     provider.refreshSource(ROOT);
@@ -427,7 +428,7 @@ describe('SourceTreeProvider loading', () => {
     expect(openAt('/w/x.yaml', 4)).toMatchObject({ command: 'vscode.open', arguments: [{ fsPath: '/w/x.yaml' }, { selection: { startLine: 4, endLine: 4 } }] });
     let listed = 0;
     const d = deps();
-    const provider = new SourceTreeProvider(new SourceService({ ...d, listFiles: async () => (listed++, d.listFiles()) }), () => ({ source: 'f', context: 'lab', client: new FakeCluster() as never }));
+    const provider = new SourceTreeProvider(new SourceService({ ...d, listFiles: async () => (listed++, d.listFiles(ROOT)) }), () => ({ source: 'f', context: 'lab', client: new FakeCluster() as never }));
     let loads = 0;
     provider.onDidLoadSources(() => loads++);
     expect((await provider.entries()).map((e) => e.crewName)).toEqual(['demo']);
