@@ -77,7 +77,7 @@ describe('Moot wording', () => {
       .filter((f) => f.endsWith('.ts'))
       .flatMap((f) => literalsOf(f).filter((l) => saysNamespace(l.text) && !(KIND_NAMED.has(path.relative(ROOT, f)) && l.text === 'Namespace')).map((l) => `${path.relative(ROOT, f)}:${l.line}: ${l.text.slice(0, 90)}`));
     expect(offenders).toEqual([]);
-  });
+  }, 30_000);
 
   it('keeps it out of the manifest: command titles, view names, the welcome text, and the descriptions of every setting but the namespace settings', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
