@@ -167,7 +167,7 @@ export class SourceActions {
       await this.followDisplayName(entry, from, to, changed);
       const moved = isWorkspaceFolder(entry.source.root) ? undefined : await renameFolder(entry.source.root, from, to);
       const folder = moved ? ` and its folder to ${moved}` : '';
-      said(`Renamed crew ${from} to ${to} in ${files(new Set(changed).size)}${folder}. Redeploy to deploy it as ${to}.`);
+      void vscode.window.showInformationMessage(`Renamed crew ${from} to ${to} in ${files(new Set(changed).size)}${folder}. Redeploy to deploy it as ${to}.`);
     } catch (err) {
       void vscode.window.showErrorMessage(`CrewForge: renaming ${from} stopped after changing ${files(new Set(changed).size)}: ${errorText(err)}. git checkout restores them.`);
     } finally {

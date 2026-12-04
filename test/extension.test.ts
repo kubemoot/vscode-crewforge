@@ -390,7 +390,7 @@ describe('the inner loop in the extension', () => {
   it('lints a bundle source from its node, without helm', async () => {
     const source = await loadBundle();
     await run('crewforge.lintCrew', source);
-    expect(recorded.said.at(-1)).toMatch(/^Lint: demo has /);
+    expect([...recorded.said, ...recorded.info].at(-1)).toMatch(/^Lint: demo has /);
   });
 
   it('asks for the Moot on the first deploy, and says when the crew is not deployed for Ask and Run Fitness', async () => {

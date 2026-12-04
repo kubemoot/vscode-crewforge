@@ -176,21 +176,32 @@ export class ConnectionStatus implements vscode.Disposable {
  */
 export class KubeconfigWatch implements vscode.Disposable {
   private watchers: vscode.FileSystemWatcher[] = [];
+  private timer?: ReturnType<typeof setTimeout>;
 
-  constructor(private readonly changed: () => void) {}
+  /** `settleMs` is how long the files stay quiet before `changed` runs once: an editor or kubectx writes a file in several events. */
+  constructor(
+    private readonly changed: () => void,
+    private readonly settleMs = 300,
+  ) {}
+
+  private readonly settle = (): void => {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(this.changed, this.settleMs);
+  };
 
   watch(source: string): void {
     this.dispose();
     for (const file of source.split(path.delimiter).filter((f) => f.length > 0)) {
       const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.dirname(file)), path.basename(file)));
-      watcher.onDidCreate(this.changed);
-      watcher.onDidChange(this.changed);
-      watcher.onDidDelete(this.changed);
+      watcher.onDidCreate(this.settle);
+      watcher.onDidChange(this.settle);
+      watcher.onDidDelete(this.settle);
       this.watchers.push(watcher);
     }
   }
 
   dispose(): void {
+    clearTimeout(this.timer);
     for (const w of this.watchers) w.dispose();
     this.watchers = [];
   }

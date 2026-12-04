@@ -258,6 +258,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     await sourceList.add([root]);
     await showCreatedCrew(root, { reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: true }) });
   };
+  /** Create Crew, which Add Crew... offers too: one flow for both. */
+  const createNewCrew = () => createCrewCommand(execProgram, currentConnection(tree), created);
   /** A lifecycle command from either view: a live crew goes through the adapter, a Crew Sources node straight on. */
   const either = (onCrew: (crew: CrewSummary) => Promise<void>, onSource: (node?: SourceNode) => Promise<void>) => (node?: SourceNode | CrewNode) =>
     guard(() => (node?.kind === 'crew' ? onCrew(node.crew) : onSource(node as SourceNode | undefined)));
@@ -327,7 +329,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.showSourceYaml', (target?: YamlTarget) => guard(() => yaml.showSource(target))),
     vscode.commands.registerCommand('crewforge.showLiveYamlRaw', (target?: YamlTarget) => guard(() => yaml.showLive(target, true))),
     output,
-    vscode.commands.registerCommand('crewforge.createCrew', () => guard(() => createCrewCommand(execProgram, currentConnection(tree), created))),
+    vscode.commands.registerCommand('crewforge.createCrew', () => guard(createNewCrew)),
     vscode.commands.registerCommand('crewforge.newMoot', () => guard(async () => {
         await moots.newMoot();
       })),
@@ -359,7 +361,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       }),
     ),
     vscode.commands.registerCommand('crewforge.addCrew', () => guard(async () => {
-        await listCommands.addCrew(() => createCrewCommand(execProgram, currentConnection(tree), created));
+        await listCommands.addCrew(createNewCrew);
       })),
     vscode.commands.registerCommand('crewforge.collapseCrews', () => vscode.commands.executeCommand('workbench.actions.treeView.crewforge.crews.collapseAll')),
     vscode.commands.registerCommand('crewforge.collapseSources', () => vscode.commands.executeCommand('workbench.actions.treeView.crewforge.sources.collapseAll')),

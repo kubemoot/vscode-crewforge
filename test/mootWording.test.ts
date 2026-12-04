@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The product says Moot, never namespace, in everything a person reads: labels, messages, tooltips, prompts, and
@@ -24,7 +24,6 @@ const ALLOWED = [
   /\/namespaces\//g, // an API path
   /^\s*namespace:\s*/gm, // a YAML key written into a template
   /\bNamespaceAvailable\b/g, // a Moot condition type
-  /^Namespace pattern \(optional\)$/g, // the input that sets the namespacePattern field
 ];
 
 /** A lowercase machine token (an identifier or a path), not text a person reads: no spaces, starts lowercase. */
@@ -69,15 +68,23 @@ describe('Moot wording', () => {
     expect(saysNamespace('kubernetes.io/metadata.name')).toBe(false);
     expect(saysNamespace('Set crewforge.operatorNamespace if it is not here')).toBe(false);
     expect(saysNamespace('Names the Moot with spec.namespacePattern')).toBe(false);
-    expect(saysNamespace('Namespace pattern (optional)')).toBe(false);
+    expect(saysNamespace('Namespace pattern (optional)')).toBe(true);
   });
 
-  it('keeps "namespace" out of every user-facing string in the source', () => {
-    const offenders = walk(path.join(ROOT, 'src'))
+  // The sources are parsed once, before the tests, so no test pays for it inside its own time limit.
+  let literals: { file: string; line: number; text: string }[] = [];
+  beforeAll(() => {
+    literals = walk(path.join(ROOT, 'src'))
       .filter((f) => f.endsWith('.ts'))
-      .flatMap((f) => literalsOf(f).filter((l) => saysNamespace(l.text) && !(KIND_NAMED.has(path.relative(ROOT, f)) && l.text === 'Namespace')).map((l) => `${path.relative(ROOT, f)}:${l.line}: ${l.text.slice(0, 90)}`));
+      .flatMap((f) => literalsOf(f).map((l) => ({ file: path.relative(ROOT, f), ...l })));
+  }, 60_000);
+
+  it('keeps "namespace" out of every user-facing string in the source', () => {
+    const offenders = literals
+      .filter((l) => saysNamespace(l.text) && !(KIND_NAMED.has(l.file) && l.text === 'Namespace'))
+      .map((l) => `${l.file}:${l.line}: ${l.text.slice(0, 90)}`);
     expect(offenders).toEqual([]);
-  }, 30_000);
+  });
 
   it('keeps it out of the manifest: command titles, view names, the welcome text, and the descriptions of every setting but the namespace settings', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {

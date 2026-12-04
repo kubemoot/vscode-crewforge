@@ -92,6 +92,8 @@ describe('the crew dashboard tabs', () => {
     expect(raw).toContain('ready: true');
     expect(r.calls).toEqual(['objects crew-demo/demo']);
     expect(renderLiveTab([], false)).toContain('No live objects of this crew.');
+    expect(renderLiveTab([], false)).toMatch(/data-action="openEditor"[^>]*disabled/);
+    expect(renderLiveTab([live], false)).not.toMatch(/data-action="openEditor"[^>]*disabled/);
     const json = renderLiveTab([live], false, 'json');
     expect(json).toContain('<pre class="yaml">{\n');
     expect(json).toContain('<option value="json" selected>');

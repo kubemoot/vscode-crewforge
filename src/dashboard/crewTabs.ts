@@ -93,7 +93,8 @@ export function liveText(objects: Manifest[], raw: boolean, format: ShownFormat)
 /** The Live tab: each live object in the chosen format, normalized unless raw is asked for, with the format dropdown and Open in Editor. */
 export function renderLiveTab(objects: Manifest[] | Missing, raw: boolean, format: ShownFormat = 'yaml'): string {
   if (!Array.isArray(objects)) return missing(objects);
-  const choices = `${formatMenu(format, raw)}${buttons([{ action: 'openEditor', label: 'Open in Editor', title: ACTIONS.openEditor }])}`;
+  const none = objects.length === 0 ? 'There is no live object to open.' : undefined;
+  const choices = `${formatMenu(format, raw)}${buttons([{ action: 'openEditor', label: 'Open in Editor', title: ACTIONS.openEditor, disabled: none }])}`;
   if (objects.length === 0) return `${choices}${note('No live objects of this crew.')}`;
   const what = raw ? 'Raw: everything the API server holds.' : 'Normalized: status and the metadata the cluster, Helm, Flux, the operator, and CrewForge add are left out; keys are sorted.';
   const body = groupBy(objects, (m) => m.kind).map(([kind, items]) => section(`${kind} (${items.length})`, items.map((m) => liveObject(m, raw, format)).join(''), kindTerm(kind)));
