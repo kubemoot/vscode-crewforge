@@ -22,9 +22,9 @@ describe('serviceOfAddress', () => {
     expect(() => serviceOfAddress('http://payments.team-a.svc.cluster.local', 'team-a')).toThrow('not moot-door');
   });
 
-  it('refuses an address it cannot read and a door in another namespace', () => {
+  it('refuses an address it cannot read and a door in another Moot', () => {
     expect(() => serviceOfAddress('not a url', 'team-a')).toThrow('cannot read');
-    expect(() => serviceOfAddress('http://moot-door.other.svc', 'team-a')).toThrow('another namespace');
+    expect(() => serviceOfAddress('http://moot-door.other.svc', 'team-a')).toThrow('another Moot');
   });
 });
 
@@ -39,7 +39,7 @@ describe('Doors', () => {
     const api = new PathTransport(serviceAndPod('team-a', 'demo-discussion'));
     const doors = new Doors(api);
     await expect(doors.service('team-a', 'demo')).rejects.toBeInstanceOf(MootBeingCreatedError);
-    await expect(doors.target('team-a', 'demo')).rejects.toThrow(/Moot of namespace team-a is being created, so CrewForge sent nothing/);
+    await expect(doors.target('team-a', 'demo')).rejects.toThrow(/Moot team-a is being created, so CrewForge sent nothing/);
     expect(api.calls.some((c) => c.includes('services/'))).toBe(false);
   });
 
@@ -57,7 +57,7 @@ describe('Doors', () => {
 
   it('says what is missing for the Moot door', async () => {
     const withMoot = new Doors(new PathTransport({ [MOOT_PATH]: moot('http://moot-door.team-a.svc') }));
-    await expect(withMoot.target('team-a', 'demo')).rejects.toThrow(/door Service moot-door is not in namespace team-a.*Moot is Ready/);
+    await expect(withMoot.target('team-a', 'demo')).rejects.toThrow(/door Service moot-door is not in the Moot team-a.*Moot is Ready/);
   });
 
   it('refuses, in plain words, a Moot whose door has no address yet, and does not fall back to a crew gateway', async () => {
@@ -68,7 +68,7 @@ describe('Doors', () => {
 
   it('names no door when the Moot cannot be read: it says what the account needs and looks at no Service', async () => {
     const api = new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403), ...serviceAndPod('team-a', 'demo-discussion') });
-    await expect(new Doors(api).target('team-a', 'demo')).rejects.toThrow(/may not read the Moot of namespace team-a.*get on crews in team-a/);
+    await expect(new Doors(api).target('team-a', 'demo')).rejects.toThrow(/may not read the Moot team-a.*get on crews in team-a/);
     expect(api.calls.some((c) => c.includes('services/'))).toBe(false);
   });
 

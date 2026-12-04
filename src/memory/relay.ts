@@ -61,7 +61,7 @@ function notFound(body: string, where: MemoryContext): string {
   if (/^404 page not found$/i.test(serverWords(body))) {
     return 'This Kubemoot operator is too old to export crew memory: it has no memory-export endpoint. Upgrade Kubemoot to a release that has it.';
   }
-  return `The operator found no memory export for crew ${where.crew} in namespace ${where.namespace}. Check the crew name and namespace.`;
+  return `The operator found no memory export for crew ${where.crew} in ${where.namespace}. Check the crew name and the Moot.`;
 }
 
 function unavailable(status: number, body: string): string {
@@ -88,8 +88,8 @@ export function explainStatus(status: number, body: string, where: MemoryContext
       break;
     case 403:
       message = where.viaApiServer
-        ? `Reading the memory of crew ${where.crew} needs get on the Crew ${where.crew} (kubemoot.ai crews) in namespace ${where.namespace}, and get on crews/memory-export in the ${REPORTS_GROUP} group, which the operator chart's reports-api ClusterRole grants. Your account lacks one of them.`
-        : `Reading the memory of crew ${where.crew} needs get on the Crew ${where.crew} (kubemoot.ai crews) in namespace ${where.namespace}. Your account does not have it.`;
+        ? `Reading the memory of crew ${where.crew} needs get on the Crew ${where.crew} (kubemoot.ai crews) in ${where.namespace}, and get on crews/memory-export in the ${REPORTS_GROUP} group, which the operator chart's reports-api ClusterRole grants. Your account lacks one of them.`
+        : `Reading the memory of crew ${where.crew} needs get on the Crew ${where.crew} (kubemoot.ai crews) in ${where.namespace}. Your account does not have it.`;
       break;
     case 404:
       message = notFound(body, where);

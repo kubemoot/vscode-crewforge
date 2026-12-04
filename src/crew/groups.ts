@@ -5,6 +5,12 @@ export const GROUP_ORDER = ['agents', 'prompts', 'skills', 'models', 'rag', 'mcp
 
 export type Group = (typeof GROUP_ORDER)[number];
 
+/**
+ * The groups of a live crew: the MCP Servers group is not one of them, since MCP servers are one kind of
+ * tool and are listed in Tools. A crew's source tree keeps its own MCP Servers group, where they are added.
+ */
+export const LIVE_ORDER: readonly Group[] = GROUP_ORDER.filter((g) => g !== 'mcp');
+
 export interface GroupInfo {
   label: string;
   icon: string;
@@ -26,18 +32,18 @@ export const GROUPS: Record<Group, GroupInfo> = {
   models: {
     label: 'Models',
     icon: 'chip',
-    rule: "Models in the crew's namespace, which the scheduler binds its agents to instead of the cluster's model catalog, then the ModelServers they run on (the crew's namespace, then kubemoot). A crew with no Models of its own, as kmctl create scaffolds it, selects from the catalog by the needs its CrewSchedulingPolicy states (Edit Scheduling Needs in Crew Sources): the ModelServers in the crew's namespace and kubemoot are listed, each with the models it offers.",
+    rule: "Models in the crew's Moot, which the scheduler binds its agents to instead of the cluster's model catalog, then the ModelServers they run on (the crew's Moot, then kubemoot). A crew with no Models of its own, as kmctl create scaffolds it, selects from the catalog by the needs its CrewSchedulingPolicy states (Edit Scheduling Needs in Crew Sources): the ModelServers in the crew's Moot and kubemoot are listed, each with the models it offers.",
     empty: "the cluster's model catalog",
   },
   rag: { label: 'RAG Sources', icon: 'book', rule: "RAGSources the agents or skills name (or were matched to by keyword) and the crew's own, then the EmbeddingModels they embed with." },
   mcp: {
     label: 'MCP Servers',
     icon: 'server-process',
-    rule: "MCPServers the agents or skills name, installed with the crew, or registered with its gateway; then the namespace's MCPGateways and the quality policies, catalogs, and reports they use.",
+    rule: "MCPServers the agents or skills name, installed with the crew, or registered with its gateway; then the Moot's MCPGateways and the quality policies, catalogs, and reports they use.",
   },
-  tools: { label: 'Tools', icon: 'tools', rule: 'The MCP tools the agents enable in spec.enabledTools, with the MCP server that offers each.' },
-  policies: { label: 'Policies', icon: 'law', rule: 'The CrewSchedulingPolicy whose crewRef names the crew, and the MootArchetype it runs.' },
-  notifications: { label: 'Notifications', icon: 'bell', rule: "NotificationSinks in the crew's namespace that fire for its agents." },
+  tools: { label: 'Tools', icon: 'tools', rule: "What the crew's agents can use. MCP servers are one kind of tool; each lists the MCP tools the agents use from it." },
+  policies: { label: 'Policies', icon: 'law', rule: 'The CrewSchedulingPolicy whose crewRef names the crew.' },
+  notifications: { label: 'Notifications', icon: 'bell', rule: "NotificationSinks in the crew's Moot that fire for its agents." },
   fitness: {
     label: 'Fitness',
     icon: 'beaker',
@@ -62,12 +68,17 @@ export const COUNTS: Record<Group, (d: CrewDetails) => number> = {
   models: (d) => d.related.models.length,
   rag: (d) => d.related.rag.length,
   mcp: (d) => d.mcpServers.length + d.related.mcp.length,
-  tools: (d) => d.tools.length,
-  policies: (d) => d.related.policies.length,
+  tools: (d) => d.mcpServers.length + (d.tools.some((t) => !t.server) ? 1 : 0),
+  policies: (d) => d.related.policies.filter(isShownPolicy).length,
   notifications: (d) => d.related.notifications.length,
   fitness: (d) => (d.scenarios?.length ?? 0) + d.related.fitness.length,
   deployment: () => 1,
 };
+
+/** A MootArchetype is a pattern chosen at creation, not a resource of the crew; the crew tree does not show it. */
+export function isShownPolicy(r: { kind: string }): boolean {
+  return r.kind !== 'MootArchetype';
+}
 
 /** One group and how many objects it holds, as the crew dashboard lists them. */
 export interface GroupCount {
@@ -77,7 +88,7 @@ export interface GroupCount {
 
 /** Every group of a live crew with its count, in order. */
 export function liveCounts(d: CrewDetails): GroupCount[] {
-  return GROUP_ORDER.map((group) => ({ group, count: COUNTS[group](d) }));
+  return LIVE_ORDER.map((group) => ({ group, count: COUNTS[group](d) }));
 }
 
 /** True for the name of a group. */

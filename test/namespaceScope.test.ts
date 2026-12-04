@@ -68,7 +68,7 @@ describe('the namespaces that crews are shown from', () => {
     const scope = namespaceScope({ namespace: 'default' });
     expect((await listCrews(cluster as never, scope)).length).toBe(WORKSHOP);
     expect(cluster.calls.map((c) => c.path)).toEqual(['/apis/kubemoot.ai/v1alpha1/namespaces/default/crews', '/apis/kubemoot.ai/v1alpha1/crews']);
-    expect(await listCrewsEach(cluster as never, scope)).toMatchObject({ failed: [], scope: 'all namespaces (default had no crews)' });
+    expect(await listCrewsEach(cluster as never, scope)).toMatchObject({ failed: [], scope: 'all Moots (default had no crews)' });
   });
 
   it('widens the same way in listCrews and listCrewsEach when the implicit namespace is forbidden', async () => {
@@ -76,7 +76,7 @@ describe('the namespaces that crews are shown from', () => {
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/team-4/crews', new Error('forbidden'));
     const scope = namespaceScope({ namespace: 'team-4' });
     expect(await listCrews(cluster as never, scope)).toHaveLength(WORKSHOP);
-    expect(await listCrewsEach(cluster as never, scope)).toMatchObject({ failed: [], scope: 'all namespaces (team-4 could not be read)' });
+    expect(await listCrewsEach(cluster as never, scope)).toMatchObject({ failed: [], scope: 'all Moots (team-4 could not be read)' });
   });
 
   it('throws from listCrews only when every namespace failed, and reports the scope read', async () => {
@@ -85,9 +85,9 @@ describe('the namespaces that crews are shown from', () => {
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/team-2/crews', boom);
     expect((await listCrews(cluster as never, ['team-1', 'team-2'])).map((c) => c.name)).toEqual(['crew-1']);
     await expect(listCrews(cluster as never, ['team-2'])).rejects.toBe(boom);
-    expect((await listCrewsEach(cluster as never, namespaceScope({ namespace: 'team-4' }))).scope).toBe('namespace team-4');
-    expect((await listCrewsEach(cluster as never, ['team-1', 'team-3'])).scope).toBe('namespaces team-1, team-3');
-    expect((await listCrewsEach(cluster as never, [])).scope).toBe('all namespaces');
+    expect((await listCrewsEach(cluster as never, namespaceScope({ namespace: 'team-4' }))).scope).toBe('Moot team-4');
+    expect((await listCrewsEach(cluster as never, ['team-1', 'team-3'])).scope).toBe('Moots team-1, team-3');
+    expect((await listCrewsEach(cluster as never, [])).scope).toBe('all Moots');
   });
 
   it('does not widen an explicit setting that holds no crews', async () => {
@@ -131,12 +131,14 @@ describe('showing the scope in use', () => {
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1/crews', new Error('down'));
     tree.refresh();
     await tree.getChildren();
-    expect(seen).toEqual(['all namespaces (default had no crews)', undefined]);
+    expect(seen).toEqual(['all Moots (default had no crews)', undefined]);
   });
 
-  it('puts a line on the Crews Overview, and none when the scope is unknown', () => {
-    const connection = { label: 'lab', lines: [] } as never;
-    expect(renderOverview({ connection, rows: [], scope: 'namespace team-4' })).toContain('Showing crews from namespace team-4.');
-    expect(renderOverview({ connection, rows: [] })).not.toContain('Showing crews from');
+  it('keeps the scope text off the Moots page: one connection line, no internal scope wording', () => {
+    const connection = { label: 'lab', context: 'lab', lines: [] } as never;
+    const html = renderOverview({ connection, rows: [] });
+    expect(html).not.toContain('Showing crews from');
+    expect(html).not.toMatch(/namespace/i);
+    expect(html).toContain('Reading from lab');
   });
 });

@@ -26,7 +26,7 @@ describe('explainStatus', () => {
 
   it('403 names the permission', () => {
     const err = explainStatus(403, 'the caller may not read this resource', where);
-    expect(err.message).toBe('Reading the memory of crew demo needs get on the Crew demo (kubemoot.ai crews) in namespace crew-demo. Your account does not have it.');
+    expect(err.message).toBe('Reading the memory of crew demo needs get on the Crew demo (kubemoot.ai crews) in crew-demo. Your account does not have it.');
     expect(err.status).toBe(403);
   });
 
@@ -35,7 +35,7 @@ describe('explainStatus', () => {
   });
 
   it('any other 404 says nothing was found for the crew', () => {
-    expect(explainStatus(404, 'no such crew', where).message).toMatch(/found no memory export for crew demo in namespace crew-demo/);
+    expect(explainStatus(404, 'no such crew', where).message).toMatch(/found no memory export for crew demo in crew-demo/);
   });
 
   it('503 and 502 say what to check', () => {

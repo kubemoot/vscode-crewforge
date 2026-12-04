@@ -54,7 +54,7 @@ export function parseCatalog(body: string): Map<string, CatalogTool> {
  * a failed read, the catalog says why in plain words.
  */
 export async function readToolCatalog(client: KubeTransport, gateway: Manifest | undefined): Promise<ToolCatalog> {
-  if (!gateway) return { unreadable: "the crew's namespace has no MCPGateway" };
+  if (!gateway) return { unreadable: "the crew's Moot has no MCPGateway" };
   const name = gateway.metadata.name;
   const implementation = text((gateway as Obj).spec?.implementation) ?? 'kubemoot';
   if (implementation !== 'kubemoot') return { gateway: name, unreadable: `CrewForge reads only the kubemoot gateway's tool list; ${name} is ${implementation}` };

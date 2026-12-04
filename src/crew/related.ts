@@ -60,7 +60,7 @@ export function ownerOf(o: Obj): string {
   const labels = o.metadata.labels ?? {};
   if (labels[CREW_LABEL]) return `crew ${labels[CREW_LABEL]}`;
   if (labels[INSTANCE_LABEL]) return `release ${labels[INSTANCE_LABEL]}`;
-  return o.metadata.namespace ? `namespace ${o.metadata.namespace}` : 'the cluster';
+  return o.metadata.namespace ? o.metadata.namespace : 'the cluster';
 }
 
 /**
@@ -107,7 +107,7 @@ const named = (names: string[], reason: string) => new Map(names.map((n) => [n, 
 export function modelsOf(input: RelationInput): Related[] {
   const models = (input.pool.get('Model') ?? []).filter((m) => m.metadata.namespace === input.namespace);
   if (models.length === 0) return catalogServersOf(input);
-  const modelItems = models.map((m) => found(m, input, input.own(m) ? 'declared for this crew' : 'in the namespace, so the scheduler may bind it')).sort(byName);
+  const modelItems = models.map((m) => found(m, input, input.own(m) ? 'declared for this crew' : 'in the Moot, so the scheduler may bind it')).sort(byName);
   const serverNames = [...new Set(models.map((m) => text(m.spec?.serverRef)).filter((s): s is string => s !== undefined))].sort(byCodeUnits);
   return [...modelItems, ...serverNames.map((name) => serverOf(input, name))];
 }
@@ -159,7 +159,7 @@ export function ragOf(input: RelationInput): Related[] {
  */
 export function mcpInfraOf(input: RelationInput): Related[] {
   const gateways = (input.pool.get('MCPGateway') ?? []).filter((g) => g.metadata.namespace === input.namespace).sort((a, b) => byCodeUnits(a.metadata.name, b.metadata.name));
-  const gatewayItems = gateways.map((g, i) => found(g, input, i === 0 ? "the agents' gateway" : 'another gateway in the namespace'));
+  const gatewayItems = gateways.map((g, i) => found(g, input, i === 0 ? "the agents' gateway" : 'another gateway in the Moot'));
   const catalogs = collect(input, 'MCPCatalog', named(gateways.flatMap((g) => strings(g.spec?.catalogRefs)), 'a gateway reads it'), 'declared for this crew');
   const policyRefs = [...gateways, ...catalogs.map((c) => c.object).filter((o): o is Obj => o !== undefined)].map((o) => text(o.spec?.qualityPolicyRef)).filter((p): p is string => p !== undefined);
   const policies = collect(input, 'MCPQualityPolicy', named([...new Set(policyRefs)], 'a gateway or catalog applies it'), 'declared for this crew');
@@ -195,7 +195,7 @@ export function notificationsOf(input: RelationInput): Related[] {
 
 /** Why a sink is listed: it fires for every agent, for some of the crew's, or is the crew's own and names other agents. */
 function sinkReason(filter: string[], agents: Set<string>): string {
-  if (filter.length === 0) return 'fires for every agent in the namespace';
+  if (filter.length === 0) return 'fires for every agent in the Moot';
   return filter.some((a) => agents.has(a)) ? 'fires for agents of this crew' : 'declared for this crew; its filter names other agents';
 }
 

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { KubeError } from '../k8s/request';
-import { askMootName, askNamespacePattern, promptNewMoot } from './choose';
+import { askMootName, askNamespacePattern } from './choose';
 import { listMoots, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
 import { deleteMoot } from './newMoot';
@@ -15,6 +15,8 @@ import { audienceProblem, editableMootYaml, issuerProblem, mootProblem, mootYaml
 /** The file name a Moot manifest is first offered under. */
 export const MOOT_FILE = 'moot.yaml';
 
+const APPLY = 'Apply';
+const APPLY_AND_SAVE = 'Apply and Save a Copy...';
 const DELETE = 'Delete Moot and Its Data';
 const EXPORT_FIRST = 'Export Memory First...';
 const SIGN_IN = 'Sign people in at an identity provider';
@@ -32,19 +34,13 @@ export interface MootCommandDeps {
   openMemory?: (crew: CrewSummary) => void;
 }
 
-/** A namespace with crews and no Moot: its name, as the starting name of a Moot for it. */
-function namespaceNameOf(node: MootTarget): string | undefined {
-  return node?.kind === 'namespace' ? node.group?.namespace : undefined;
-}
-
 /** "crew" for one, "crews" for more. */
 const plural = (n: number, word: string): string => (n === 1 ? word : `${word}s`);
 
 /** What the confirmation says: the crews that go, and that the data and the namespace go with the Moot. */
-export function deleteDetail(name: string, namespace: string | undefined, crews: string[]): string {
+export function deleteDetail(name: string, crews: string[]): string {
   const crewLine = crews.length ? `Its ${plural(crews.length, 'crew')} will be deleted: ${crews.join(', ')}.` : 'It has no crews.';
-  const where = namespace ? `its namespace ${namespace}` : 'its namespace';
-  return `${crewLine} Everything the Moot stored (conversations, memory) is deleted with it, and so is ${where} with everything in it. There is no way back: export the memory you want to keep first.\n\nThe operator carries the deletion out; CrewForge deletes only the Moot ${name}.`;
+  return `${crewLine} Everything the Moot stored (conversations, memory) is deleted with it, and so is everything in it. There is no way back: export the memory you want to keep first.\n\nThe operator carries the deletion out; CrewForge deletes only the Moot ${name}.`;
 }
 
 /** What kubectl said when it failed: its error, else its output, else its exit code. */
@@ -68,21 +64,19 @@ export function mootNameOf(node: MootTarget): string | undefined {
 export class MootCommands {
   constructor(private readonly deps: MootCommandDeps) {}
 
-  /** Asks for a name, optionally a namespace pattern, and a sign-in, then writes a new cluster-scoped Moot manifest where the person chooses and opens it. */
-  async create(target?: MootTarget): Promise<string | undefined> {
-    const name = await askMootName(namespaceNameOf(target));
+  /**
+   * New Moot, one flow: asks for a name, optionally a pattern for its namespace, and a sign-in, shows the manifest in an
+   * editor (which the person may change), then applies it to the cluster; a copy of the manifest can be saved too.
+   * Returns the Moot's name; undefined when the person cancels.
+   */
+  async newMoot(): Promise<string | undefined> {
+    const name = await askMootName();
     if (!name) return undefined;
     const pattern = await askNamespacePattern(name);
     if (pattern === null) return undefined;
     const draft = await this.askSignIn({ name, ...(pattern ? { namespacePattern: pattern } : {}) });
-    return draft && this.save(mootYaml(draft, this.deps.yamlFormat()));
-  }
-
-  /** Asks for a name and an optional pattern, and makes the cluster-scoped Moot with the secure defaults at once; the operator makes its namespace. */
-  async newMoot(): Promise<string | undefined> {
-    const namespace = await promptNewMoot(this.deps.connection());
-    if (namespace) this.deps.refresh();
-    return namespace;
+    if (!draft) return undefined;
+    return this.review(mootYaml(draft, this.deps.yamlFormat()), `New Moot ${draft.name}`);
   }
 
   /** One Moot by name, or undefined when there is none; a refusal is said in words, not as the raw 403. */
@@ -93,16 +87,40 @@ export class MootCommands {
     });
   }
 
-  /** Reads a live Moot into an editable manifest the person saves where they choose, and opens it. */
+  /** Opens a live Moot's manifest to change, then applies the change to the cluster, with no file picker. */
   async edit(target?: MootTarget): Promise<string | undefined> {
     const name = mootNameOf(target) ?? (await askMootName());
     if (!name) return undefined;
     const moot = await this.readOrExplain(name);
     if (!moot) {
-      void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster. Declare it with Create Moot.`);
+      void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster. New Moot makes one.`);
       return undefined;
     }
-    return this.save(editableMootYaml(moot, this.deps.yamlFormat()));
+    return this.review(editableMootYaml(moot, this.deps.yamlFormat()), `Edit Moot ${name}`);
+  }
+
+  /**
+   * Shows a Moot manifest in an editor and waits for the person's decision: Apply puts what the editor holds on the cluster,
+   * Apply and Save a Copy also writes it to a file the person picks. Closing the message applies nothing.
+   */
+  private async review(text: string, title: string): Promise<string | undefined> {
+    const document = await vscode.workspace.openTextDocument({ content: text, language: 'yaml' });
+    await vscode.window.showTextDocument(document, { preview: false });
+    const choice = await vscode.window.showInformationMessage(
+      `${title}: change the manifest if you like, then apply it to ${this.deps.connection().context}. The Moot decides who may ask its crews.`,
+      APPLY,
+      APPLY_AND_SAVE,
+    );
+    if (choice !== APPLY && choice !== APPLY_AND_SAVE) return undefined;
+    const current = document.getText();
+    const read = mootProblem(current);
+    if ('problem' in read) {
+      void vscode.window.showErrorMessage(`CrewForge: ${read.problem}`);
+      return undefined;
+    }
+    await this.applyMoot(read.moot);
+    if (choice === APPLY_AND_SAVE) await this.saveCopy(current);
+    return read.moot.metadata.name;
   }
 
   /**
@@ -123,7 +141,7 @@ export class MootCommands {
     if (choice !== DELETE) return false;
     await deleteMoot(connection.client, name);
     this.deps.refresh();
-    void vscode.window.showInformationMessage(`Deleting the Moot ${name}. The operator is removing its crews, its data and its namespace.`);
+    void vscode.window.showInformationMessage(`Deleting the Moot ${name}. The operator is removing its crews and its data.`);
     return true;
   }
 
@@ -132,7 +150,7 @@ export class MootCommands {
     const crews = (moot.status?.crews ?? []).map((c) => c.name ?? '').filter(Boolean);
     return vscode.window.showWarningMessage(
       `Delete the Moot ${name} from ${this.deps.connection().context}?`,
-      { modal: true, detail: deleteDetail(name, moot.status?.namespace, crews) },
+      { modal: true, detail: deleteDetail(name, crews) },
       DELETE,
       ...(this.deps.openMemory && crews.length ? [EXPORT_FIRST] : []),
     );
@@ -159,36 +177,14 @@ export class MootCommands {
     return false;
   }
 
-  /** Applies the Moot in a file (the active editor's when none is given) to the cluster, after the person confirms. */
-  async apply(file?: vscode.Uri): Promise<void> {
-    const uri = file ?? vscode.window.activeTextEditor?.document.uri;
-    if (!uri) {
-      void vscode.window.showInformationMessage('Open the Moot manifest to apply it.');
-      return;
-    }
-    const text = vscode.window.activeTextEditor?.document.uri.toString() === uri.toString() ? vscode.window.activeTextEditor.document.getText() : await fs.readFile(uri.fsPath, 'utf8');
-    const read = mootProblem(text);
-    if ('problem' in read) {
-      void vscode.window.showErrorMessage(`CrewForge: ${read.problem}`);
-      return;
-    }
-    await this.applyMoot(read.moot);
-  }
-
   private async applyMoot(moot: Manifest): Promise<void> {
     const connection = this.deps.connection();
     const name = moot.metadata.name;
-    const choice = await vscode.window.showWarningMessage(
-      `Apply the Moot ${name} to ${connection.context}?`,
-      { modal: true, detail: 'The Moot decides who may ask its crews. A change takes effect as the operator reconciles it. A field that another tool manages (Flux, for one) is not taken from it: kubectl reports the conflict, and the change belongs in git.' },
-      'Apply',
-    );
-    if (choice !== 'Apply') return;
     const tools = new KubeTools(this.deps.exec, connection.source, connection.context);
     const result = await tools.kubectl(['apply', '--server-side', '--field-manager=crewforge', '-f', '-'], toDocuments([moot]));
-    if (result.code !== 0) throw new Error(`kubectl apply failed: ${failureText(result)}`);
+    if (result.code !== 0) throw new Error(`kubectl apply failed: ${failureText(result)} A field that another tool manages (Flux, for one) is not taken from it; the change belongs in git.`);
     this.deps.refresh();
-    void vscode.window.showInformationMessage(`Applied the Moot ${name}.`);
+    void vscode.window.showInformationMessage(`Applied the Moot ${name}. The operator reconciles it now.`);
   }
 
   /** Asks whether the door signs people in, and where; undefined when the person cancels. */
@@ -202,14 +198,13 @@ export class MootCommands {
     return audience ? { ...draft, issuerURL: issuerURL.trim(), audience: audience.trim() } : undefined;
   }
 
-  /** Writes the manifest where the person chooses (the workspace folder is offered) and opens it. */
-  private async save(text: string): Promise<string | undefined> {
+  /** Writes a copy of the manifest where the person chooses (the workspace folder is offered) and opens it. */
+  private async saveCopy(text: string): Promise<string | undefined> {
     const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(folder ?? '', MOOT_FILE)), filters: { YAML: ['yaml', 'yml'] }, saveLabel: 'Save Moot' });
+    const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(folder ?? '', MOOT_FILE)), filters: { YAML: ['yaml', 'yml'] }, saveLabel: 'Save a Copy' });
     if (!target) return undefined;
     await fs.mkdir(path.dirname(target.fsPath), { recursive: true });
     await fs.writeFile(target.fsPath, text, 'utf8');
-    await vscode.window.showTextDocument(target, { preview: false });
     return target.fsPath;
   }
 }

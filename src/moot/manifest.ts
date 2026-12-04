@@ -29,7 +29,7 @@ export function mootObject(draft: MootDraft): Manifest {
   };
 }
 
-const HEADER = '# A Moot: a project\'s door, who may ask, and what its crews share. It is cluster scoped and named for the project;\n# the operator makes its namespace. Crews narrow who may ask; they never widen it.\n';
+const HEADER = '# A Moot: a project\'s door, who may ask, and what its crews share. It is cluster scoped and named for the project;\n# the operator sets it up. Crews narrow who may ask; they never widen it.\n';
 
 /** A new Moot manifest as YAML, with a comment that says what it is. */
 export function mootYaml(draft: MootDraft, format: YamlFormat = 'yaml'): string {
@@ -54,7 +54,7 @@ export function mootProblem(text: string): { problem: string } | { moot: Manifes
   if (found.length === 0) return { problem: 'The file holds no Moot (apiVersion kubemoot.ai/v1alpha1, kind Moot).' };
   if (found.length > 1 || manifests.length > 1) return { problem: 'The file holds more than one object. Apply a Moot from a file that holds only it.' };
   const [moot] = found;
-  if (moot.metadata.namespace) return { problem: 'A Moot is cluster scoped: remove metadata.namespace. The operator makes its namespace.' };
+  if (moot.metadata.namespace) return { problem: 'A Moot is cluster scoped: remove metadata.namespace. The operator sets the Moot up.' };
   const bad = nameProblem('Moot name', moot.metadata.name);
   return bad ? { problem: bad } : { moot };
 }

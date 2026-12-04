@@ -169,7 +169,7 @@ export class DeployCommands {
 }
 
 /** The deployable channel the developer picks; undefined when cancelled, unavailable, or Flux. */
-async function pickChannel(options: ChannelOption[]): Promise<DeployChannel | undefined> {
+export async function pickChannel(options: ChannelOption[]): Promise<DeployChannel | undefined> {
   const choice = await vscode.window.showQuickPick(
     options.map((option) => ({ label: `${option.enabled ? '' : '$(circle-slash) '}${CHANNEL_LABELS[option.channel]}`, description: option.reason ?? CHANNEL_TIPS[option.channel], option })),
     { placeHolder: 'Deploy through which channel?' },
@@ -209,8 +209,8 @@ function removalMethod(d: Deployment): string {
 function removalWarning(d: Deployment, method: string): string {
   const base = `Remove the crew ${d.crew.name} from ${d.namespace}? ${method} Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them;`;
   return d.crew.annotations?.['kubemoot.ai/manage-namespace'] === 'true'
-    ? `${base} this crew manages its namespace, so the operator deletes ${d.namespace} and everything in it too.`
-    : `${base} the namespace stays.`;
+    ? `${base} this crew manages its own Moot, so the operator deletes ${d.namespace} and everything in it too.`
+    : `${base} the Moot stays.`;
 }
 
 function notLinked(d: Deployment): string {

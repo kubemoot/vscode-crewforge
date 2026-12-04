@@ -181,7 +181,7 @@ describe('applyResource and removeDeployment', () => {
     recorded.warningAnswers.push('Remove', undefined);
     await commands().removeDeployment(deploymentNode('helm', { release: 'rel' }));
     expect(tools('helm')[0].args.slice(2, 4)).toEqual(['uninstall', 'rel']);
-    expect(recorded.warnings[0]).toContain('the namespace stays');
+    expect(recorded.warnings[0]).toContain('the Moot stays');
     await commands().removeDeployment(deploymentNode('bundle', { linked: false }));
     expect(recorded.warnings[1]).toContain('does not name this source');
     expect(tools('kubectl')).toHaveLength(0);
@@ -211,7 +211,7 @@ describe('removeUnsourced', () => {
     recorded.warningAnswers.push('Remove');
     await commands().removeUnsourced(live('helm', { release: 'lab' }), []);
     expect(recorded.warnings[0]).toBe(
-      "Remove the crew demo from team-a? CrewForge runs helm uninstall lab, which deletes what the release installed. Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them; the namespace stays.",
+      "Remove the crew demo from team-a? CrewForge runs helm uninstall lab, which deletes what the release installed. Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them; the Moot stays.",
     );
     expect(tools('helm')[0].args.slice(2)).toEqual(['uninstall', 'lab', '--namespace', 'team-a']);
     expect(changes).toBe(1);

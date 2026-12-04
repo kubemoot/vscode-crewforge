@@ -262,7 +262,7 @@ export function statusMessage(body: string): string {
 const hints: Record<number, string> = {
   401: 'The cluster did not accept your credentials. The token may have expired; get a fresh kubeconfig.',
   403: 'Your account is not allowed to do this.',
-  404: 'Not found. Check the namespace and crew name.',
+  404: 'Not found. Check the Moot and crew name.',
   503: 'The service has no ready pod behind it yet. Check that the crew is Ready.',
 };
 

@@ -36,7 +36,7 @@ describe('the gateway tool catalog', () => {
     expect(read.gateway).toBe('gw');
     expect(read.tools?.get('pods_list')?.serverName).toBe('kubernetes');
     expect(cluster.calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET ${PATH}`]);
-    expect(await readToolCatalog(cluster, undefined)).toEqual({ unreadable: "the crew's namespace has no MCPGateway" });
+    expect(await readToolCatalog(cluster, undefined)).toEqual({ unreadable: "the crew's Moot has no MCPGateway" });
     expect(await readToolCatalog(cluster, obj('MCPGateway', 'cf', NS, { implementation: 'contextforge' }))).toEqual({ gateway: 'cf', unreadable: "CrewForge reads only the kubemoot gateway's tool list; cf is contextforge" });
     cluster.failures.set(PATH, new KubeError('services "gw" is forbidden', 403));
     expect(await readToolCatalog(cluster, obj('MCPGateway', 'gw', NS))).toEqual({ gateway: 'gw', unreadable: 'services "gw" is forbidden' });

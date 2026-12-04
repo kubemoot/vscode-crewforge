@@ -29,15 +29,15 @@ export function serviceOfAddress(address: string, namespace: string): { service:
   try {
     url = new URL(address);
   } catch {
-    throw new Error(`The Moot in namespace ${namespace} names a door address CrewForge cannot read: ${address}`);
+    throw new Error(`The Moot ${namespace} names a door address CrewForge cannot read: ${address}`);
   }
   const labels = url.hostname.split('.');
   const tail = labels.slice(2).join('.');
   const inCluster = labels.length >= 3 && (tail === 'svc' || tail === 'svc.cluster.local');
   if (!inCluster) return { service: MOOT_DOOR_SERVICE, port: GATEWAY_PORT };
-  if (labels[1] !== namespace) throw new Error(`The Moot in namespace ${namespace} names a door in another namespace (${labels[1]}), which CrewForge will not reach.`);
+  if (labels[1] !== namespace) throw new Error(`The Moot ${namespace} names a door in another Moot (${labels[1]}), which CrewForge will not reach.`);
   // The operator names the door Service of every Moot the same; any other Service would be sent a person's token for nothing the Moot did.
-  if (labels[0] !== MOOT_DOOR_SERVICE) throw new Error(`The Moot in namespace ${namespace} names the Service ${labels[0]} as its door, not ${MOOT_DOOR_SERVICE}, which CrewForge will not reach.`);
+  if (labels[0] !== MOOT_DOOR_SERVICE) throw new Error(`The Moot ${namespace} names the Service ${labels[0]} as its door, not ${MOOT_DOOR_SERVICE}, which CrewForge will not reach.`);
   const port = url.port ? Number(url.port) : (DEFAULT_PORTS[url.protocol] ?? GATEWAY_PORT);
   return { service: MOOT_DOOR_SERVICE, port };
 }
@@ -45,7 +45,7 @@ export function serviceOfAddress(address: string, namespace: string): { service:
 /** What a person is told when their account may not read the Moot: nothing was sent anywhere. */
 export function mootUnreadable(namespace: string): MootUnreadableError {
   return new MootUnreadableError(
-    `Your account may not read the Moot of namespace ${namespace}, so CrewForge cannot tell where its door is or how it checks who is asking, and sent nothing. The operator lists the Moots whose namespace you may view, so you need get on crews in ${namespace} (or, where its reports API is not installed, list on moots).`,
+    `Your account may not read the Moot ${namespace}, so CrewForge cannot tell where its door is or how it checks who is asking, and sent nothing. The operator lists the Moots you may view, so you need get on crews in ${namespace} (or, where its reports API is not installed, list on moots).`,
   );
 }
 
@@ -102,14 +102,14 @@ export class Doors {
       namespace,
       service: door.service,
       port: door.port,
-      missing: `The Moot's door Service ${door.service} is not in namespace ${namespace}. Check that the Moot is Ready.`,
+      missing: `The Moot's door Service ${door.service} is not in the Moot ${namespace}. Check that the Moot is Ready.`,
       notReady: 'Check that the Moot is Ready.',
     });
   }
 
   private mootService(moot: MootObject, namespace: string): { service: string; port: number } {
     const address = moot.status?.doorAddress?.trim();
-    if (!address) throw new Error(`The Moot in namespace ${namespace} has no door address yet (status.doorAddress is empty). Check that the Moot is Ready.`);
+    if (!address) throw new Error(`The Moot ${namespace} has no door address yet (status.doorAddress is empty). Check that the Moot is Ready.`);
     return serviceOfAddress(address, namespace);
   }
 }

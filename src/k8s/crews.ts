@@ -103,7 +103,7 @@ function marks(c: CrewObject): Pick<CrewSummary, 'labels' | 'annotations' | 'cre
 export interface CrewListing {
   crews: CrewSummary[];
   failed: { namespace: string; error: unknown }[];
-  /** Where the Crews were read from, for a view to show: "namespace team-4", "all namespaces (team-4 had no crews)". */
+  /** Where the Crews were read from, for a view to show: "Moot team-4", "all Moots (team-4 had no crews)". */
   scope: string;
 }
 
@@ -123,12 +123,12 @@ async function listEverywhere(client: KubeTransport): Promise<CrewSummary[]> {
   return parseCrewList(await client.request('GET', CREWS_PATH));
 }
 
-const ALL = 'all namespaces';
+const ALL = 'all Moots';
 
 /** The words that say which namespaces a listing covered. */
 function describeScope(namespaces: string[]): string {
   if (namespaces.length === 0) return ALL;
-  return `${namespaces.length === 1 ? 'namespace' : 'namespaces'} ${namespaces.join(', ')}`;
+  return `${namespaces.length === 1 ? 'Moot' : 'Moots'} ${namespaces.join(', ')}`;
 }
 
 /** The whole cluster in place of an implicit namespace that showed nothing, or undefined when the cluster cannot be read either. */
