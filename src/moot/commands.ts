@@ -6,12 +6,11 @@ import { KubeError } from '../k8s/request';
 import { askMootName } from './choose';
 import { listMoots, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
-import { deleteMoot } from './newMoot';
+import { deleteMoot, patternProblem } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
 import { audienceProblem, editableMootYaml, issuerProblem, mootProblem, mootYaml } from './manifest';
-import { patternProblem } from './newMoot';
 
 /** The file name a Moot manifest is first offered under. */
 export const MOOT_FILE = 'moot.yaml';
@@ -51,7 +50,8 @@ function specProblem(moot: Manifest): string | undefined {
   }
   const oidc = spec.door?.access?.oidc;
   if (!oidc) return undefined;
-  return issuerProblem(String(oidc.issuerURL ?? '')) ?? audienceProblem(String(oidc.audience ?? ''));
+  const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+  return issuerProblem(text(oidc.issuerURL)) ?? audienceProblem(text(oidc.audience));
 }
 
 /** What kubectl said when it failed: its error, else its output, else its exit code. */
