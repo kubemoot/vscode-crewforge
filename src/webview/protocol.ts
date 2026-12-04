@@ -24,6 +24,8 @@ export type StateMessage = {
   identity?: IdentityView;
   /** The gateway's ids of the conversations the crew said have something new since they were last opened. */
   fresh: string[];
+  /** Why the page stopped listening for new activity in the crew's conversations, when it did; the person reopens the chat to listen again. */
+  stoppedListening?: string;
   /** Where each conversation stands on the crew, by the gateway's id, as the crew's state read says; absent for one it could not read. */
   states: Record<string, RemoteState>;
   /** Where a question that waits in the crew's queue stands, by the gateway's id: how many questions are ahead of it. */
@@ -59,7 +61,6 @@ export type WebviewMessage =
   | { type: 'delete' }
   /** Stops, pauses, resumes or deletes a conversation on the crew; of the conversation shown when `id` is absent, else of the saved conversation `id`. */
   | { type: 'conversationAction'; action: ConversationActionId; id?: string }
-  | { type: 'openDashboard' }
   /** Signs the person in at the identity provider the crew names. */
   | { type: 'signIn' }
   /** Opens where an agent is defined: the Agent and its PromptModules in the workspace. */

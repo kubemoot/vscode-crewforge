@@ -300,7 +300,6 @@ export const CHAT = {
   reaskAnswer: { label: 'Ask the question again', what: 'sends the question that led to this answer to the crew again as a new turn' },
   edit: { label: 'Edit and resend', what: 'puts this question back in the input to change before sending' },
   openTurn: { label: 'Open in the Moot', what: 'shows the moot behind this answer, message by message, in the Kubemoot dashboard in your browser' },
-  openDashboard: { label: 'Open the Kubemoot dashboard', what: 'opens the dashboard in your browser' },
   resizer: { label: 'Resize the conversations list', what: 'drag to make the list wider or narrower' },
   freshDot: { label: 'Something new from the crew', what: 'the crew added to this conversation since you last opened it' },
   signIn: { label: 'Sign in', what: "opens your browser to sign in at the identity provider this crew's door trusts; CrewForge keeps the sign-in in VS Code's secret storage and sends it only to this crew" },
@@ -320,7 +319,6 @@ export const CHAT_TEXT = {
   input: 'Ask the crew a question. Enter sends it; Shift+Enter adds a line.',
   conversationTitle: 'Crew {crew}. ' + TERMS.crew,
   agentName: 'An agent of the crew that took part in this moot. ' + TERMS.agent,
-  powered: 'AI can make mistakes. Verify important info.',
 } as const;
 
 /** The text a control gets for a short label, which says a word of what it does: used where a table has none. */

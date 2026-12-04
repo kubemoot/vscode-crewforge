@@ -78,9 +78,11 @@ let states: StateMessage['states'] = {};
 let queued: StateMessage['queued'] = {};
 /** Whose conversations the host says the list holds; a test changes it before posting. */
 let scope: StateMessage['scope'] = 'crew';
+/** Why the host says the page stopped listening; a test changes it before posting. */
+let stoppedListening: string | undefined;
 
 function stateMessage(conversation: Conversation, extra: Partial<StateMessage['view']> = {}, history: StateMessage['history'] = []): StateMessage {
-  return { type: 'state', view: { conversation, busy: false, ...extra }, crewTitle: conversation.crewName, history, scope, about: '2 agents', links, availability, identity, fresh, states, queued };
+  return { type: 'state', view: { conversation, busy: false, ...extra }, crewTitle: conversation.crewName, history, scope, about: '2 agents', links, availability, identity, stoppedListening, fresh, states, queued };
 }
 
 /** Delivers a message as VS Code's host frame does: with the page's own origin. */
@@ -99,6 +101,7 @@ const resized = () => sizeObservers.forEach((f) => f());
 
 beforeEach(async () => {
   scope = 'crew';
+  stoppedListening = undefined;
   fresh = [];
   states = {};
   queued = {};
@@ -274,10 +277,18 @@ describe('the chat page', () => {
     $('new').click();
     $('copy').click();
     $('export').click();
-    $('dashboard').click();
-    expect(sent.slice(1).map((m) => m.type)).toEqual(['open', 'new', 'copy', 'export', 'openDashboard']);
+    expect(sent.slice(1).map((m) => m.type)).toEqual(['open', 'new', 'copy', 'export']);
     post(c);
     expect($('history').textContent).toContain('No saved conversations yet');
+  });
+
+  it('says in the page, not in a notification, that it stopped listening', () => {
+    const c = newConversation('ctx', 'team-a', 'lab-ops');
+    post(c);
+    expect($('note').hidden).toBe(true);
+    stoppedListening = 'forbidden';
+    post(c);
+    expect($('note').textContent).toBe('Stopped listening for new activity: forbidden Reopen the chat to listen again.');
   });
 
   it('puts the time and the response duration under each message, and handles saved ones without a duration', () => {

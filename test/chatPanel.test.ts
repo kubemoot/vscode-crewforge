@@ -368,15 +368,6 @@ describe('ChatPanel', () => {
     expect(recorded.info).toEqual([]);
   });
 
-  it('opens the dashboard, or its setting when none is set', async () => {
-    const panel = open();
-    await panel.webview.receive({ type: 'openDashboard' });
-    expect(recorded.executed).toEqual([{ id: 'workbench.action.openSettings', args: ['crewforge.dashboardUrl'] }]);
-    recorded.settings.set('crewforge.dashboardUrl', ' https://example.org/dashboard/ ');
-    await panel.webview.receive({ type: 'openDashboard' });
-    expect(recorded.opened).toEqual(['https://example.org/dashboard/']);
-  });
-
   it('reports a failing action as an error message, and stops a turn', async () => {
     const panel = open();
     await panel.webview.receive({ type: 'open', id: 'missing' });

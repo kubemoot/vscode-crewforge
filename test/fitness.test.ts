@@ -222,9 +222,12 @@ describe('fitness in the tree and commands', () => {
   it('opens a run as a Markdown report', async () => {
     const run = toRun('CrewFitness', fitnessObj('CrewFitness', 'f', 'ns', 'demo', { phase: 'Passed', assertions: [assertion(true)] }) as never);
     await commands().showRun({ kind: 'run', entry, deployment, run });
-    expect(recorded.shownDocuments[0]).toContain('# f');
+    expect(recorded.shownDocuments).toEqual([]);
+    expect(recorded.executed).toHaveLength(1);
+    expect(recorded.executed[0]).toMatchObject({ id: 'crewforge.openText', args: [{ path: '/ns/demo/runs/f.md', language: 'markdown' }] });
+    expect((recorded.executed[0].args as { text: string }[])[0].text).toContain('# f');
     await commands().showRun({ kind: 'message', text: 'x' });
-    expect(recorded.shownDocuments).toHaveLength(1);
+    expect(recorded.executed).toHaveLength(1);
   });
 });
 

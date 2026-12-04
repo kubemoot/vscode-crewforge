@@ -443,18 +443,19 @@ describe('live updates', () => {
     gateway.eventFailures.push(new KubeError('forbidden', 403));
     open(await saved('1', 'conv-1'));
     gateway.release();
-    await vi.waitFor(() => expect(recorded.warnings).toHaveLength(1));
-    expect(recorded.warnings[0]).toContain('CrewForge stopped listening for new activity in lab-ops: forbidden');
+    await vi.waitFor(() => expect(lastState(recorded.panels[0]).stoppedListening).toContain('forbidden'));
+    expect(recorded.warnings).toEqual([]);
     for (const p of recorded.panels) p.dispose();
 
     resetFake();
     gateway = new GatewayFake();
     gateway.eventFailures.push(new KubeError('missing', 404));
-    open(await saved('1', 'conv-1'));
+    const older = open(await saved('1', 'conv-1'));
     gateway.release();
     await vi.waitFor(() => expect(gateway.calls.filter((c) => c.method === 'GET')).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(recorded.warnings).toEqual([]);
+    expect(lastState(older)?.stoppedListening).toBeUndefined();
   });
 
   it('stops listening and closes the gateway when the panel is closed', async () => {

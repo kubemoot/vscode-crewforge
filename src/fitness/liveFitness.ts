@@ -85,8 +85,8 @@ export class LiveFitness {
   async show(node?: Member): Promise<void> {
     const scenario = node?.view.scenario;
     if (!scenario) return;
-    const document = await vscode.workspace.openTextDocument({ content: scenario.content, language: 'markdown' });
-    await vscode.window.showTextDocument(document, { preview: true });
+    const { crew } = node;
+    await vscode.commands.executeCommand('crewforge.openText', { path: `/${crew.namespace}/${crew.name}/scenarios/${scenario.name}.md`, text: scenario.content, language: 'markdown' });
   }
 
   pause(node?: Member): Promise<void> {
