@@ -358,7 +358,7 @@ function declaredItem(node: Extract<SourceNode, { kind: 'declared' }>): vscode.T
   const declared = node.item;
   const root = node.entry.source.root;
   const item = new vscode.TreeItem(declared.label, vscode.TreeItemCollapsibleState.None);
-  item.id = `declared:${root}:${declared.icon}:${declared.label}:${declared.file ?? ''}`;
+  item.id = declaredId(root, declared);
   item.description = declared.status;
   item.tooltip = rowTip(declared.tooltip);
   item.iconPath = new vscode.ThemeIcon(declared.icon, declared.warn ? new vscode.ThemeColor('list.warningForeground') : undefined);
@@ -366,6 +366,12 @@ function declaredItem(node: Extract<SourceNode, { kind: 'declared' }>): vscode.T
   if (declared.object) item.command = { command: 'crewforge.openObjectPage', title: 'Open', arguments: [node] };
   else if (declared.file) item.command = openAt(declared.file, declared.line);
   return item;
+}
+
+/** A declared row's id: its source, what it is (kind and name), and where it starts, so two objects of one file never share one. */
+export function declaredId(root: string, declared: DeclaredItem): string {
+  const what = declared.object ? `${declared.object.kind}/${declared.object.name}` : declared.icon;
+  return `declared:${root}:${what}:${declared.label}:${declared.file ?? ''}:${declared.line}`;
 }
 
 /** A scenario has its own menu; an object the source declares in a file can be removed from it. */

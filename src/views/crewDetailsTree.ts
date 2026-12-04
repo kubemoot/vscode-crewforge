@@ -191,7 +191,8 @@ export function leafKind(view: MemberView): string {
 export function memberId(node: Extract<DetailNode, { kind: 'member' }>): string {
   const { view, crew, scope } = node;
   const what = view.ref?.kind ?? leafKind(view);
-  return `member:${crew.namespace}/${crew.name}:${scope ?? ''}:${what}:${view.label}`;
+  const space = view.ref?.namespace ?? view.missing?.namespace ?? '';
+  return `member:${crew.namespace}/${crew.name}:${scope ?? ''}:${what}:${space}:${view.label}`;
 }
 
 export function memberItem(node: Extract<DetailNode, { kind: 'member' }>): vscode.TreeItem {

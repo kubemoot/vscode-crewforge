@@ -5,35 +5,33 @@ import { normalizeForDiff } from '../source/normalize';
 
 export const MOOT_KIND = 'Moot';
 
-/** What a new Moot manifest says; every part is optional, and the empty Moot is a valid one. */
+/** What a new Moot manifest says; the empty Moot is a valid one, and the sign-in and the pattern for its space are edits to the manifest. */
 export interface MootDraft {
   /** The Moot's name: the project's. */
   name: string;
-  /** Names the namespace the operator makes: one `*` stands for the name. Unset uses the install's default. */
-  namespacePattern?: string;
-  /** Where people sign in at the door. With the audience, it makes the door ask for a sign-in. */
-  issuerURL?: string;
-  audience?: string;
-  /** PEM of the certificate authority of a provider with a private one. */
-  caBundle?: string;
 }
 
 /** The Moot a draft describes, as an object. */
 export function mootObject(draft: MootDraft): Manifest {
-  const oidc = draft.issuerURL && draft.audience ? { issuerURL: draft.issuerURL, audience: draft.audience, ...(draft.caBundle ? { caBundle: draft.caBundle } : {}) } : undefined;
-  return {
-    apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`,
-    kind: MOOT_KIND,
-    metadata: { name: draft.name },
-    spec: { ...(draft.namespacePattern ? { namespacePattern: draft.namespacePattern } : {}), ...(oidc ? { door: { access: { oidc } } } : {}) },
-  };
+  return { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, metadata: { name: draft.name }, spec: {} };
 }
 
 const HEADER = '# A Moot: a project\'s door, who may ask, and what its crews share. It is cluster scoped and named for the project;\n# the operator sets it up. Crews narrow who may ask; they never widen it.\n';
 
-/** A new Moot manifest as YAML, with a comment that says what it is. */
+/** What a new manifest says in comments about the two things a person may add before applying it. */
+const NEW_HINT = `# To make the door ask people to sign in, replace spec: {} with:
+# spec:
+#   door:
+#     access:
+#       oidc:
+#         issuerURL: https://idp.example.org
+#         audience: the door's client id at that provider
+# To name the Moot's own space, set spec.namespacePattern, with one * for the name (for example moot-*).
+`;
+
+/** A new Moot manifest as YAML, with a comment that says what it is and how to add a sign-in. */
 export function mootYaml(draft: MootDraft, format: YamlFormat = 'yaml'): string {
-  return format === 'kyaml' ? dumpYaml(mootObject(draft), format) : HEADER + dumpYaml(mootObject(draft), format);
+  return format === 'kyaml' ? dumpYaml(mootObject(draft), format) : HEADER + NEW_HINT + dumpYaml(mootObject(draft), format);
 }
 
 /** A live Moot as an editable manifest: the server's fields and status dropped, as Compare with Live shows it. */

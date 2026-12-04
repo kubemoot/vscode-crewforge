@@ -24,21 +24,16 @@ describe('a Moot manifest', () => {
     expect(mootYaml({ name: 'pilot' }, 'kyaml')).not.toContain('# A Moot');
   });
 
-  it('carries the namespace pattern when one is given', () => {
-    expect(mootObject({ name: 'pilot', namespacePattern: 'moot-*' }).spec).toEqual({ namespacePattern: 'moot-*' });
-  });
-
-  it("asks the door to sign people in only when an issuer and an audience are both given", () => {
-    const oidc = { issuerURL: 'https://idp.test', audience: 'door' };
-    expect(mootObject({ name: 'n', ...oidc, caBundle: 'PEM' }).spec).toEqual({ door: { access: { oidc: { ...oidc, caBundle: 'PEM' } } } });
-    expect(mootObject({ name: 'n', issuerURL: 'https://idp.test' }).spec).toEqual({});
-    expect(mootObject({ name: 'n', audience: 'door' }).spec).toEqual({});
+  it('tells a person, in comments, how to add the sign-in and the pattern for its own space', () => {
+    const text = mootYaml({ name: 'pilot' });
+    expect(text).toContain('issuerURL');
+    expect(text).toContain('namespacePattern');
+    expect(parseManifests(text)[0]).toMatchObject({ spec: {} });
   });
 
   it("validates against the Moot CRD's schema as the cluster serves it, and a mistyped field does not", () => {
-    for (const draft of [{ name: 'n' }, { name: 'n', namespacePattern: 'moot-*' }, { name: 'n', issuerURL: 'https://idp.test', audience: 'door' }]) {
-      expect(validate(mootObject(draft)), JSON.stringify(validate.errors)).toBe(true);
-    }
+    const signIn = { ...mootObject({ name: 'n' }), spec: { namespacePattern: 'moot-*', door: { access: { oidc: { issuerURL: 'https://idp.test', audience: 'door' } } } } };
+    for (const moot of [mootObject({ name: 'n' }), signIn]) expect(validate(moot), JSON.stringify(validate.errors)).toBe(true);
     const typo = { ...mootObject({ name: 'n' }), spec: { door: { access: { oidc: { issuerUrl: 'https://idp.test', audience: 'door' } } } } };
     expect(validate(typo)).toBe(false);
     expect(JSON.stringify(validate.errors)).toContain('issuerUrl');

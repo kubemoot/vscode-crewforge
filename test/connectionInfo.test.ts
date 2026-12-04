@@ -1,6 +1,6 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from '../src/connection';
 import { connectionLines, ConnectionStatus, KubeconfigWatch, findKubemoot, imageTag, readConnectionInfo, showConnectionInfo, statusText, type ConnectionInfo } from '../src/connectionInfo';
 import { ConnectionError, KubeError, type KubeTransport } from '../src/k8s/request';
@@ -151,7 +151,8 @@ describe('the connection status bar item', () => {
 
   it('redraws when a kubeconfig file is created, changed or deleted, watches each file, and starts over on watch', () => {
     let changes = 0;
-    const watch = new KubeconfigWatch(() => changes++);
+    vi.useFakeTimers();
+    const watch = new KubeconfigWatch(() => changes++, 50);
     const before = recorded.watchers.length;
     watch.watch(['/h/.kube/a', '/h/.kube/b'].join(path.delimiter));
     const mine = recorded.watchers.slice(before);
@@ -159,12 +160,18 @@ describe('the connection status bar item', () => {
     mine[0].created.fire({} as never);
     mine[0].changed.fire({} as never);
     mine[1].deleted.fire({} as never);
-    expect(changes).toBe(3);
+    expect(changes).toBe(0);
+    vi.advanceTimersByTime(60);
+    expect(changes).toBe(1);
     watch.watch('/h/.kube/c');
     expect(mine.every((w) => w.disposed)).toBe(true);
     expect(recorded.watchers.slice(before)).toHaveLength(3);
+    mine[0].created.fire({} as never);
     watch.dispose();
+    vi.advanceTimersByTime(100);
+    expect(changes).toBe(1);
     expect(recorded.watchers.at(-1)!.disposed).toBe(true);
+    vi.useRealTimers();
   });
 
   it('shows the details in a quick pick, and copies them for a bug report', async () => {

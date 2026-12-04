@@ -36,7 +36,10 @@ export class CrewLinter implements vscode.Disposable {
     const result = await this.run(entry, true);
     if (!result) return;
     const count = result.findings.filter((f) => f.severity !== 'info').length;
-    said([`Lint: ${entry.crewName ?? entry.source.label} has ${problemsFound(count)}.`, ...result.notes].join(' '));
+    const text = [`Lint: ${entry.crewName ?? entry.source.label} has ${problemsFound(count)}.`, ...result.notes].join(' ');
+    if (count === 0 && result.notes.length === 0) return said(text);
+    const show = 'Show Problems';
+    if ((await vscode.window.showInformationMessage(text, show)) === show) await vscode.commands.executeCommand('workbench.actions.view.problems');
   }
 
   /** Lints the saved file's crew once saves settle; `after` runs when it has. */
