@@ -90,9 +90,15 @@ function mootSections(v: OverviewView): string {
       const state = g.moot ? badge(mootState(g.moot), readyTone(g.moot.ready), 'How the operator reports this Moot.') : badge('Starting', 'warn', 'The operator has not reported this Moot yet.');
       const open = `<button type="button" class="link" data-action="openMoot" data-arg="${escape(g.namespace)}" title="Open the page of the Moot ${escape(name)}">${escape(name)}</button>`;
       const rows = g.crews.map((c) => rowCells(byCrew.get(c.namespace + '/' + c.name) as OverviewRow));
-      return `<section>${heading('h2', open + ' ' + state, TERMS.mootResource)}${table(HEAD, rows, 'No crews in this Moot yet.')}</section>`;
+      return `<section>${heading('h2', open + ' ' + state, TERMS.mootResource)}${withoutEmptyColumns(HEAD, rows)}</section>`;
     })
     .join('');
+}
+
+/** A Moot's crew table without the columns that are empty for every crew; the Crew and Status columns always stay. */
+export function withoutEmptyColumns(head: string[], rows: string[][]): string {
+  const keep = head.map((_, i) => i < 2 || rows.some((r) => (r[i] ?? '').trim() !== ''));
+  return table(head.filter((_, i) => keep[i]), rows.map((r) => r.filter((_, i) => keep[i])), 'No crews in this Moot yet.');
 }
 
 const HEAD = ['Crew', 'Status', 'Agents ready', 'Last deploy', 'Activity'];

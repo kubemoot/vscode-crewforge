@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { eventsPath, parseEvents, readEvents, renderConditions, renderEvents, renderRelated } from '../src/dashboard/describe';
+import { withoutEmptyColumns } from '../src/dashboard/overview';
 import { MOOT_TABS, mootButtons, mootLiveBody, mootRuntimeBody, renderMootOverview, renderMootPage, type MootView } from '../src/dashboard/mootPage';
 import { AGENT_LABEL, parsePods, parseUsage, readOwners, readRuntime, renderRuntime, runsFor, runtimeOrError } from '../src/dashboard/runtime';
 import { KubeError, type KubeTransport } from '../src/k8s/request';
@@ -285,5 +286,24 @@ describe("a Moot's page", () => {
     expect(html).toContain('agent-a');
     const failing = { request: async () => { throw new Error('refused'); } } as unknown as KubeTransport;
     expect(await mootRuntimeBody(view(), failing)).toContain('Cannot read what team-a runs: refused');
+  });
+});
+
+describe('the Moot crew table', () => {
+  const head = ['Crew', 'Status', 'Agents ready', 'Last deploy', 'Activity'];
+
+  it('drops the columns that are empty for every crew, and keeps Crew and Status', () => {
+    const html = withoutEmptyColumns(head, [['a', 'Ready', '', '', ''], ['b', '', '', '', '']]);
+    expect(html).toContain('<th');
+    expect(html).not.toContain('Agents ready');
+    expect(html).not.toContain('Activity');
+    expect(html).toContain('>Status<');
+  });
+
+  it('keeps a column that one crew fills, and says when there are no crews', () => {
+    const html = withoutEmptyColumns(head, [['a', 'Ready', '2/3', '', ''], ['b', 'Ready', '', '', '']]);
+    expect(html).toContain('Agents ready');
+    expect(html).not.toContain('Last deploy');
+    expect(withoutEmptyColumns(head, [])).toContain('No crews in this Moot yet.');
   });
 });
