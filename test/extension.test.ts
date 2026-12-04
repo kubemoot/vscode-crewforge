@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activate, Commands, deactivate, type CrewForgeApi } from '../src/extension';
+import { activate, Commands, deactivate, nameOf, type CrewForgeApi } from '../src/extension';
 import { PagePanel } from '../src/dashboard/pagePanel';
 import { newConversation } from '../src/store/conversation';
 import { ConversationStore } from '../src/store/conversations';
@@ -429,6 +429,19 @@ describe('the inner loop in the extension', () => {
     await run('crewforge.newMoot');
     recorded.inputs.push(undefined);
     await run('crewforge.editMoot');
+    expect(recorded.errors).toEqual([]);
+  });
+
+  it('Copy Name puts the name of a leaf row on the clipboard, and does nothing for a row without one', async () => {
+    await run('crewforge.copyName', { kind: 'member', crew: {}, view: { label: 'demo-coordinator' } });
+    expect(recorded.clipboard).toEqual(['demo-coordinator']);
+    expect(nameOf({ kind: 'declared', item: { label: 'x', object: { kind: 'Agent', name: 'agent-x' } } } as never)).toBe('agent-x');
+    expect(nameOf({ kind: 'declared', item: { label: 'plain' } } as never)).toBe('plain');
+    expect(nameOf({ kind: 'resource', drift: { name: 'r' } } as never)).toBe('r');
+    expect(nameOf({ kind: 'run', run: { name: 'run-1' } } as never)).toBe('run-1');
+    expect(nameOf({ kind: 'crew', crew: {} } as never)).toBeUndefined();
+    expect(nameOf(undefined)).toBeUndefined();
+    await run('crewforge.copyName');
     expect(recorded.errors).toEqual([]);
   });
 
