@@ -368,6 +368,12 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         dashboards.openObject(node);
       }),
     ),
+    vscode.commands.registerCommand('crewforge.copyName', (node?: SourceNode | CrewNode) =>
+      guard(async () => {
+        const name = nameOf(node);
+        if (name) await vscode.env.clipboard.writeText(name);
+      }),
+    ),
     vscode.commands.registerCommand('crewforge.editSource', (node?: SourceNode) =>
       guard(async () => {
         const item = node?.kind === 'declared' ? node.item : undefined;
@@ -621,3 +627,13 @@ async function guard(action: () => Promise<void>): Promise<void> {
   }
 }
 
+
+/** The name a leaf row shows: a member's label, a declared object's or a resource's name, a run's or deployment's name. */
+export function nameOf(node?: SourceNode | CrewNode): string | undefined {
+  if (!node) return undefined;
+  if (node.kind === 'member') return node.view.label;
+  if (node.kind === 'declared') return node.item.object?.name ?? node.item.label;
+  if (node.kind === 'resource') return node.drift.name;
+  if (node.kind === 'run') return node.run.name;
+  return undefined;
+}
