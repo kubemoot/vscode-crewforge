@@ -2,24 +2,26 @@ import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import type { CrewForgeApi } from '../../../src/extension';
 import { REQUESTS_ROUTE } from '../../fakeRoutes';
-import { closeAll, crewforge, liveCrew, pageShows, sourceNode, until } from './helpers';
+import { addFixtureSource, closeAll, crewforge, liveCrew, pageShows, sourceNode, until } from './helpers';
 
 const API = process.env.CREWFORGE_IT_API ?? '';
+const workspace = process.env.CREWFORGE_IT_WORKSPACE ?? '';
 
 describe('CrewForge webviews in a real VS Code', () => {
   let api: CrewForgeApi;
 
   before(async () => {
     api = await crewforge();
+    await addFixtureSource(api, workspace);
   });
   afterEach(closeAll);
 
   it('the Crews Overview shows the crews, not "Reading..."', async () => {
     await vscode.commands.executeCommand('crewforge.openCrewsOverview');
-    const shown = await pageShows(api, 'overview', ['Crews Overview', 'lab-ops', 'Demo Crew', 'demo', 'kind-fake']);
+    const shown = await pageShows(api, 'overview', ['Moots', 'lab-ops', 'Demo Crew', 'demo', 'kind-fake']);
     assert.ok(!shown.includes('Reading...'), shown);
     const page = api.pages().find((p) => p.key === 'overview');
-    assert.equal(page?.title, 'Crews Overview');
+    assert.equal(page?.title, 'Moots');
     assert.deepEqual(page?.errors, []);
   });
 

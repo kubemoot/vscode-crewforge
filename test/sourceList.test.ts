@@ -109,6 +109,18 @@ describe('Add Existing Crew', () => {
     expect(reloaded).toBe(1);
   });
 
+  it('takes the folder from a picker the host sets instead of opening the dialog', async () => {
+    list = new SourceList(workspaceState as never);
+    const find = vi.fn(async () => found);
+    const pick = vi.fn(async () => [Uri.file('/w/other') as never]);
+    const c = new SourceListCommands({ list, find, reload: async () => undefined, pickFolder: pick });
+    recorded.openDialog = [Uri.file('/w/dialog') as never];
+    recorded.quickPicks.push((items: { label: string; source: CrewSource }[]) => [items[0]]);
+    expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
+    expect(pick).toHaveBeenCalled();
+    expect(find).toHaveBeenCalledWith('/w/other');
+  });
+
   it('offers a lone crew ticked, and says so when the folder holds none', async () => {
     const { commands: c } = commands([found[0]]);
     recorded.openDialog = [Uri.file('/w/crews') as never];

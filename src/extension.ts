@@ -94,6 +94,8 @@ export interface CrewForgeApi {
   /** Runs a button of an open page as if pressed on it. */
   press: (key: string, action: string, arg?: string) => Promise<boolean>;
   chats: () => ReturnType<typeof ChatPanel.states>;
+  /** Answers for the native folder dialog, which no automated test can drive; unset, the dialog opens. */
+  pickers: { folder?: () => Promise<vscode.Uri[] | undefined> };
 }
 
 export function activate(context: vscode.ExtensionContext): CrewForgeApi {
@@ -146,7 +148,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     sources.refresh();
     tree.refresh();
   });
-  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload() });
+  const pickers: CrewForgeApi['pickers'] = {};
+  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload(), pickFolder: () => pickers.folder?.() });
   const actions = new SourceActions({
     sources,
     deploy,
@@ -422,7 +425,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.selectKubeconfig', () => commands.selectKubeconfig()),
     vscode.commands.registerCommand('crewforge.openConversationsFolder', () => commands.openConversationsFolder()),
   );
-  return { crews: tree, sources, crewsView: view, sourcesView, pages: () => PagePanel.states(), press: (key, action, arg) => PagePanel.press(key, action, arg), chats: () => ChatPanel.states() };
+  return { crews: tree, sources, crewsView: view, sourcesView, pages: () => PagePanel.states(), press: (key, action, arg) => PagePanel.press(key, action, arg), chats: () => ChatPanel.states(), pickers };
 }
 
 export function deactivate(): void {

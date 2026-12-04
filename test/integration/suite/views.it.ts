@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { CrewForgeApi } from '../../../src/extension';
 import type { CrewNode } from '../../../src/views/crewTree';
 import type { SourceNode } from '../../../src/views/sourceTree';
-import { closeAll, crewforge, liveCrew, pageShows, sourceNode, until } from './helpers';
+import { addFixtureSource, closeAll, crewforge, liveCrew, pageShows, sourceNode, until } from './helpers';
 
 const workspace = process.env.CREWFORGE_IT_WORKSPACE ?? '';
 
@@ -51,6 +51,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
   before(async () => {
     api = await crewforge();
     await vscode.commands.executeCommand('workbench.view.extension.kubemoot');
+    await addFixtureSource(api, workspace);
   });
   afterEach(closeAll);
 
@@ -65,7 +66,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     assert.deepEqual(rows.map((i) => i.description), ['somewhere · Ready', 'team-a · Ready']);
     assert.deepEqual(rows.map((i) => String(i.tooltip)), ['Demo Crew: Ready', 'lab-ops: Ready']);
     await vscode.commands.executeCommand('crewforge.openCrewDashboard', await liveCrew(api, 'team-a', 'lab-ops'));
-    await pageShows(api, 'crew:team-a/lab-ops', ['2 agents']);
+    await pageShows(api, 'crew:team-a/lab-ops', ['Agents (2)']);
     await vscode.commands.executeCommand('crewforge.groupByNamespace');
     try {
       const namespaces = await until('the crews grouped under Moots', async () => {
@@ -94,7 +95,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const greeting = members.find((n) => api.crews.getTreeItem(n).label === 'greeting');
     assert.ok(greeting, members.map((n) => api.crews.getTreeItem(n).label).join(', '));
     assert.equal(api.crews.getTreeItem(greeting).contextValue, 'liveScenario');
-    await vscode.commands.executeCommand('crewforge.runDeployedScenario', greeting);
+    await vscode.commands.executeCommand('crewforge.runScenario', greeting);
     const started = await until('the suite of the one scenario in the cluster', async () => (await suites('somewhere')).find((s) => s.metadata.name.startsWith('demo-greeting-')));
     assert.deepEqual(started.spec.scripts.map((s) => s.testRef), ['greeting']);
   });
@@ -152,7 +153,12 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const shared = models.map((n) => api.crews.getTreeItem(n)).find((i) => i.label === 'big');
     // The row is a name and a short status; the kind and model facts are on the object's page.
     assert.equal(shared?.description, 'Shared');
-    assert.match(String(shared?.tooltip), /Shared: owned by crew/);
+    // A tooltip is one line; the Shared line is on the object's page.
+    assert.equal(shared?.tooltip, 'Model team-a/big');
+    const sharedNode = models.find((n) => api.crews.getTreeItem(n).label === 'big');
+    assert.ok(sharedNode);
+    await vscode.commands.executeCommand('crewforge.openObjectPage', sharedNode);
+    await until('the page of the shared Model to say who owns it', () => api.pages().find((p) => p.key.endsWith('/Model/big') && p.shown?.includes('Shared: owned by crew')), () => api.pages());
     assert.equal(shared?.contextValue, 'liveObject-shared');
     // Tools lists the MCP servers; each expands to the tools the crew's agents use from it.
     const servers = await api.crews.getChildren(sections[5]);
@@ -254,7 +260,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
       );
       assert.deepEqual(labels, ['No response from context down at http://127.0.0.1:1.', 'Select Kubernetes Context...']);
       await vscode.commands.executeCommand('crewforge.openCrewsOverview');
-      await pageShows(api, 'overview', ['No response from context down at http://127.0.0.1:1. Is the cluster running?', 'Select Kubernetes Context', 'Details: connect ECONNREFUSED']);
+      await pageShows(api, 'overview', ['No response from context down at http://127.0.0.1:1. Is the cluster running?', 'Select Kubernetes Context', 'connect ECONNREFUSED']);
     } finally {
       await settings.update('context', undefined, vscode.ConfigurationTarget.Global);
     }
