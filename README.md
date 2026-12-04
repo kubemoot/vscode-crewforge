@@ -39,7 +39,7 @@ CrewForge says so and names the command.
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
    the object's page, where the detail lives. **New Moot...** in the title bar makes a Moot; it asks only for the name, and the
-   manifest it opens is where you set a namespace pattern or a sign-in.
+   manifest it opens is where you set its sign-in.
    **Crew Sources** lists the crews you added: it starts empty, **Add Crew...** either adds an
    existing crew from a folder you pick or creates a new one, and **Remove from List** forgets one
    and keeps its files. Each crew shows by its display name, such as "Help Desk".
