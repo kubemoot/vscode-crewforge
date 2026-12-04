@@ -1,9 +1,8 @@
 import type { CrewCondition, CrewSummary } from '../k8s/crews';
 import { mootState, type MootSummary } from '../k8s/moot';
-import { capacityLine, retentionLines } from '../k8s/crewState';
+import { capacityLine, plainStatus, retentionLines } from '../k8s/crewState';
 import { TERMS } from '../definitions';
 import { titleOf } from '../crew/displayName';
-import { provenanceOf } from '../source/provenance';
 
 export interface NamespaceGroup {
   namespace: string;
@@ -53,58 +52,63 @@ export function askPickEntries(crews: CrewSummary[], moots: MootSummary[]): AskP
     .flatMap((group): AskPickEntry[] => [{ kind: 'namespace', label: askPickHeading(group) }, ...group.crews.map((crew): AskPickEntry => ({ kind: 'crew', crew }))]);
 }
 
-/** What the Moot row says beside its name: its namespace when that is not its name, how it stands and its crews. */
-export function mootDescription(moot: MootSummary): string {
-  const state = mootState(moot);
-  const crews = moot.crews === 1 ? '1 crew' : `${moot.crews} crews`;
-  const where = moot.namespace === moot.name ? '' : `namespace ${moot.namespace}`;
-  return [where, state, crews].filter(Boolean).join(' · ');
+/** The longest status line a tooltip carries: one short line, never a scrolling account. */
+export const TOOLTIP_MAX = 100;
+
+/** A line cut at `max` characters on a word boundary, with an ellipsis mark of three dots when it was cut. */
+export function shortLine(text: string, max = TOOLTIP_MAX): string {
+  const line = text.split('\n')[0].trim();
+  if (line.length <= max) return line;
+  const cut = line.slice(0, max - 3);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 20 ? cut.slice(0, space) : cut).trimEnd()}...`;
 }
 
-/** The hover text of a Moot: where its door is, who signs in where, and its conditions. */
+/** A row's tooltip: the first line of what there is to say, cut short. The page a click opens has the rest. */
+export function rowTip(text: string): string {
+  return shortLine(text);
+}
+
+/** What the Moot row says beside its name: how it stands, in one or two words. */
+export function mootDescription(moot: MootSummary): string {
+  return mootState(moot);
+}
+
+/** The hover text of a Moot: one short status line; the page a click opens has the rest. */
 export function mootTooltip(moot: MootSummary): string {
-  const lines = [`Moot ${moot.name}`, TERMS.mootResource, `Namespace: ${moot.namespace}`, `Door: ${moot.doorAddress ?? 'not up yet'}`];
-  lines.push(moot.issuer ? `People sign in at: ${moot.issuer}` : 'People sign in with Kubernetes tokens');
-  if (moot.created) lines.push(`Created: ${moot.created}`);
-  return [...lines, ...conditionLines(moot.conditions)].join('\n');
+  const not = moot.conditions.find((c) => c.type === 'Ready' && c.status !== 'True')?.message;
+  return shortLine(not && !moot.ready ? `${moot.name}: ${mootState(moot)}. ${not}` : `${moot.name}: ${mootState(moot)}`);
 }
 
 /**
- * The line beside a crew's name in the tree: where it is, then its phase, agents, and chart
- * version. Grouped under its namespace, where is its technical name when people read
- * another; in the flat list it is the namespace, with the technical name after a slash.
+ * The line beside a crew's name in the tree: how it stands in one or two plain words
+ * ("Ready", "Waiting for an accelerator"). In the flat list the crew's Moot comes first.
  */
-export function crewDescription(crew: CrewSummary, flat = false): string {
-  const technical = titleOf(crew) === crew.name ? '' : crew.name;
-  const where = flat ? [crew.namespace, technical].filter(Boolean).join('/') : technical;
-  return [where, crewState(crew)].filter(Boolean).join(' · ');
+export function crewDescription(crew: CrewSummary, moot?: string): string {
+  return [moot, plainStatus(crew).text].filter(Boolean).join(' \u00b7 ');
 }
 
-/** A crew's phase, agents, and chart version: "Ready, 2 agents, v0.1.0". */
-export function crewState(crew: CrewSummary): string {
-  const version = provenanceOf(crew).chartVersion;
-  const parts = [crew.phase];
-  if (crew.agents !== undefined) parts.push(agentCount(crew.agents));
-  if (version) parts.push(version.startsWith('v') ? version : `v${version}`);
-  return parts.join(', ');
+/** The hover text of a crew: one short status line. */
+export function crewTooltip(crew: CrewSummary): string {
+  const { text, reason } = plainStatus(crew);
+  return shortLine(reason ? `${titleOf(crew)}: ${text}. ${reason}` : `${titleOf(crew)}: ${text}`);
 }
 
-/** "1 agent", "3 agents". */
-export function agentCount(n: number): string {
-  return n === 1 ? '1 agent' : `${n} agents`;
+/** A crew's phase as the page badge words it: plain words, not the operator's phase names. */
+export function crewPhaseWords(crew: CrewSummary): string {
+  return plainStatus(crew).text;
 }
 
-/** The hover text of a crew: its state, then its metadata; the archetype comes from its CrewSchedulingPolicy once known. */
-export function crewTooltip(crew: CrewSummary, archetype?: string): string {
+
+/** The full account of a crew as lines, for the page a click opens: its state, metadata, capacity, labels and conditions. */
+export function crewDetailLines(crew: CrewSummary): string[] {
   const display = titleOf(crew);
   const lines = [display === crew.name ? '' : display, `${crew.namespace}/${crew.name}`, TERMS.crew, `Phase: ${crew.phase}${crew.ready ? ' (ready)' : ''}`];
   if (crew.coordinator) lines.push(`Coordinator: ${crew.coordinator}`);
   if (crew.message) lines.push(crew.message);
   if (crew.description) lines.push(`Description: ${crew.description}`);
-  lines.push(`Namespace: ${crew.namespace}`);
   if (crew.created) lines.push(`Created: ${crew.created}`);
-  if (archetype) lines.push(`Archetype: ${archetype}`);
-  return [...lines.filter(Boolean), ...capacityLines(crew), ...mapLines('Labels', crew.labels), ...conditionLines(crew.conditions)].join('\n');
+  return [...lines.filter(Boolean), ...capacityLines(crew), ...mapLines('Labels', crew.labels), ...conditionLines(crew.conditions)];
 }
 
 function capacityLines(crew: CrewSummary): string[] {
@@ -116,7 +120,8 @@ function mapLines(title: string, map: Record<string, string> = {}): string[] {
   return entries.length ? [`${title}:`, ...entries.map(([k, v]) => `  ${k}=${v}`)] : [];
 }
 
-function conditionLines(conditions: CrewCondition[] = []): string[] {
+/** The conditions of an object as indented lines under a "Conditions:" line; none for no conditions. */
+export function conditionLines(conditions: CrewCondition[] = []): string[] {
   if (conditions.length === 0) return [];
   return ['Conditions:', ...conditions.map(conditionLine)];
 }
@@ -125,6 +130,11 @@ function conditionLine(c: CrewCondition): string {
   const reason = c.reason ? ` (${c.reason})` : '';
   const message = c.message ? `: ${c.message}` : '';
   return `  ${c.type}=${c.status}${reason}${message}`;
+}
+
+/** "1 agent", "3 agents". */
+export function agentCount(n: number): string {
+  return n === 1 ? '1 agent' : `${n} agents`;
 }
 
 /** The empty state's line about a crew. */

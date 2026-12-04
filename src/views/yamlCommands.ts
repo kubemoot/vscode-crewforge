@@ -44,8 +44,6 @@ export class YamlCommands {
     switch (target?.kind) {
       case 'crew':
         return { kind: 'Crew', name: target.crew.name, namespace: target.crew.namespace };
-      case 'moot':
-        return mootRef(target.moot);
       case 'namespace':
         return target.group.moot && mootRef(target.group.moot);
       case 'member':

@@ -66,6 +66,7 @@ describe('CrewCodeLens', () => {
       exec: async (cmd) => (cmd === 'git' ? { code: 128, stdout: '', stderr: '' } : { code: 0, stdout: rendered, stderr: '' }),
       readText: async () => 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\n',
       readYamlFiles: async () => [],
+      addedRoots: () => [CHART],
       listFiles: async () => ({ charts: [`${CHART}/Chart.yaml`], yamls: [`${CHART}/templates/crew.yaml`] }),
     });
     return new SourceTreeProvider(service, () => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient }));

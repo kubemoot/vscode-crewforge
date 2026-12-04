@@ -11,6 +11,9 @@ import { CrewTreeProvider } from '../src/views/crewTree';
 import { FakeCluster, seedCrew, seedInfrastructure } from './fakeCluster';
 import { recorded, resetFake, Uri, workspaceState, type FakeTreeView } from './vscodeFake';
 
+/** Puts a crew source on the list a person keeps in Crew Sources; nothing is found on its own. */
+const addToList = (...roots: string[]) => workspaceState.update('crewforge.crewSources', roots);
+
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')) as {
   contributes: { commands: { command: string }[] };
 };
@@ -108,10 +111,15 @@ describe('what CrewForge hands other code', () => {
 });
 
 describe('commands', () => {
-  it('shows the namespaces the Moots view read as its description', async () => {
-    const provider = recorded.treeViews[0].options.treeDataProvider as { getChildren: () => Promise<unknown> };
+  it('says it is reading until the first read of the cluster ends, never "no Moots" for a read in progress, then shows the context', async () => {
+    const view = recorded.treeViews[0];
+    expect(view.message).toBe('Reading Moots...');
+    expect(recorded.contexts.get('crewforge.crewsLoaded')).toBe(false);
+    const provider = view.options.treeDataProvider as { getChildren: () => Promise<unknown> };
     await provider.getChildren();
-    expect(recorded.treeViews[0].description).toBe('all namespaces');
+    expect(view.message).toBeUndefined();
+    expect(recorded.contexts.get('crewforge.crewsLoaded')).toBe(true);
+    expect(view.description).toBe('fake');
   });
 
   it('askCrew opens a chat for the crew clicked in the view', async () => {
@@ -247,7 +255,7 @@ describe('commands', () => {
     await run('crewforge.openFitnessDashboard', { kind: 'crew', crew });
     await run('crewforge.openCrewDashboard');
     await run('crewforge.openFitnessDashboard', { kind: 'message', text: 'x' });
-    expect(recorded.panels.map((p) => p.title)).toEqual(['Crews Overview', 'lab-ops', 'lab-ops fitness']);
+    expect(recorded.panels.map((p) => p.title)).toEqual(['Moots', 'lab-ops', 'lab-ops fitness']);
     recorded.quickPicks.push(undefined);
     await run('crewforge.showConnectionInfo');
     for (const id of ['crewforge.addScenario', 'crewforge.renameScenario', 'crewforge.deleteScenario', 'crewforge.runScenario']) await run(id, { kind: 'message', text: 'x' });
@@ -273,7 +281,7 @@ describe('commands', () => {
   });
 
   it('runs the live Fitness group commands only on their own nodes, and compares scenarios only with an open source', async () => {
-    for (const id of ['crewforge.runDeployedFitness', 'crewforge.runDeployedScenario', 'crewforge.showDeployedScenario', 'crewforge.pauseRun', 'crewforge.resumeRun', 'crewforge.stopRun', 'crewforge.runScenarioBatch']) {
+    for (const id of ['crewforge.runDeployedFitness', 'crewforge.showDeployedScenario', 'crewforge.pauseRun', 'crewforge.resumeRun', 'crewforge.stopRun', 'crewforge.runScenarioBatch']) {
       await run(id);
       await run(id, { kind: 'message', text: 'x' });
     }
@@ -328,14 +336,18 @@ describe('commands', () => {
     recorded.configListeners.forEach((l) => l({ affectsConfiguration: (s) => s === 'crewforge' }));
     expect(refreshed).toBe(2);
     recorded.files.set('**/*.{yaml,yml}', [path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo', 'crew', '02-crew.yaml'), '/w/Chart.yaml']);
-    const roots = await provider.getChildren();
-    expect(roots.map((r) => r.kind)).toEqual(['source']);
+    // The list starts empty: nothing in the workspace is picked up on its own.
+    expect((await provider.getChildren()).map((r) => r.kind)).toEqual(['message']);
+    await addToList(path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo', 'crew'));
+    run('crewforge.refreshSources');
+    expect((await provider.getChildren()).map((r) => r.kind)).toEqual(['source']);
   });
 });
 
 describe('the inner loop in the extension', () => {
   const BUNDLE = path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo', 'crew');
   const loadBundle = async () => {
+    await addToList(BUNDLE);
     recorded.files.set('**/*.{yaml,yml}', [path.join(BUNDLE, '02-crew.yaml')]);
     const provider = recorded.treeViews[1].options.treeDataProvider as { getChildren: () => Promise<{ kind: string; entry: unknown }[]> };
     return (await provider.getChildren())[0];
@@ -351,11 +363,10 @@ describe('the inner loop in the extension', () => {
     expect(recorded.revealed.at(-1)).toMatchObject({ node: { kind: 'source' }, options: { expand: true } });
   });
 
-  it('says on a live crew whether its source is open', async () => {
+  it('keeps whether a live crew has an open source off its row', async () => {
     const tree = recorded.treeViews[0].options.treeDataProvider as CrewTreeProvider;
     await loadBundle();
-    expect(tree.sourceOpen?.({ name: 'demo', namespace: 'somewhere', ready: true, phase: 'Ready' })).toBe(true);
-    expect(tree.sourceOpen?.({ name: 'other', namespace: 'somewhere', ready: true, phase: 'Ready' })).toBe(false);
+    expect((tree as unknown as { sourceOpen?: unknown }).sourceOpen).toBeUndefined();
   });
 
   it('adds a status bar item and the Problems collection, and follows the active editor and saves', async () => {
@@ -366,11 +377,11 @@ describe('the inner loop in the extension', () => {
     const source = await loadBundle();
     const provider = recorded.treeViews[1].options.treeDataProvider as { getTreeItem: (n: unknown) => { description?: string; contextValue?: string } };
     // Every source's state is read when the sources load, before any of its files is open.
-    await vi.waitFor(() => expect(provider.getTreeItem(source)).toMatchObject({ description: 'not deployed · bundle in crew' }));
+    await vi.waitFor(() => expect(provider.getTreeItem(source)).toMatchObject({ description: 'Not deployed', contextValue: 'source-bundle' }));
     recorded.editorListeners.forEach((l) => l({ document: { uri: Uri.file(path.join(BUNDLE, '02-crew.yaml')) } }));
     expect(recorded.statusBarItems[0]).toMatchObject({ visible: true, text: expect.stringContaining('demo: ') });
     await vi.waitFor(() => expect(recorded.statusBarItems[0].text).toBe('$(organization) demo: not deployed'));
-    expect(provider.getTreeItem(source)).toMatchObject({ description: 'not deployed · bundle in crew', contextValue: 'source-bundle' });
+    expect(provider.getTreeItem(source)).toMatchObject({ description: 'Not deployed', contextValue: 'source-bundle' });
     recorded.editorListeners.forEach((l) => l(undefined));
     expect(recorded.statusBarItems[0].visible).toBe(false);
     // The save listener is wired; what a save does is covered in loop.test.ts.
@@ -405,15 +416,13 @@ describe('the inner loop in the extension', () => {
     expect(recorded.modalErrors[0]).toContain('needs kmctl');
   });
 
-  it('registers the Moot commands, which do nothing when the person cancels or has no Moot manifest open', async () => {
-    for (const id of ['crewforge.createMoot', 'crewforge.editMoot', 'crewforge.applyMoot']) expect(recorded.commands.has(id), id).toBe(true);
+  it('registers the Moot commands, with New Moot as the one way to make a Moot, and does nothing when the person cancels', async () => {
+    for (const id of ['crewforge.newMoot', 'crewforge.editMoot', 'crewforge.deleteMoot', 'crewforge.openMootPage', 'crewforge.createCrewHere', 'crewforge.deploySourceHere']) expect(recorded.commands.has(id), id).toBe(true);
+    for (const id of ['crewforge.createMoot', 'crewforge.applyMoot', 'crewforge.deploySource', 'crewforge.runDeployedScenario']) expect(recorded.commands.has(id), id).toBe(false);
     recorded.inputs.push(undefined);
-    await run('crewforge.createMoot');
+    await run('crewforge.newMoot');
     recorded.inputs.push(undefined);
     await run('crewforge.editMoot');
-    recorded.activeEditor = undefined;
-    await run('crewforge.applyMoot');
-    expect(recorded.info.at(-1)).toBe('Open the Moot manifest to apply it.');
     expect(recorded.errors).toEqual([]);
   });
 
@@ -425,6 +434,107 @@ describe('the inner loop in the extension', () => {
   });
 });
 
+describe('the Moot, Crew Sources and run commands of the rework', () => {
+  const crew = { name: 'lab-ops', namespace: 'team-a', ready: true, phase: 'Ready' };
+  const mootNode = (crews: unknown[] = [crew]) => ({ kind: 'namespace', group: { namespace: 'team-a', crews, moot: { name: 'team-a' } } });
+
+  it('opens the page of a Moot from its row, and ignores a node that is no Moot', async () => {
+    await run('crewforge.openMootPage', mootNode());
+    await run('crewforge.openMootPage', { kind: 'message', text: 'x' });
+    await run('crewforge.openMootPage');
+    expect(recorded.panels.map((p) => p.title)).toEqual(['team-a']);
+  });
+
+  it('asks a Moot crew: its only crew, the one picked, or says it has none', async () => {
+    await run('crewforge.askCrew', mootNode([]));
+    expect(recorded.info.at(-1)).toBe('This Moot has no crews to ask yet.');
+    await run('crewforge.askCrew', mootNode());
+    expect(recorded.panels.map((p) => p.title)).toEqual(['Ask lab-ops']);
+    recorded.quickPicks.push((items: { crew: unknown }[]) => items[1]);
+    await run('crewforge.askCrew', mootNode([crew, { ...crew, name: 'second' }]));
+    expect(recorded.quickPickPlaceholders.at(-1)).toBe('Ask which crew of this Moot?');
+    expect(recorded.panels.map((p) => p.title)).toContain('Ask second');
+  });
+
+  it('opens the memory of a Moot crew, and the memory of a crew', async () => {
+    await run('crewforge.openCrewMemory', mootNode());
+    await run('crewforge.openCrewMemory', { kind: 'crew', crew });
+    await run('crewforge.openCrewMemory');
+    expect(recorded.panels.filter((p) => p.title.toLowerCase().includes('memory')).length).toBeGreaterThan(0);
+  });
+
+  it('creates a crew in a Moot, and deploys a listed crew source to one', async () => {
+    await withoutPrograms(async () => {
+      await run('crewforge.createCrewHere', mootNode());
+    });
+    expect(recorded.modalErrors[0]).toContain('needs kmctl');
+    await run('crewforge.deploySourceHere', mootNode());
+    expect(recorded.quickPickPlaceholders.at(-1)).toContain('No crew sources on the list');
+    await run('crewforge.deploySourceHere', { kind: 'message', text: 'x' });
+    expect(recorded.errors).toHaveLength(1);
+  });
+
+  it('adds an existing crew from a folder the person picks, and removes it from the list with its files kept', async () => {
+    recorded.openDialog = undefined;
+    await run('crewforge.addExistingCrew');
+    expect(workspaceState.get('crewforge.crewSources')).toBeUndefined();
+    const folder = path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo');
+    recorded.openDialog = [Uri.file(folder) as never];
+    recorded.files.set('**/*.{yaml,yml}', [path.join(folder, 'crew', '02-crew.yaml')]);
+    recorded.quickPicks.push((items: unknown[]) => items);
+    await run('crewforge.addExistingCrew');
+    expect(workspaceState.get('crewforge.crewSources')).toEqual([path.join(folder, 'crew')]);
+    const provider = recorded.treeViews[1].options.treeDataProvider as { getChildren: () => Promise<{ kind: string }[]> };
+    const [source] = await provider.getChildren();
+    expect(source.kind).toBe('source');
+    await run('crewforge.removeFromList', source);
+    expect(workspaceState.get('crewforge.crewSources')).toEqual([]);
+    expect(recorded.info.at(-1)).toContain('Its files are kept');
+    expect(recorded.trashed).toEqual([]);
+  });
+
+  it('routes Delete, Deploy Here, Run Fitness and Follow Rollout of a listed crew source and a Moot', async () => {
+    const BUNDLE = path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo', 'crew');
+    await addToList(BUNDLE);
+    recorded.files.set('**/*.{yaml,yml}', [path.join(BUNDLE, '02-crew.yaml')]);
+    const provider = recorded.treeViews[1].options.treeDataProvider as { getChildren: () => Promise<{ kind: string }[]> };
+    const [source] = await provider.getChildren();
+    await run('crewforge.deleteMoot', mootNode());
+    recorded.quickPicks.push((items: unknown[]) => items[0]);
+    await run('crewforge.deploySourceHere', mootNode());
+    expect(recorded.quickPickPlaceholders.some((p) => p?.startsWith('Deploy which crew source to team-a?'))).toBe(true);
+    await run('crewforge.runFitness', source);
+    await run('crewforge.runFitness', { kind: 'message', text: 'x' });
+    await run('crewforge.followRollout', source);
+    await run('crewforge.runScenario', source);
+    expect(recorded.panels).toEqual([]);
+  });
+
+  it('opens a declared object at its line, and does nothing for anything else', async () => {
+    await run('crewforge.editSource', { kind: 'declared', entry: {}, item: { label: 'a', tooltip: '', icon: 'x', file: '/w/a.yaml', line: 4 } });
+    expect(recorded.executed.at(-1)).toMatchObject({ id: 'vscode.open', args: [{ fsPath: '/w/a.yaml' }, { selection: { startLine: 4 } }] });
+    const count = recorded.executed.length;
+    await run('crewforge.editSource', { kind: 'message', text: 'x' });
+    await run('crewforge.editSource');
+    expect(recorded.executed).toHaveLength(count);
+  });
+
+  it('opens the fitness page for a run, a crew, or nothing', async () => {
+    const view = { label: 'run', tooltip: '', icon: 'x', run: { kind: 'CrewFitnessSuite', name: 'r1', namespace: 'team-a', crew: 'lab-ops', phase: 'Completed', createdAt: '', assertions: [] } };
+    await run('crewforge.showRun', { kind: 'member', crew, view });
+    await run('crewforge.showRun', { kind: 'crew', crew });
+    await run('crewforge.showRun');
+    expect(recorded.panels.map((p) => p.title)).toEqual(['lab-ops fitness']);
+    expect(recorded.errors).toEqual([]);
+  });
+
+  it('runs a scenario from a live row or a source row', async () => {
+    await run('crewforge.runScenario', { kind: 'member', crew, view: { label: 's', tooltip: '', icon: 'x' } });
+    await run('crewforge.runScenario', { kind: 'message', text: 'x' });
+    expect(recorded.errors).toEqual([]);
+  });
+});
+
 describe('defining a crew in the extension', () => {
   const FIXTURE = path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo', 'crew');
   type Node = { kind: string; section?: string; item?: { label: string }; entry?: unknown };
@@ -433,6 +543,7 @@ describe('defining a crew in the extension', () => {
   it('adds an object to a bundle from its group, removes it again, and reveals a group from the dashboard', async () => {
     const dir = path.join(storage, 'demo');
     fs.cpSync(FIXTURE, dir, { recursive: true });
+    await addToList(dir);
     recorded.files.set('**/*.{yaml,yml}', [path.join(dir, '02-crew.yaml')]);
     const [source] = await provider().getChildren();
     const sinks = (await provider().getChildren(source)).find((n) => n.kind === 'declSection' && n.section === 'notifications')!;

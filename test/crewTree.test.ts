@@ -6,7 +6,7 @@ import { KubeError } from '../src/k8s/request';
 import { crewContext, CrewTreeProvider, type CrewNode } from '../src/views/crewTree';
 import { startFakeApi, type FakeApi } from './fakeApiServer';
 import { FakeCluster, seedCrew } from './fakeCluster';
-import { recorded, resetFake, ThemeIcon, TreeItem, TreeItemCollapsibleState } from './vscodeFake';
+import { recorded, resetFake, ThemeIcon, TreeItemCollapsibleState } from './vscodeFake';
 
 const onCluster = (cluster: FakeCluster) => Object.assign(new CrewTreeProvider(() => ({ source: '/k/config', context: 'lab', client: cluster as unknown as KubeClient })), { grouped: true });
 
@@ -43,7 +43,7 @@ describe('CrewTreeProvider', () => {
     const crews = await tree.getChildren(roots[0]);
     const item = tree.getTreeItem(crews[0]);
     expect(item.label).toBe('lab-ops');
-    expect(item.description).toBe('Ready, 2 agents');
+    expect(item.description).toBe('Ready');
     expect(item.contextValue).toBe('crew');
     expect((item.iconPath as ThemeIcon).id).toBe('pass-filled');
     expect(item.command?.command).toBe('crewforge.openCrewDashboard');
@@ -71,13 +71,12 @@ describe('CrewTreeProvider', () => {
     const [crewNode] = await tree.getChildren(ns);
     const crewItem = tree.getTreeItem(crewNode);
     expect(crewItem.collapsibleState).toBe(TreeItemCollapsibleState.Collapsed);
-    expect(crewItem.description).toBe('Ready, 2 agents, v0.4.0');
+    expect(crewItem.description).toBe('Ready');
     expect(crewItem.contextValue).toBe('crew');
-    expect(String(crewItem.tooltip)).not.toContain('Archetype');
+    expect(String(crewItem.tooltip)).toBe('lab-ops: Ready');
 
     const sections = await tree.getChildren(crewNode);
-    expect(sections.map((n) => String(tree.getTreeItem(n).label))).toEqual(['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'MCP Servers', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Deployment']);
-    expect(String(tree.getTreeItem(crewNode).tooltip)).toContain('Archetype: consent-3');
+    expect(sections.map((n) => String(tree.getTreeItem(n).label))).toEqual(['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Deployment']);
     const agents = await tree.getChildren(sections[0]);
     expect(agents.map((n) => tree.getTreeItem(n).label)).toEqual(['coordinator', 'k8s']);
     expect(await tree.getChildren(agents[0])).toEqual([]);
@@ -105,18 +104,15 @@ describe('CrewTreeProvider', () => {
     expect(String(tree.getTreeItem(message).tooltip)).toContain('not found');
   });
 
-  it('fills the tooltip on hover with the archetype, and keeps it when the details cannot be read', async () => {
-    const cluster = seedCrew(new FakeCluster());
-    const tree = onCluster(cluster);
-    const crew = { name: 'lab-ops', namespace: 'team-a', ready: true, phase: 'Ready' };
-    const item = await tree.resolveTreeItem(new TreeItem('lab-ops', 1) as never, { kind: 'crew', crew });
-    expect(String(item.tooltip)).toContain('Archetype: consent-3');
-    const plain = new TreeItem('x', 0) as never;
-    expect(await tree.resolveTreeItem(plain, { kind: 'message', text: 'x' })).toBe(plain);
-    const missing = new TreeItem('gone', 1);
-    missing.tooltip = 'kept';
-    await tree.resolveTreeItem(missing as never, { kind: 'crew', crew: { ...crew, name: 'gone' } });
-    expect(missing.tooltip).toBe('kept');
+  it('shows no MootArchetype in the crew tree, and reads nothing on hover', async () => {
+    const tree = onCluster(seedCrew(new FakeCluster()));
+    const [ns] = await tree.getChildren();
+    const [crewNode] = await tree.getChildren(ns);
+    expect(String(tree.getTreeItem(crewNode).tooltip)).not.toMatch(/archetype/i);
+    expect((tree as unknown as { resolveTreeItem?: unknown }).resolveTreeItem).toBeUndefined();
+    const policies = (await tree.getChildren(crewNode)).find((n) => n.kind === 'section' && n.section === 'policies')!;
+    const rows = (await tree.getChildren(policies)).map((n) => String(tree.getTreeItem(n).label));
+    expect(rows).not.toContain('consent-3');
   });
 
   it('asks the API server which kinds it serves again after discovery fails', async () => {

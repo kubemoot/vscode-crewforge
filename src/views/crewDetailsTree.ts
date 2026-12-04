@@ -1,8 +1,7 @@
 import * as vscode from 'vscode';
-import { withTerm } from '../definitions';
 import { agentLine, agentTooltip, lines, missingPromptTooltip, promptLine, promptTooltip, usersText } from '../crew/describe';
 import type { AgentInfo, CrewDetails, McpServerInfo, PromptModuleInfo, SkillInfo, ToolInfo } from '../crew/details';
-import { COUNTS, emptyLine, GROUP_ORDER, GROUPS, SHARED, sharedLine, type Group } from '../crew/groups';
+import { COUNTS, emptyLine, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
 import { factsOf } from '../crew/kindFacts';
 import type { Related } from '../crew/related';
 import { parameters, toolOrigin, type ToolCatalog } from '../crew/toolCatalog';
@@ -10,6 +9,7 @@ import type { CrewSummary } from '../k8s/crews';
 import type { DeployedScenario } from '../fitness/deployed';
 import { runControls } from '../fitness/controls';
 import { toRun, type FitnessRun } from '../fitness/fitness';
+import { rowTip, shortLine } from './treeModel';
 import { provenanceFacts, provenanceOf, type ProvenanceFact } from '../source/provenance';
 
 /** A live object whose YAML can be opened: a Kubemoot object, or the Flux object that applies a crew. An empty namespace is a cluster-scoped object. */
@@ -42,11 +42,15 @@ export interface MemberView {
 
 export type DetailNode =
   | { kind: 'section'; crew: CrewSummary; section: Section; details: CrewDetails; catalog?: ToolCatalog }
-  | { kind: 'member'; crew: CrewSummary; view: MemberView };
+  | { kind: 'member'; crew: CrewSummary; view: MemberView }
+  /** An MCP server under Tools; it expands to the MCP tools the crew's agents use from it. */
+  | { kind: 'toolServer'; crew: CrewSummary; details: CrewDetails; server: McpServerInfo }
+  /** The tools no MCP server of the crew lists, found out lazily from the gateway's catalog. */
+  | { kind: 'toolBucket'; crew: CrewSummary; details: CrewDetails };
 
 /** Every group under a crew, in order; a group with nothing in it says "none". */
 export function sectionsOf(crew: CrewSummary, details: CrewDetails): DetailNode[] {
-  return GROUP_ORDER.map((section) => ({ kind: 'section', crew, section, details }));
+  return LIVE_ORDER.map((section) => ({ kind: 'section', crew, section, details }));
 }
 
 const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: ToolCatalog) => MemberView[]> = {
@@ -56,23 +60,74 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   models: (_crew, d) => d.related.models.map(relatedView),
   rag: (_crew, d) => d.related.rag.map(relatedView),
   mcp: (crew, d) => [...d.mcpServers.map((s) => serverView(crew, s)), ...d.related.mcp.map(relatedView)],
-  tools: (_crew, d, catalog) => d.tools.map((t) => toolView(t, catalog)),
-  policies: (_crew, d) => d.related.policies.map(relatedView),
+  tools: () => [],
+  policies: (_crew, d) => d.related.policies.filter(isShownPolicy).map(relatedView),
   notifications: (_crew, d) => d.related.notifications.map(relatedView),
   fitness: (_crew, d) => [...(d.scenarios ?? []).map(scenarioView), ...d.related.fitness.map(fitnessRunView)],
-  deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.operator.map(relatedView)],
+  deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map(relatedView), ...d.related.operator.map(relatedView)],
 };
 
 export function membersOf(node: Extract<DetailNode, { kind: 'section' }>): DetailNode[] {
+  if (node.section === 'tools') return toolGroupNodes(node);
   return MEMBERS[node.section](node.crew, node.details, node.catalog).map((view) => ({ kind: 'member', crew: node.crew, view }));
 }
 
+/** The nodes under Tools: each of the crew's MCP servers, then the bucket of tools no server of the crew lists. */
+function toolGroupNodes(node: Extract<DetailNode, { kind: 'section' }>): DetailNode[] {
+  const servers = node.details.mcpServers.map((server): DetailNode => ({ kind: 'toolServer', crew: node.crew, details: node.details, server }));
+  const bucket: DetailNode[] = node.details.tools.some((t) => !t.server) ? [{ kind: 'toolBucket', crew: node.crew, details: node.details }] : [];
+  return [...servers, ...bucket];
+}
+
+/** The tools the crew's agents use from one MCP server, known from the server's own status, so nothing is read to show them. */
+export function toolsOfServer(node: Extract<DetailNode, { kind: 'toolServer' }>): DetailNode[] {
+  return node.details.tools.filter((t) => t.server === node.server.name).map((t): DetailNode => ({ kind: 'member', crew: node.crew, view: toolView(t) }));
+}
+
+/** The tools no server of the crew lists, with where the gateway's catalog says each comes from; a catalog that cannot be read is said. */
+export function bucketTools(node: Extract<DetailNode, { kind: 'toolBucket' }>, catalog: ToolCatalog): DetailNode[] {
+  const tools = node.details.tools.filter((t) => !t.server).map((t): DetailNode => ({ kind: 'member', crew: node.crew, view: toolView(t, catalog) }));
+  if (!catalog.unreadable) return tools;
+  return [{ kind: 'member', crew: node.crew, view: { label: 'Tool catalog unavailable', description: undefined, tooltip: shortLine(catalog.unreadable), icon: 'info' } }, ...tools];
+}
+
+/** How many tools a server has among the crew's agents, for deciding whether it expands. */
+const toolCount = (node: Extract<DetailNode, { kind: 'toolServer' }>): number => node.details.tools.filter((t) => t.server === node.server.name).length;
+
+/** How an MCP server stands in a word or two: Ready, Not ready, or Missing when an agent names one that does not exist. */
+export function serverWords(s: McpServerInfo): string {
+  if (!s.object) return 'Missing';
+  return s.ready ? 'Ready' : 'Not ready';
+}
+
+/** An MCP server under Tools: its name and whether it is ready; it expands to its tools, and a click opens its page. */
+export function toolServerItem(node: Extract<DetailNode, { kind: 'toolServer' }>): vscode.TreeItem {
+  const view = serverView(node.crew, node.server);
+  const item = new vscode.TreeItem(view.label, toolCount(node) ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
+  item.id = `toolServer:${node.crew.namespace}/${node.crew.name}:${node.server.name}`;
+  item.description = serverWords(node.server);
+  item.tooltip = shortLine(`${view.label}: ${item.description}`);
+  item.iconPath = new vscode.ThemeIcon(view.icon, view.color ? new vscode.ThemeColor(view.color) : undefined);
+  item.contextValue = view.ref ? 'liveObject' : undefined;
+  if (view.ref) item.command = { command: 'crewforge.showLiveYaml', title: 'Open', arguments: [{ kind: 'member', crew: node.crew, view }] };
+  return item;
+}
+
+/** The tools no server of the crew lists: it expands after one bounded read of the gateway's catalog. */
+export function toolBucketItem(node: Extract<DetailNode, { kind: 'toolBucket' }>): vscode.TreeItem {
+  const item = new vscode.TreeItem('Other tools', vscode.TreeItemCollapsibleState.Collapsed);
+  item.id = `toolBucket:${node.crew.namespace}/${node.crew.name}`;
+  item.description = 'no server of this crew';
+  item.tooltip = 'Tools the agents enable that no MCP server of this crew lists';
+  item.iconPath = new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground'));
+  return item;
+}
+
+/** A group row's status in a word or two; a count is left to the group's page and its children. */
 function sectionSummary(section: Section, d: CrewDetails): string | undefined {
-  if (section === 'deployment') return undefined;
-  if (section === 'agents') return `${d.agents.filter((a) => a.ready).length} of ${d.agents.length} ready`;
-  if (section === 'prompts') return `${d.promptModules.length}, ${d.promptModules.filter((m) => m.form === 'ADL').length} ADL`;
-  if (section === 'fitness') return fitnessSummary(d);
-  return String(COUNTS[section](d));
+  if (section === 'agents') return d.agents.every((a) => a.ready) ? 'Ready' : 'Not all ready';
+  if (section === 'fitness') return d.scenariosChanged ? 'Changed since deploy' : undefined;
+  return undefined;
 }
 
 export function sectionItem(node: Extract<DetailNode, { kind: 'section' }>): vscode.TreeItem {
@@ -82,18 +137,10 @@ export function sectionItem(node: Extract<DetailNode, { kind: 'section' }>): vsc
   const item = new vscode.TreeItem(label, empty ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Collapsed);
   item.id = `section:${node.crew.namespace}/${node.crew.name}:${node.section}`;
   item.description = empty ? emptyLine(info) : sectionSummary(node.section, node.details);
-  item.tooltip = rule;
+  item.tooltip = rowTip(rule);
   item.iconPath = new vscode.ThemeIcon(icon);
   item.contextValue = `crewSection-${node.section}`;
   return item;
-}
-
-/** The Fitness group's line: its scenarios and runs, and whether the open source changed them since the deploy. */
-function fitnessSummary(d: CrewDetails): string {
-  const scenarios = d.scenarios?.length ?? 0;
-  const parts = [scenarios === 1 ? '1 scenario' : `${scenarios} scenarios`, d.related.fitness.length === 1 ? '1 run' : `${d.related.fitness.length} runs`];
-  if (d.scenariosChanged) parts.push('changed since deploy');
-  return parts.join(' · ');
 }
 
 /** A deployed fitness scenario, which runs as deployed. */
@@ -101,7 +148,7 @@ export function scenarioView(s: DeployedScenario): MemberView {
   return {
     label: s.name,
     description: 'scenario',
-    tooltip: lines(`Fitness scenario ${s.name}`, `Deployed in ConfigMap ${s.from}.`, 'Runs from here use this deployed script, not the workspace source.'),
+    tooltip: rowTip(`Scenario ${s.name}: runs use this deployed script, not the workspace source.`),
     icon: 'beaker',
     scenario: s,
   };
@@ -133,7 +180,7 @@ export function memberItem(node: Extract<DetailNode, { kind: 'member' }>): vscod
   const { view } = node;
   const item = new vscode.TreeItem(view.label, vscode.TreeItemCollapsibleState.None);
   item.description = view.description;
-  item.tooltip = withTerm(view.tooltip);
+  item.tooltip = rowTip(view.tooltip);
   item.iconPath = new vscode.ThemeIcon(view.icon, view.color ? new vscode.ThemeColor(view.color) : undefined);
   item.contextValue = memberContext(view);
   if (view.tool) item.command = { command: 'crewforge.showToolDetails', title: 'Show Tool Details', arguments: [node] };

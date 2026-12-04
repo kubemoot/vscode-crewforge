@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { loadCrewDetails, type CrewDetails } from '../src/crew/details';
 import type { CrewSummary } from '../src/k8s/crews';
 import { discoverKinds } from '../src/source/live';
-import { GROUP_ORDER } from '../src/crew/groups';
-import { agentView, memberItem, membersOf, promptView, sectionItem, sectionsOf, serverView, skillView, type DetailNode } from '../src/views/crewDetailsTree';
+import { GROUP_ORDER, LIVE_ORDER } from '../src/crew/groups';
+import { agentView, bucketTools, memberItem, membersOf, promptView, sectionItem, sectionsOf, serverView, serverWords, skillView, toolBucketItem, toolServerItem, type DetailNode } from '../src/views/crewDetailsTree';
 import { FakeCluster, obj, seedCrew } from './fakeCluster';
 import { ThemeIcon, TreeItemCollapsibleState } from './vscodeFake';
 
@@ -27,29 +27,34 @@ type Member = Extract<DetailNode, { kind: 'member' }>;
 describe('crew sections', () => {
   it('lists every group in order, each with a summary, an id, and its relationship rule', async () => {
     const sections = sectionsOf(summary, await details()) as Section[];
-    expect(sections.map((s) => s.section)).toEqual([...GROUP_ORDER]);
+    expect(sections.map((s) => s.section)).toEqual([...LIVE_ORDER]);
+    expect(GROUP_ORDER).toContain('mcp');
+    expect(LIVE_ORDER).not.toContain('mcp');
     const items = sections.map(sectionItem);
     expect(items.map((i) => `${i.label}|${i.description ?? ''}`)).toEqual([
-      'Agents|1 of 2 ready',
-      'Prompts|4, 1 ADL',
-      'Skills|1',
+      'Agents|Not all ready',
+      'Prompts|',
+      'Skills|',
       "Models|the cluster's model catalog",
       'RAG Sources|none',
-      'MCP Servers|2',
-      'Tools|2',
-      'Policies|2',
+      'Tools|',
+      'Policies|',
       'Notifications|none',
       'Fitness|none',
       'Deployment|',
     ]);
     expect(items[0]).toMatchObject({ contextValue: 'crewSection-agents', id: 'section:team-a/lab-ops:agents', collapsibleState: TreeItemCollapsibleState.Collapsed });
-    expect(items[3]).toMatchObject({ collapsibleState: TreeItemCollapsibleState.None, tooltip: expect.stringContaining("selects from the catalog") });
+    expect(items[3].collapsibleState).toBe(TreeItemCollapsibleState.None);
+    for (const item of items) {
+      expect(String(item.tooltip)).not.toContain('\n');
+      expect(String(item.tooltip).length).toBeLessThanOrEqual(100);
+    }
   });
 
   it('shows an empty group as none, not as an empty folder', () => {
     const empty: CrewDetails = { crew: obj('Crew', 'x', 'n'), agents: [], skills: [], promptModules: [], mcpServers: [], tools: [], related: noRelated(), problems: [] };
     const sections = sectionsOf(summary, empty) as Section[];
-    expect(sections).toHaveLength(GROUP_ORDER.length);
+    expect(sections).toHaveLength(LIVE_ORDER.length);
     const skills = sectionItem(sections[2]);
     expect(skills.collapsibleState).toBe(TreeItemCollapsibleState.None);
     expect(skills.description).toBe('none');
@@ -67,22 +72,17 @@ describe('crew sections', () => {
     expect(agents[0].command?.command).toBe('crewforge.showLiveYaml');
     expect(agents[0].contextValue).toBe('liveObject');
     expect((agents[0].command?.arguments?.[0] as Member).view.ref).toEqual({ kind: 'Agent', name: 'coordinator', namespace: 'team-a' });
-    expect(agents[1].tooltip).toContain('PromptModules: rules, shared, gone');
+    expect(agents[1].tooltip).toBe('Agent k8s');
 
     const prompts = leaves(1);
     expect(prompts.map((i) => `${i.label}|${i.description}`)).toEqual(['rules|order 5 · ADL · 2 agents', 'shared|order 50 · prose · 1 agent', 'gone|missing · 1 agent', 'style|order 100 · prose · 1 agent']);
-    expect(prompts[1].tooltip).toContain('outside this crew');
+    expect(String(prompts[1].tooltip)).not.toContain('\n');
     expect(prompts[2].command).toBeUndefined();
     expect((prompts[0].iconPath as ThemeIcon).id).toBe('symbol-structure');
     expect((prompts[3].iconPath as ThemeIcon).id).toBe('symbol-text');
 
     expect(leaves(2).map((i) => `${i.label}|${i.description}`)).toEqual(['runbook|order 10']);
-    expect(leaves(5).map((i) => `${i.label}|${i.description}`)).toEqual(['kubernetes|ready · 2 tools', 'web|undefined']);
-    const tools = leaves(6);
-    expect(tools.map((i) => `${i.label}|${i.description}`)).toEqual(['helm_list|from kubernetes · k8s', 'pods_list|from kubernetes · k8s']);
-    expect(tools[0]).toMatchObject({ contextValue: 'tool', command: { command: 'crewforge.showToolDetails' } });
-
-    const deployment = (membersOf(sections[10]) as Member[]).map((m) => m.view);
+    const deployment = (membersOf(sections[9]) as Member[]).map((m) => m.view);
     expect(deployment.map((v) => `${v.label}: ${v.description}`)).toEqual(['Channel: GitOps (Flux)', 'Chart: lab-crew 0.4.0', 'Flux HelmRelease: flux-system/lab']);
     expect(deployment[0].ref).toEqual({ kind: 'Crew', name: 'lab-ops', namespace: 'team-a' });
     expect(deployment[2].ref).toEqual({ kind: 'HelmRelease', name: 'lab', namespace: 'flux-system' });
@@ -103,5 +103,38 @@ describe('member views', () => {
     expect(missing.ref).toBeUndefined();
     expect(serverView(summary, { name: 'm', ready: false, reason: 'labeled for this crew', object: obj('MCPServer', 'm', 'n') })).toMatchObject({ description: 'not ready', icon: 'circle-large-outline' });
     expect(promptView(summary, { name: 'p', order: 1, usedBy: ['a'], shared: false }).tooltip).toBe('PromptModule p is named by a but does not exist.');
+  });
+});
+
+describe('Tools: one group listing MCP servers, each expanding to its tools', () => {
+  type Server = Extract<DetailNode, { kind: 'toolServer' }>;
+  type Bucket = Extract<DetailNode, { kind: 'toolBucket' }>;
+
+  it('lists each server with Ready, Not ready or Missing, and one short tooltip', async () => {
+    const d = await details();
+    expect(serverWords({ name: 'a', ready: true, object: {} } as never)).toBe('Ready');
+    expect(serverWords({ name: 'a', ready: false, object: {} } as never)).toBe('Not ready');
+    expect(serverWords({ name: 'a', ready: false } as never)).toBe('Missing');
+    const tools = sectionsOf(summary, d).find((n) => n.kind === 'section' && n.section === 'tools') as Section;
+    const children = membersOf(tools);
+    expect(children.length).toBeGreaterThan(0);
+    for (const child of children.filter((c): c is Server => c.kind === 'toolServer')) {
+      const item = toolServerItem(child);
+      expect(item.description).toMatch(/^(Ready|Not ready|Missing)$/);
+      expect(String(item.tooltip)).not.toContain('\n');
+      expect(String(item.tooltip).length).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it('puts the tools no server lists in a bucket that says so, and reads the catalog only when it expands', () => {
+    const bucket = { kind: 'toolBucket', crew: summary, details: { tools: [{ name: 'orphan', agents: ['a'] }] } } as unknown as Bucket;
+    const item = toolBucketItem(bucket);
+    expect(item.label).toBe('Other tools');
+    expect(item.collapsibleState).toBe(TreeItemCollapsibleState.Collapsed);
+    expect(item.id).toBe('toolBucket:team-a/lab-ops');
+    expect(String(item.tooltip).length).toBeLessThanOrEqual(100);
+    const unreadable = bucketTools(bucket, { unreadable: 'the crew\'s Moot has no MCPGateway' } as never);
+    expect(unreadable[0]).toMatchObject({ kind: 'member', view: { label: 'Tool catalog unavailable' } });
+    expect(unreadable).toHaveLength(2);
   });
 });

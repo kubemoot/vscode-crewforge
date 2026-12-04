@@ -1,13 +1,14 @@
 import * as vscode from 'vscode';
 import type { ScenarioRef } from '../source/declared';
 import type { SourceEntry } from '../source/service';
+import type { CrewNode } from '../views/crewTree';
 import type { SourceNode } from '../views/sourceTree';
 import type { ScenarioFiles } from './scenarios';
 
 export interface ScenarioCommandDeps {
   files: ScenarioFiles;
-  /** Runs one scenario row against the source's deployment. */
-  runScenario: (node: SourceNode) => Promise<void>;
+  /** Runs one scenario row: a declared scenario of Crew Sources, or a deployed scenario of a live crew, under the one name Run Scenario. */
+  runScenario: (node: SourceNode | CrewNode) => Promise<void>;
   /** Reloads Crew Sources after a scenario file changes. */
   reload: () => Promise<unknown>;
   guard: (action: () => Promise<void>) => Promise<void>;
@@ -44,6 +45,6 @@ export function registerScenarioCommands(deps: ScenarioCommandDeps): vscode.Disp
     }),
     command('crewforge.renameScenario', edit((s) => deps.files.rename(s))),
     command('crewforge.deleteScenario', edit((s) => deps.files.delete(s))),
-    command('crewforge.runScenario', (node) => deps.runScenario(node as SourceNode)),
+    command('crewforge.runScenario', (node) => deps.runScenario(node as SourceNode | CrewNode)),
   ];
 }

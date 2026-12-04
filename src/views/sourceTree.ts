@@ -1,18 +1,18 @@
 import * as vscode from 'vscode';
-import { TERMS, withTerm } from '../definitions';
 import { connect, namespaceScope, type Connection } from '../connection';
 import { listCrewsEach } from '../k8s/crews';
-import { deploymentDescription, historyLines, type Deployment } from '../source/deployments';
+import type { Deployment } from '../source/deployments';
 import { summarize, type ResourceDrift } from '../source/drift';
 import { DRIFT_STATES } from '../source/driftStates';
 import { isRunning, runSummary, type FitnessRun } from '../fitness/fitness';
-import { fluxSummary, type FluxState } from '../gitops/flux';
+import type { FluxState } from '../gitops/flux';
 import { emptyLine, GROUPS, type GroupInfo } from '../crew/groups';
 import type { DeclaredItem, DeclaredSection } from '../source/declared';
 import { locationOf } from '../source/render';
 import { sourceOf, sourceTitle, type SourceEntry, type SourceService } from '../source/service';
 import { errorItems, errorText, type MessageNode } from './errors';
 import { ReadingNotice } from './readingNotice';
+import { rowTip } from './treeModel';
 
 export type SourceNode =
   | { kind: 'source'; entry: SourceEntry }
@@ -30,6 +30,8 @@ export type DeploymentNode = Extract<SourceNode, { kind: 'deployment' }>;
 export interface SourceState {
   text: string;
   changed: boolean;
+  /** A deployment of the source is on the cluster, so Ask, Redeploy and Undeploy can act. */
+  deployed?: boolean;
 }
 
 /** The Crew Sources view: crew charts and bundles in the workspace, where each is deployed, and how each deployment differs from its source. */
@@ -299,7 +301,7 @@ function fitnessItem(node: Extract<SourceNode, { kind: 'fitness' }>, busy: boole
   const item = new vscode.TreeItem('Fitness', vscode.TreeItemCollapsibleState.Collapsed);
   item.iconPath = new vscode.ThemeIcon('beaker');
   item.description = busy ? 'run in progress' : undefined;
-  item.tooltip = `${TERMS.fitness}\nClick for the Fitness dashboard; expand for the runs.`;
+  item.tooltip = busy ? 'Fitness: a run is in progress' : 'Fitness: scenarios and runs';
   item.contextValue = `fitness${running(busy)}`;
   item.command = { command: 'crewforge.openFitnessDashboard', title: 'Open Fitness Dashboard', arguments: [node] };
   return item;
@@ -319,7 +321,7 @@ function runItem(node: Extract<SourceNode, { kind: 'run' }>): vscode.TreeItem {
   const item = new vscode.TreeItem(run.name, vscode.TreeItemCollapsibleState.None);
   item.description = runSummary(run);
   const error = run.error ? `\n${run.error}` : '';
-  item.tooltip = withTerm(`${run.kind} ${run.namespace}/${run.name}\n${runSummary(run)}${error}`);
+  item.tooltip = rowTip(`${run.name}: ${runSummary(run)}${error}`);
   const [icon, color] = RUN_ICONS[run.phase] ?? (isRunning(run) ? ['sync~spin'] : ['circle-outline']);
   item.iconPath = new vscode.ThemeIcon(icon, color ? new vscode.ThemeColor(color) : undefined);
   item.contextValue = 'run';
@@ -338,7 +340,7 @@ function declSectionItem(node: Extract<SourceNode, { kind: 'declSection' }>): vs
   const empty = node.items.length === 0;
   const item = new vscode.TreeItem(label, empty ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Collapsed);
   item.description = empty ? emptyLine(info) : String(node.items.length);
-  item.tooltip = rule;
+  item.tooltip = rowTip(rule);
   item.iconPath = new vscode.ThemeIcon(icon);
   item.id = `declSection:${node.entry.source.root}:${node.section}`;
   item.contextValue = `declSection-${node.section}`;
@@ -350,7 +352,7 @@ function declaredItem(declared: DeclaredItem, root: string): vscode.TreeItem {
   const item = new vscode.TreeItem(declared.label, vscode.TreeItemCollapsibleState.None);
   item.id = `declared:${root}:${declared.icon}:${declared.label}:${declared.file ?? ''}`;
   item.description = declared.description;
-  item.tooltip = withTerm(declared.file ? `${declared.tooltip}\n${declared.file}:${declared.line + 1}` : declared.tooltip);
+  item.tooltip = rowTip(declared.tooltip);
   item.iconPath = new vscode.ThemeIcon(declared.icon, declared.warn ? new vscode.ThemeColor('list.warningForeground') : undefined);
   item.contextValue = declaredContext(declared);
   if (declared.file) item.command = openAt(declared.file, declared.line);
@@ -369,29 +371,21 @@ export function openAt(file: string, line: number): vscode.Command {
   return { command: 'vscode.open', title: 'Open', arguments: [vscode.Uri.file(file), { selection: at }] };
 }
 
-/** What a source is, beside its name: its Kubernetes name when people read another, its kind, and its folder when that is not named after the crew. */
-function sourceWhat(entry: SourceEntry): string {
-  const folder = entry.crewName && entry.crewName !== entry.source.label ? ` in ${entry.source.label}` : '';
-  const technical = entry.crewName && entry.crewName !== sourceTitle(entry) ? `${entry.crewName} · ` : '';
-  return `${technical}${entry.source.kind}${folder}`;
+/** The context value of a source row: its kind, whether it is deployed, whether it changed since, and whether a run is going. */
+export function sourceContext(kind: string, state: SourceState | undefined, busy: boolean): string {
+  return `source-${kind}${state?.deployed ? '-deployed' : ''}${state?.changed ? '-changed' : ''}${running(busy)}`;
 }
 
-function sourceTooltip(entry: SourceEntry): string {
-  const named = entry.crewName ? `Kubernetes name: ${entry.crewName}` : '';
-  const lines = [TERMS.source, entry.source.root, named, entry.identity.id, entry.identity.revision ? `revision ${entry.identity.revision}` : '', 'Click for the crew dashboard; expand for what it declares and where it runs.'];
-  return lines.filter(Boolean).join('\n');
-}
-
+/** A source's row: its name and where it stands in a word or two; the page a click opens has the rest. */
 function sourceItem(node: Extract<SourceNode, { kind: 'source' }>, state: SourceState | undefined, busy: boolean): vscode.TreeItem {
   const { entry } = node;
   const item = new vscode.TreeItem(sourceTitle(entry), vscode.TreeItemCollapsibleState.Collapsed);
   item.id = `source:${entry.source.root}`;
-  const what = sourceWhat(entry);
-  item.description = state ? `${state.text} · ${what}` : what;
-  item.tooltip = sourceTooltip(entry);
+  item.description = state?.text;
+  item.tooltip = rowTip(state ? `${sourceTitle(entry)}: ${state.text}` : `${sourceTitle(entry)}: checking where it stands`);
   item.iconPath = new vscode.ThemeIcon(entry.source.kind === 'helm' ? 'package' : 'files');
-  item.contextValue = `source-${entry.source.kind}${state?.changed ? '-changed' : ''}${running(busy)}`;
-  item.command = { command: 'crewforge.openCrewDashboard', title: 'Open Dashboard', arguments: [node] };
+  item.contextValue = sourceContext(entry.source.kind, state, busy);
+  item.command = { command: 'crewforge.openCrewDashboard', title: 'Open', arguments: [node] };
   return item;
 }
 
@@ -399,39 +393,20 @@ function deploymentItem(node: Extract<SourceNode, { kind: 'deployment' }>, busy:
   const { deployment } = node;
   const item = new vscode.TreeItem(deployment.namespace, vscode.TreeItemCollapsibleState.Collapsed);
   const drift = node.error ? 'cannot compare' : summarize(node.drift ?? []);
-  item.description = deploymentDescription(deployment, drift, node.flux && fluxSummary(node.flux));
-  item.tooltip = [deploymentTooltip(deployment, drift, node.error), ...fluxLines(node), ...historyLines(deployment)].join('\n');
+  item.description = drift === 'in sync' ? 'In sync' : drift;
+  item.tooltip = rowTip(`${deployment.namespace}: ${drift}`);
   const inSync = drift === 'in sync';
   item.iconPath = new vscode.ThemeIcon(inSync ? 'pass' : 'diff', new vscode.ThemeColor(inSync ? 'testing.iconPassed' : 'list.warningForeground'));
   item.contextValue = `deployment-${deployment.channel}${running(busy)}`;
   return item;
 }
 
-function deploymentTooltip(d: Deployment, drift: string, error?: string): string {
-  const lines = [`${d.namespace}/${d.crew.name} via ${d.channel}`, TERMS.deployment, `Phase: ${d.crew.phase}`, `Source: ${drift}`];
-  if (d.owner) lines.push(`Owner: ${d.owner}`);
-  if (d.revision) lines.push(`Revision: ${d.revision}`);
-  if (!d.linked) lines.push('This Crew does not name this source; it may come from another copy of the crew.');
-  if (error) lines.push(error);
-  return lines.join('\n');
-}
-
-function fluxLines(node: Extract<SourceNode, { kind: 'deployment' }>): string[] {
-  if (node.fluxError) return [`Flux: cannot read the HelmRelease (${node.fluxError})`];
-  if (!node.flux) return [];
-  const lines = [`HelmRelease ${node.flux.ref.namespace}/${node.flux.ref.name}: ${fluxSummary(node.flux)}`];
-  if (node.flux.message) lines.push(node.flux.message);
-  if (node.flux.hasValuesFrom) lines.push('Its valuesFrom are not read, so drift may show values Flux sets.');
-  return lines;
-}
-
 function resourceItem(node: Extract<SourceNode, { kind: 'resource' }>): vscode.TreeItem {
   const { drift } = node;
   const item = new vscode.TreeItem(`${drift.kind}/${drift.name}`, vscode.TreeItemCollapsibleState.None);
-  const { text, tip, icon, color } = DRIFT_STATES[drift.state];
+  const { text, icon, color } = DRIFT_STATES[drift.state];
   item.description = text;
-  const detail = drift.paths.length ? `${text}:\n${drift.paths.join('\n')}` : text;
-  item.tooltip = withTerm(`${drift.kind} ${drift.name}\n${tip}\n${detail}`);
+  item.tooltip = rowTip(`${drift.kind} ${drift.name}: ${text}`);
   item.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor(color));
   item.contextValue = `resource-${drift.state}`;
   item.command = { command: 'crewforge.showDrift', title: 'Compare with Live', arguments: [node] };

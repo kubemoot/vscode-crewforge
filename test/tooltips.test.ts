@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadCrewDetails } from '../src/crew/details';
-import { GROUP_ORDER, GROUPS } from '../src/crew/groups';
+import { ACTION_SETS } from '../src/actionModel';
+import { LIVE_ORDER } from '../src/crew/groups';
 import { noRelated } from '../src/crew/related';
 import { toAgent } from '../src/crew/details';
 import { renderCrewPage } from '../src/dashboard/crewPage';
@@ -20,7 +21,8 @@ import { declarationsOf } from '../src/source/declared';
 import { DRIFT_STATES } from '../src/source/driftStates';
 import type { SourceEntry } from '../src/source/service';
 import { CrewTreeProvider, type CrewNode } from '../src/views/crewTree';
-import { memberItem, membersOf, scenarioView, sectionItem, sectionsOf, type DetailNode } from '../src/views/crewDetailsTree';
+import { TOOLTIP_MAX } from '../src/views/treeModel';
+import { memberItem, membersOf, scenarioView, sectionItem, sectionsOf, toolServerItem, type DetailNode } from '../src/views/crewDetailsTree';
 import { SourceTreeProvider, type SourceNode } from '../src/views/sourceTree';
 import { discoverKinds } from '../src/source/live';
 import { FakeCluster, obj, seedCrew, seedInfrastructure } from './fakeCluster';
@@ -89,7 +91,9 @@ describe('the commands and views in package.json', () => {
     const asIcon = new Set(manifest.contributes.commands.filter((c) => c.icon).map((c) => c.command));
     const shown = Object.values(manifest.contributes.menus).flat().filter((m) => asIcon.has(m.command) && m.group?.startsWith('inline') || m.group?.startsWith('navigation'));
     expect(shown.length).toBeGreaterThan(10);
-    for (const m of shown) {
+    // One name per action (the action model) outranks a longer tooltip: an action's name is the same word in the menu, on the page, and as the icon.
+    const named = new Set(Object.values(ACTION_SETS).flatMap((set) => set.actions.map((a) => a.command)));
+    for (const m of shown.filter((x) => !named.has(x.command))) {
       const title = manifest.contributes.commands.find((c) => c.command === m.command)?.title ?? '';
       expect(title.split(/\s+/).length, `${m.command}: ${title}`).toBeGreaterThanOrEqual(2);
     }
@@ -111,17 +115,19 @@ describe('the commands and views in package.json', () => {
 
 const crewOf = (): CrewSummary => ({ name: 'lab-ops', namespace: 'team-a', ready: true, phase: 'Ready', agents: 2, labels: { 'helm.sh/chart': 'lab-crew-0.4.0' } });
 
-/** Fails with the item's label when a tree item has no tooltip, or none that says what it is. */
-function expectDefined(items: { label?: unknown; tooltip?: unknown }[], terms: string[]): void {
+/**
+ * Fails with the item's label when a tree item has no tooltip, or one that is not a single short status line.
+ * The product rule: a row's tooltip is one short line; what a term means is on the page a click opens.
+ */
+function expectDefined(items: { label?: unknown; tooltip?: unknown }[]): void {
   for (const item of items) {
     const tooltip = typeof item.tooltip === 'string' ? item.tooltip : '';
     expect(tooltip.trim(), `${String(item.label)} has no tooltip`).not.toBe('');
-    expect(terms.some((t) => tooltip.includes(t)), `${String(item.label)} does not say what it is: ${tooltip}`).toBe(true);
+    expect(tooltip, `${String(item.label)} has a long tooltip`).not.toContain('\n');
+    expect(tooltip.length, `${String(item.label)} has a tooltip over ${TOOLTIP_MAX} characters: ${tooltip}`).toBeLessThanOrEqual(TOOLTIP_MAX);
   }
 }
 
-const groupRules = Object.values(GROUPS).map((g) => g.rule);
-const everyTerm = [...Object.values(TERMS), ...Object.values(KIND_TERMS), ...Object.values(HEADINGS), ...groupRules, 'The fitness scenarios the source declares'];
 
 describe('the Moots tree', () => {
   it('gives every kind of item a tooltip that says what it is', async () => {
@@ -131,21 +137,22 @@ describe('the Moots tree', () => {
     const crew = crewOf();
     const tree = new CrewTreeProvider(() => ({ client: cluster, context: 'lab', source: 't' }) as never);
     const nodes: CrewNode[] = [
-      { kind: 'connection', label: 'lab', tooltip: 'context lab' },
       { kind: 'namespace', group: { namespace: 'team-a', crews: [crew] } },
       { kind: 'crew', crew },
     ];
-    expectDefined(nodes.map((n) => tree.getTreeItem(n)), everyTerm);
+    expectDefined(nodes.map((n) => tree.getTreeItem(n)));
 
     const sections = sectionsOf(crew, details) as Extract<DetailNode, { kind: 'section' }>[];
-    expect(sections.map((s) => s.section)).toEqual([...GROUP_ORDER]);
-    expectDefined(sections.map(sectionItem), groupRules);
-    const members = sections.flatMap((s) => membersOf(s) as Extract<DetailNode, { kind: 'member' }>[]);
+    expect(sections.map((s) => s.section)).toEqual([...LIVE_ORDER]);
+    expectDefined(sections.map(sectionItem));
+    const nested = sections.flatMap((s) => membersOf(s));
+    expectDefined(nested.filter((n): n is Extract<DetailNode, { kind: 'toolServer' }> => n.kind === 'toolServer').map(toolServerItem));
+    const members = nested.filter((n): n is Extract<DetailNode, { kind: 'member' }> => n.kind === 'member');
     members.push({ kind: 'member', crew, view: scenarioView({ name: 's', content: 'c', from: 'cm' }) });
     expect(members.length).toBeGreaterThan(15);
-    expectDefined(members.map(memberItem), everyTerm.concat(['A fact about how the crew was deployed']));
-    const kinds = new Set(members.map((m) => memberItem(m).tooltip as string).map((t) => t.split(/[\s/]/)[0]));
-    for (const kind of ['Agent', 'PromptModule', 'Skill', 'MCPServer', 'Tool', 'CrewSchedulingPolicy', 'Model', 'RAGSource']) expect(kinds.has(kind), kind).toBe(true);
+    expectDefined(members.map(memberItem));
+    const kinds = new Set(members.map((m) => memberItem(m).tooltip as string).map((t) => t.split(/[\s/:]/)[0]));
+    for (const kind of ['Agent', 'PromptModule', 'Skill', 'CrewSchedulingPolicy', 'Model', 'RAGSource']) expect(kinds.has(kind), kind).toBe(true);
   });
 });
 
@@ -180,7 +187,7 @@ describe('the Crew Sources tree', () => {
     ];
     expect(nodes.length).toBeGreaterThan(20);
     const own = nodes.map((n) => tree.getTreeItem(n));
-    expectDefined(own, everyTerm.concat(Object.values(DRIFT_STATES).map((d) => d.tip)));
+    expectDefined(own);
   });
 });
 
@@ -241,8 +248,10 @@ describe('the dashboard pages', () => {
       sourceMissing: renderCrewPage(deployed, 'source', renderSourceTab({ why: 'none', action: { action: 'deploy', label: 'Deploy', title: ACTIONS.deploy } })),
       live: renderCrewPage(deployed, 'live', renderLiveTab([live], false)),
       liveRaw: renderCrewPage(deployed, 'live', renderLiveTab([live], true)),
+      liveJson: renderCrewPage(deployed, 'live', renderLiveTab([live], false, 'json')),
+      liveKyaml: renderCrewPage(deployed, 'live', renderLiveTab([live], false, 'kyaml')),
       diff: renderCrewPage(deployed, 'diff', renderDiffTab(Object.keys(DRIFT_STATES).map((state) => ({ kind: 'Agent', name: state, state, paths: ['spec.x'], live, rendered: obj('Agent', 'helpdesk-k8s', 'n', { a: 1 }) })) as never)),
-      overview: renderOverview({ connection, rows: [{ crew: crew(), agentsReady: 2, agentsTotal: 3, chartVersion: '0.46.0', channel: 'helm', lastDeploy: '2026-11-20T10:00:00Z', problems: 1, sourceOpen: true, active: 'Which nodes?' }] }),
+      overview: renderOverview({ connection, rows: [{ crew: crew(), agentsReady: 2, agentsTotal: 3, lastDeploy: '2026-11-20T10:00:00Z', problems: 1, active: 'Which nodes?' }] }),
       overviewDown: renderOverview({ connection: { ...(connection as object), unreachable: true } as never, rows: [] }),
       fitness: renderFitnessPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', runs: [suite, single], selected: suite, controls: { suspend: true, cancel: true }, iterations: [], xlsxUrl: 'http://d/x', dashboardRunUrl: 'http://d/f' }),
       fitnessSingle: renderFitnessPage({ crew: 'helpdesk', title: 'Help Desk', namespace: 'crew-helpdesk', runs: [single], selected: single, controls: { suspend: true, cancel: true }, iterations: [], error: 'cannot read' }),
