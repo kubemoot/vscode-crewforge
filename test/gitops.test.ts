@@ -146,27 +146,29 @@ describe('GitOps in the tree and the Follow command', () => {
       calls.push([cmd, ...args]);
       return cmd === 'git' ? { code: 128, stdout: '', stderr: '' } : { code: 0, stdout: 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\nspec: {}\n', stderr: '' };
     };
-    const service = new SourceService({ exec, readText: async () => '', readYamlFiles: async () => [], listFiles: async () => ({ charts: [], yamls: [] }) });
+    const service = new SourceService({ exec, readText: async () => '', readYamlFiles: async () => [], addedRoots: () => ['/w'], listFiles: async () => ({ charts: [], yamls: [] }) });
     const client = clusterWith([{ ...hr('0.2.0'), spec: { ...hr('0.2.0').spec, valuesFrom: [{ kind: 'ConfigMap' }] } }]);
     const tree = new SourceTreeProvider(service, () => ({ source: '/k', context: 'lab', client: client as unknown as KubeClient }));
     const [node] = await (tree as unknown as { loadDeployments(e: unknown): Promise<unknown[]> }).loadDeployments(entry) as never[];
     const item = tree.getTreeItem(node);
-    expect(item.description).toContain('Flux ready at 0.2.0');
-    expect(item.tooltip).toContain('HelmRelease flux-system/demo-crew: Flux ready at 0.2.0');
-    expect(item.tooltip).toContain('valuesFrom are not read');
+    // The row stays a name and a short status; the HelmRelease state is read, kept on the node for the page, and not written on the row.
+    expect((node as { flux?: { ready?: string } }).flux?.ready).toBe('True');
+    expect(item.description).toBe('1 changed');
+    expect(String(item.tooltip)).not.toContain('HelmRelease');
     expect(calls.find((c) => c[0] === 'helm' && c.includes('--namespace') && c.includes('ns'))).toContain('global={"imageRegistry":"reg.example/k"}');
   });
 
   it('shows why the HelmRelease could not be read', async () => {
-    const service = new SourceService({ exec: async (cmd) => ({ code: cmd === 'git' ? 128 : 0, stdout: cmd === 'git' ? '' : 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n', stderr: '' }), readText: async () => '', readYamlFiles: async () => [], listFiles: async () => ({ charts: [], yamls: [] }) });
+    const service = new SourceService({ exec: async (cmd) => ({ code: cmd === 'git' ? 128 : 0, stdout: cmd === 'git' ? '' : 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n', stderr: '' }), readText: async () => '', readYamlFiles: async () => [], addedRoots: () => ['/w'], listFiles: async () => ({ charts: [], yamls: [] }) });
     const client = clusterWith([new Error('forbidden')]);
     const tree = new SourceTreeProvider(service, () => ({ source: '/k', context: 'lab', client: client as unknown as KubeClient }));
     const [node] = await (tree as unknown as { loadDeployments(e: unknown): Promise<unknown[]> }).loadDeployments(entry) as never[];
-    expect(tree.getTreeItem(node).tooltip).toContain('Flux: cannot read the HelmRelease (forbidden)');
+    expect((node as { fluxError?: string }).fluxError).toContain('forbidden');
+    expect(String(tree.getTreeItem(node).tooltip)).toBe('ns: in sync');
   });
 
   it('leaves out an empty Flux message', async () => {
-    const service = new SourceService({ exec: async (cmd) => ({ code: cmd === 'git' ? 128 : 0, stdout: cmd === 'git' ? '' : 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n', stderr: '' }), readText: async () => '', readYamlFiles: async () => [], listFiles: async () => ({ charts: [], yamls: [] }) });
+    const service = new SourceService({ exec: async (cmd) => ({ code: cmd === 'git' ? 128 : 0, stdout: cmd === 'git' ? '' : 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n', stderr: '' }), readText: async () => '', readYamlFiles: async () => [], addedRoots: () => ['/w'], listFiles: async () => ({ charts: [], yamls: [] }) });
     const client = clusterWith([hr('0.2.0', 'True', { message: '' })]);
     const tree = new SourceTreeProvider(service, () => ({ source: '/k', context: 'lab', client: client as unknown as KubeClient }));
     const [node] = await (tree as unknown as { loadDeployments(e: unknown): Promise<unknown[]> }).loadDeployments(entry) as never[];

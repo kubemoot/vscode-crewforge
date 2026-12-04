@@ -38,13 +38,12 @@ describe('the flat Moots list', () => {
 
   it('lists one row per crew by namespace, then name, labeled with the display name, its namespace in the description', async () => {
     const tree = onCluster(cluster());
-    tree.sourceOpen = (crew) => crew.name === 'test';
     const roots = await tree.getChildren();
     const items = roots.map((n) => tree.getTreeItem(n));
     expect(items.map((i) => [i.label, i.description])).toEqual([
-      ['Homelab Health Guide', 'crew-test/test · Ready, 2 agents · source open'],
-      ['Lab Ops', 'team-a/ops · Ready, 2 agents · no local source'],
-      ['quiz', 'team-a · Ready, 2 agents · no local source'],
+      ['Homelab Health Guide', 'crew-test · Ready'],
+      ['Lab Ops', 'team-a · Ready'],
+      ['quiz', 'team-a · Ready'],
     ]);
     expect(items[0].id).toBe('crew:crew-test/test');
     expect(items[0].contextValue).toBe('crew');
@@ -59,25 +58,24 @@ describe('the flat Moots list', () => {
     expect(roots.map((n) => tree.getTreeItem(n).label)).toEqual(['crew-test', 'team-a']);
     const teamA = await tree.getChildren(roots[1]);
     expect(teamA.map((n) => [tree.getTreeItem(n).label, tree.getTreeItem(n).description])).toEqual([
-      ['Lab Ops', 'ops · Ready, 2 agents'],
-      ['quiz', 'Ready, 2 agents'],
+      ['Lab Ops', 'Ready'],
+      ['quiz', 'Ready'],
     ]);
     expect(tree.getParent(teamA[0])).toMatchObject({ kind: 'namespace', group: { namespace: 'team-a' } });
   });
 
-  it('keeps a namespace it cannot read visible as an error row naming it, in both modes, after the connection row', async () => {
+  it('keeps a Moot it cannot read visible as an error row naming it, in both modes', async () => {
     recorded.settings.set('crewforge.namespaces', ['team-a', 'locked']);
     const fake = cluster();
     fake.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/locked/crews', new KubeError('crews is forbidden: User cannot list crews in locked. More detail.', 403));
     for (const grouped of [false, true]) {
       const tree = Object.assign(onCluster(fake), { grouped });
-      tree.connectionItem = () => ({ label: 'lab', tooltip: 'lab' });
       const roots = await tree.getChildren();
-      expect(roots[0].kind).toBe('connection');
-      const error = roots[1] as Extract<CrewNode, { kind: 'message' }>;
-      expect(error.text).toBe('Cannot read namespace locked: crews is forbidden: User cannot list crews in locked.');
+      const error = roots[0] as Extract<CrewNode, { kind: 'message' }>;
+      expect(error.kind).toBe('message');
+      expect(error.text).toBe('Cannot read locked: crews is forbidden: User cannot list crews in locked.');
       expect(error.detail).toContain('More detail.');
-      expect(roots).toHaveLength(grouped ? 3 : 4);
+      expect(roots).toHaveLength(grouped ? 2 : 3);
     }
   });
 
@@ -102,16 +100,15 @@ describe('listCrewsEach', () => {
 });
 
 describe('display names in the tree model', () => {
-  it('describes a crew with its technical name only when people read another', () => {
-    expect(crewDescription(summary('test', 'ns', 'Test Crew'))).toBe('test · Ready, 2 agents');
-    expect(crewDescription(summary('test', 'ns'))).toBe('Ready, 2 agents');
-    expect(crewDescription(summary('test', 'ns', 'Test Crew'), true)).toBe('ns/test · Ready, 2 agents');
-    expect(crewDescription(summary('test', 'ns'), true)).toBe('ns · Ready, 2 agents');
+  it('describes a crew by its status alone, with its Moot first in the flat list', () => {
+    expect(crewDescription(summary('test', 'ns', 'Test Crew'))).toBe('Ready');
+    expect(crewDescription(summary('test', 'ns'))).toBe('Ready');
+    expect(crewDescription(summary('test', 'ns', 'Test Crew'), 'ns')).toBe('ns \u00b7 Ready');
   });
 
   it('puts the display name first in the tooltip, and sorts by it within a namespace', () => {
-    expect(crewTooltip(summary('test', 'ns', 'Test Crew')).split('\n').slice(0, 2)).toEqual(['Test Crew', 'ns/test']);
-    expect(crewTooltip(summary('test', 'ns')).split('\n')[0]).toBe('ns/test');
+    expect(crewTooltip(summary('test', 'ns', 'Test Crew'))).toBe('Test Crew: Ready');
+    expect(crewTooltip(summary('test', 'ns'))).toBe('test: Ready');
     const crews = [summary('b', 'x', 'Alpha'), summary('a', 'x', 'Zulu'), summary('c', 'w'), summary('d', 'x', 'Alpha')];
     expect(groupByNamespace(crews).map((g) => g.crews.map((c) => c.name))).toEqual([['c'], ['b', 'd', 'a']]);
     expect(sortCrews(crews).map((c) => c.name)).toEqual(['c', 'b', 'd', 'a']);
@@ -138,9 +135,9 @@ describe('display names on the pages', () => {
 
   it('lists the display name in the Crews Overview, escaped, with the technical name beside it', () => {
     const connection = { context: 'lab', source: '/k', server: 'https://x' } as never;
-    const html = renderOverview({ connection, rows: [{ crew: summary('test', 'ns', '<b>Guide</b>'), channel: 'helm', problems: 0, sourceOpen: false }] });
-    expect(html).toContain('title="Open the dashboard of the test crew">&lt;b&gt;Guide&lt;/b&gt;</button> <span class="muted">test</span>');
-    const plain = renderOverview({ connection, rows: [{ crew: summary('test', 'ns'), channel: 'helm', problems: 0, sourceOpen: false }] });
+    const html = renderOverview({ connection, rows: [{ crew: summary('test', 'ns', '<b>Guide</b>'), problems: 0 }] });
+    expect(html).toContain('title="Open the page of the test crew">&lt;b&gt;Guide&lt;/b&gt;</button> <span class="muted">test</span>');
+    const plain = renderOverview({ connection, rows: [{ crew: summary('test', 'ns'), problems: 0 }] });
     expect(plain).toContain('>test</button></td>');
   });
 });

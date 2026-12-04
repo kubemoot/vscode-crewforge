@@ -1,8 +1,7 @@
-import { TERMS } from '../src/definitions';
 import { describe, expect, it } from 'vitest';
 import { agentProblems, cardText } from '../src/discussion/cardText';
 import type { CrewSummary } from '../src/k8s/crews';
-import { agentCount, crewAbout, crewDescription, crewTooltip, groupByNamespace } from '../src/views/treeModel';
+import { agentCount, crewAbout, crewDescription, crewDetailLines, crewTooltip, groupByNamespace, shortLine } from '../src/views/treeModel';
 import { formatDuration } from '../src/text';
 import { escapeHtml, formatAgo, formatTime, htmlAttribute, isWebLink, META_SEPARATOR, metaLine } from '../src/webview/render';
 
@@ -15,24 +14,31 @@ describe('tree model', () => {
     expect(groupByNamespace([])).toEqual([]);
   });
 
-  it('describes a crew in one line, a tooltip, and the chat empty state', () => {
+  it('describes a crew in a few plain words, a one-line tooltip, and the chat empty state', () => {
     const c = crew('lab-ops', 'team-1', { agents: 2, coordinator: 'coord', message: 'Crew operational' });
-    expect(crewDescription(c)).toBe('Ready, 2 agents');
-    expect(crewDescription(crew('x', 'n', { agents: 1 }))).toBe('Ready, 1 agent');
-    expect(crewDescription(crew('x', 'n'))).toBe('Ready');
-    expect(crewTooltip(c)).toBe(`team-1/lab-ops\n${TERMS.crew}\nPhase: Ready (ready)\nCoordinator: coord\nCrew operational\nNamespace: team-1`);
+    expect(crewDescription(c)).toBe('Ready');
+    expect(crewDescription(crew('x', 'n', { agents: 1 }))).toBe('Ready');
+    expect(crewDescription(crew('x', 'n', { ready: false, phase: 'Pending' }))).toBe('Starting');
+    expect(crewDescription(c, 'team-1')).toBe('team-1 \u00b7 Ready');
+    expect(crewTooltip(c)).toBe('lab-ops: Ready');
     expect(crewAbout(c)).toBe('2 agents, coordinator coord');
     expect(crewAbout(crew('x', 'n', { ready: false, phase: 'Pending' }))).toBe('phase Pending: it may not answer yet');
     expect(crewAbout(crew('x', 'n', { agents: 1 }))).toBe('1 agent');
   });
 
-  it('adds the chart version to the line, from helm.sh/chart or the crew-version label', () => {
-    expect(crewDescription(crew('x', 'n', { agents: 22, labels: { 'helm.sh/chart': 'homelab-pilot-crew-0.45.1-rc.0' } }))).toBe('Ready, 22 agents, v0.45.1-rc.0');
-    expect(crewDescription(crew('x', 'n', { labels: { 'kubemoot.ai/crew-version': 'v1.2.3' } }))).toBe('Ready, v1.2.3');
-    expect(crewDescription(crew('x', 'n', { labels: { 'helm.sh/chart': 'no-version' } }))).toBe('Ready');
+  it('keeps versions, counts and namespaces off the row, and every tooltip to one short line', () => {
+    const c = crew('x', 'n', { agents: 22, labels: { 'helm.sh/chart': 'homelab-pilot-crew-0.45.1-rc.0', 'kubemoot.ai/crew-version': 'v1.2.3' }, message: 'm '.repeat(200) });
+    expect(crewDescription(c)).toBe('Ready');
+    expect(crewDescription(c)).not.toMatch(/\d|agents/);
+    const tip = crewTooltip(c);
+    expect(tip).not.toContain('\n');
+    expect(tip.length).toBeLessThanOrEqual(100);
+    expect(shortLine('first\nsecond')).toBe('first');
+    expect(shortLine('word '.repeat(60)).endsWith('...')).toBe(true);
+    expect(shortLine('word '.repeat(60)).length).toBeLessThanOrEqual(100);
   });
 
-  it('shows the metadata in the tooltip: description, creation, archetype, labels, and conditions', () => {
+  it('keeps the full account of a crew for its page: description, creation, labels, and conditions', () => {
     const c = crew('lab-ops', 'team-1', {
       ready: false,
       phase: 'Deploying',
@@ -44,21 +50,9 @@ describe('tree model', () => {
         { type: 'Scheduled', status: 'True' },
       ],
     });
-    expect(crewTooltip(c, 'consent-3').split('\n')).toEqual([
-      'team-1/lab-ops',
-      TERMS.crew,
-      'Phase: Deploying',
-      'Description: Answers lab questions',
-      'Namespace: team-1',
-      'Created: 2026-09-01T10:00:00Z',
-      'Archetype: consent-3',
-      'Labels:',
-      '  app.kubernetes.io/name=lab',
-      '  z-last=1',
-      'Conditions:',
-      '  Ready=False (GatewayStarting): Discussion gateway starting',
-      '  Scheduled=True',
-    ]);
+    const lines = crewDetailLines(c);
+    expect(lines).toEqual(expect.arrayContaining(['team-1/lab-ops', 'Phase: Deploying', 'Description: Answers lab questions', 'Created: 2026-09-01T10:00:00Z', 'Labels:', '  app.kubernetes.io/name=lab', '  z-last=1', 'Conditions:', '  Ready=False (GatewayStarting): Discussion gateway starting', '  Scheduled=True']));
+    expect(lines.join('\n')).not.toContain('Archetype');
   });
 
   it('counts agents, singular only for one', () => {

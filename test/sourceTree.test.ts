@@ -33,6 +33,7 @@ function deps(exec: Exec = noGit, files = { charts: [`${CHART}/Chart.yaml`], yam
     exec,
     readText: async () => 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\n',
     readYamlFiles: async () => [],
+    addedRoots: () => [CHART],
     listFiles: async () => files,
   };
 }
@@ -122,16 +123,16 @@ describe('SourceTreeProvider', () => {
     );
     const tree = provider();
     const [source] = await tree.getChildren();
-    expect(tree.getTreeItem(source)).toMatchObject({ label: 'demo', description: 'helm in demo-crew', contextValue: 'source-helm' });
+    expect(tree.getTreeItem(source)).toMatchObject({ label: 'demo', contextValue: 'source-helm' });
     expect(tree.known).toHaveLength(1);
     const deployments = await live(tree, source);
     const items = deployments.map((d) => tree.getTreeItem(d));
     expect(items.map((i) => [i.label, i.description])).toEqual([
-      ['team-a', 'bundle · Unknown · in sync'],
-      ['team-b', 'bundle · Unknown · 1 changed, 1 missing · same name, other source?'],
+      ['team-a', 'In sync'],
+      ['team-b', '1 changed, 1 missing'],
     ]);
-    expect(items[0].tooltip).toContain('Owner: me');
-    expect(items[1].tooltip).toContain('does not name this source');
+    // A row is a name and a short status: no owner, channel or chart on it, and a one-line tooltip.
+    expect(items.map((i) => String(i.tooltip))).toEqual(['team-a: in sync', 'team-b: 1 changed, 1 missing']);
     const children = await tree.getChildren(deployments[1]);
     expect(children.at(-1)?.kind).toBe('fitness');
     const resources = children.slice(0, -1);
@@ -140,7 +141,7 @@ describe('SourceTreeProvider', () => {
       ['Crew/demo', 'changed in source'],
       ['PromptModule/demo-rules', 'in source, not deployed'],
     ]);
-    expect(resourceItems[0].tooltip).toContain('spec.description');
+    expect(String(resourceItems[0].tooltip).length).toBeLessThanOrEqual(100);
     expect(resourceItems[0].command).toMatchObject({ command: 'crewforge.showDrift' });
     expect(await tree.getChildren(resources[0])).toEqual([]);
   });

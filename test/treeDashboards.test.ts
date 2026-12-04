@@ -1,4 +1,3 @@
-import { TERMS } from '../src/definitions';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { KubeClient } from '../src/k8s/request';
 import { DevLoop, type DevLoopDeps } from '../src/loop/devLoop';
@@ -16,21 +15,22 @@ const entry: SourceEntry = { source: { kind: 'helm', root: '/w/demo', label: 'de
 const deployment = { namespace: 'ns', crew: { name: 'demo', namespace: 'ns', ready: true, phase: 'Ready' }, channel: 'helm' as const, linked: true };
 
 describe('Moots', () => {
-  it('starts with the connection, which opens the Crews Overview, and marks a crew with a fitness run going', async () => {
+  it('starts with the Moots, no connection node and no flat Moot list, and marks a crew with a fitness run going', async () => {
     const c = obj('Crew', 'demo', 'ns');
     c.status = { ready: true, phase: 'Ready' };
     const cluster = new FakeCluster().add(c);
     const tree = Object.assign(new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient })), { grouped: true });
     const [plain] = await tree.getChildren();
     expect(plain.kind).toBe('namespace');
-    tree.connectionItem = () => ({ label: 'lab', tooltip: 'CrewForge dev\nContext: lab' });
     tree.fitnessBusy = (ns, crew) => ns === 'ns' && crew === 'demo';
-    const [connection, ns] = await tree.getChildren();
-    const item = tree.getTreeItem(connection);
-    expect(item).toMatchObject({ label: 'lab', description: 'Crews Overview', tooltip: `${TERMS.connection}\n\nCrewForge dev\nContext: lab`, contextValue: 'connection', command: { command: 'crewforge.openCrewsOverview' } });
-    expect(tree.getParent(connection)).toBeUndefined();
-    expect(await tree.getChildren(connection)).toEqual([]);
+    const roots = await tree.getChildren();
+    expect(roots.map((n) => n.kind)).toEqual(['namespace']);
+    const [ns] = roots;
+    const moot = tree.getTreeItem(ns);
+    expect(moot).toMatchObject({ label: 'ns', command: { command: 'crewforge.openMootPage' } });
+    expect(String(moot.tooltip)).not.toContain('\n');
     const [crew] = await tree.getChildren(ns);
+    expect(tree.getTreeItem(crew).command).toMatchObject({ command: 'crewforge.openCrewDashboard' });
     expect(tree.getTreeItem(crew).contextValue).toBe('crew-running');
   });
 });
@@ -38,7 +38,7 @@ describe('Moots', () => {
 describe('Crew Sources and dashboards', () => {
   const exec: Exec = async (cmd) => (cmd === 'git' ? { code: 128, stdout: '', stderr: '' } : { code: 0, stdout: 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n', stderr: '' });
   const service = () =>
-    new SourceService({ exec, readText: async () => 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\n', readYamlFiles: async () => [], listFiles: async () => ({ charts: ['/w/demo/Chart.yaml'], yamls: ['/w/demo/templates/crew.yaml'] }) });
+    new SourceService({ exec, readText: async () => 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\n', readYamlFiles: async () => [], addedRoots: () => ['/w/demo'], listFiles: async () => ({ charts: ['/w/demo/Chart.yaml'], yamls: ['/w/demo/templates/crew.yaml'] }) });
 
   it('opens a crew or fitness dashboard on click, and hides Run Fitness while a run is going', async () => {
     const c = obj('Crew', 'demo', 'ns');
@@ -70,7 +70,7 @@ describe('Crew Sources and dashboards', () => {
 
   it('redraws from the loaded sources without loading them again', async () => {
     let loads = 0;
-    const counting = new SourceService({ exec, readText: async () => '', readYamlFiles: async () => [], listFiles: async () => (loads++, { charts: [], yamls: [] }) });
+    const counting = new SourceService({ exec, readText: async () => '', readYamlFiles: async () => [], addedRoots: () => ['/w/demo'], listFiles: async () => (loads++, { charts: [], yamls: [] }) });
     const tree = new SourceTreeProvider(counting, () => ({ source: '/k', context: 'lab', client: new FakeCluster() as unknown as KubeClient }));
     let fired = 0;
     tree.onDidChangeTreeData(() => fired++);

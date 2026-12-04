@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { KubeClient } from '../src/k8s/request';
 import { SourceService, type SourceDeps } from '../src/source/service';
-import { CrewTreeProvider, sourceText, type CrewNode } from '../src/views/crewTree';
+import { CrewTreeProvider, type CrewNode } from '../src/views/crewTree';
 import { SourceTreeProvider, type SourceNode } from '../src/views/sourceTree';
 import { FakeCluster, obj, seedCrew } from './fakeCluster';
 import { resetFake } from './vscodeFake';
@@ -21,6 +21,7 @@ const deps: SourceDeps = {
   exec: async (cmd) => (cmd === 'git' ? { code: 128, stdout: '', stderr: 'not a repo' } : { code: 0, stdout: RENDERED, stderr: '' }),
   readText: async () => RENDERED,
   readYamlFiles: async () => [],
+  addedRoots: () => ['/w/grade'],
   listFiles: async () => ({ charts: ['/w/grade/Chart.yaml'], yamls: ['/w/grade/templates/crew.yaml'] }),
 };
 
@@ -45,7 +46,6 @@ describe('the word "Crew" inside CrewForge views', () => {
   it('does not lead a label or description in Moots', async () => {
     const cluster = seedCrew(new FakeCluster());
     const tree = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient }));
-    tree.sourceOpen = () => false;
     const shown = await items<CrewNode>(tree);
     expect(shown.length).toBeGreaterThan(5);
     for (const item of shown) {
@@ -59,16 +59,15 @@ describe('the word "Crew" inside CrewForge views', () => {
     const tree = new SourceTreeProvider(new SourceService(deps), () => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient }));
     tree.stateOf = () => ({ text: 'deployed in crew-grade, changed', changed: true });
     const shown = await items<SourceNode>(tree);
-    expect(shown[0]).toMatchObject({ label: 'grade', description: 'deployed in crew-grade, changed · helm' });
+    expect(shown[0]).toMatchObject({ label: 'grade', description: 'deployed in crew-grade, changed' });
     for (const item of shown) {
       expect(String(item.label)).not.toMatch(LEADING_CREW);
       expect(String(item.description ?? '')).not.toMatch(LEADING_CREW);
     }
   });
 
-  it('says whether a live crew has a local source', () => {
-    expect(sourceText(true)).toBe(' · source open');
-    expect(sourceText(false)).toBe(' · no local source');
-    expect(sourceText(undefined)).toBe('');
+  it('keeps source state off a live crew row: the row is a name and how the crew stands', async () => {
+    const tree = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: seedCrew(new FakeCluster()) as unknown as KubeClient }));
+    for (const item of await items<CrewNode>(tree)) expect(String(item.description ?? '')).not.toMatch(/source/i);
   });
 });

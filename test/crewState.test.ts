@@ -3,7 +3,7 @@ import { renderCrewPage } from '../src/dashboard/crewPage';
 import { renderOverview } from '../src/dashboard/overview';
 import { canAnswer, capacityLine, notReconciled, retentionLines } from '../src/k8s/crewState';
 import { parseCrewList, type CrewSummary } from '../src/k8s/crews';
-import { crewTooltip } from '../src/views/treeModel';
+import { crewDetailLines, crewTooltip } from '../src/views/treeModel';
 
 const cap = (status: string, message?: string) => ({ type: 'CapacityAvailable', status, reason: 'NoModelAvailable', message });
 const crew = (over: Partial<CrewSummary> = {}): CrewSummary => ({ name: 'demo', namespace: 'ns', ready: true, phase: 'Ready', ...over });
@@ -74,17 +74,21 @@ describe('reading and showing capacity and retention', () => {
     expect(retentionLines(crew())).toEqual([]);
   });
 
-  it('puts them in the tooltip', () => {
+  it('keeps the tooltip to one short line, and the full account for the page', () => {
     const tip = crewTooltip(parsed);
-    expect(tip).toContain('Capacity: waiting for an accelerator: no model fits');
-    expect(tip).toContain('Removed: 2 conversations, 1 memory, 0 other');
+    expect(tip).toContain('Waiting for an accelerator');
+    expect(tip).not.toContain('\n');
+    expect(tip.length).toBeLessThanOrEqual(100);
+    const detail = crewDetailLines(parsed);
+    expect(detail).toContain('Capacity: waiting for an accelerator: no model fits');
+    expect(detail).toContain('Removed: 2 conversations, 1 memory, 0 other');
   });
 
   it('badges a waiting crew as a warning in the overview and the crew page, and shows its status', () => {
-    const row = { crew: parsed, channel: 'bundle', problems: 0, sourceOpen: false };
-    expect(renderOverview({ connection: { lines: [] } as never, rows: [row] })).toMatch(/<span class="badge warn"[^>]*>WaitingForCapacity<\/span>/);
+    const row = { crew: parsed, problems: 0 };
+    expect(renderOverview({ connection: { lines: [] } as never, rows: [row] })).toMatch(/<span class="badge warn"[^>]*>Waiting for an accelerator<\/span>/);
     const page = renderCrewPage({ title: 'demo', name: 'demo', context: 'lab', deployment: { namespace: 'ns', crew: parsed, channel: 'bundle', linked: true }, contents: [], agents: [], models: [], conversations: { total: 0, turns: 0, active: 0, errors: [] } } as never);
-    expect(page).toMatch(/<span class="badge warn"[^>]*>WaitingForCapacity<\/span>/);
+    expect(page).toMatch(/<span class="badge warn"[^>]*>Waiting for an accelerator<\/span>/);
     expect(page).toContain('no, waiting for an accelerator: no model fits');
     expect(page).toContain('Generation observed');
   });

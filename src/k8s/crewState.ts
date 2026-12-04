@@ -75,3 +75,14 @@ export function retentionLines(crew: CrewSummary): string[] {
   const invalid = valid && valid.status !== 'True' ? [withMessage(`Retention: ${valid.reason ?? 'invalid'}`, valid.message)] : [];
   return [...invalid, ...(crew.retention ? cleanupLines(crew.retention) : [])];
 }
+
+/**
+ * How a crew stands in one or two plain words for a row or a badge, and the reason behind it when it
+ * is not Ready: "Waiting for an accelerator", never the operator's phase name.
+ */
+export function plainStatus(crew: CrewSummary): { text: string; reason?: string } {
+  const answer = canAnswer(crew);
+  if (answer.ok) return { text: 'Ready' };
+  if (answer.kind === 'capacity') return { text: 'Waiting for an accelerator', reason: answer.reason };
+  return { text: crew.phase === 'Error' ? 'Failed' : 'Starting', reason: answer.reason };
+}

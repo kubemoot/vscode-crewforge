@@ -84,6 +84,14 @@ export class TreeItem {
   ) {}
 }
 
+/** A glob inside one folder, as workspace.findFiles takes it. */
+export class RelativePattern {
+  constructor(
+    readonly base: string,
+    readonly pattern: string,
+  ) {}
+}
+
 export class Range {
   constructor(
     public startLine: number,
@@ -266,6 +274,8 @@ export const recorded = {
   /** When set, a delete with useTrash throws this message, as when the window's file system has no trash. */
   trashFails: undefined as string | undefined,
   /** The editor window.activeTextEditor answers with. */
+  /** What an untitled document reads as after the person edited it; undefined reads as what it opened with. */
+  editedText: undefined as string | undefined,
   activeEditor: undefined as { document: { uri: Uri; languageId: string; getText(range?: unknown): string }; selection: unknown } | undefined,
 };
 
@@ -305,6 +315,7 @@ export function resetFake(): void {
   recorded.applyEditResult = true;
   recorded.cancel = undefined;
   recorded.activeEditor = undefined;
+  recorded.editedText = undefined;
   recorded.infoAnswers = [];
   recorded.infoReplies = [];
   recorded.contexts = new Map();
@@ -416,6 +427,7 @@ export class FakePanel {
 export class FakeTreeView {
   visible = true;
   description?: string;
+  message?: string;
   private visibility = new EventEmitter<{ visible: boolean }>();
   onDidChangeVisibility = this.visibility.event;
   constructor(
@@ -529,7 +541,7 @@ export const workspace = {
   },
   openTextDocument(options: { content: string; language: string } | Uri) {
     if (options instanceof Uri) return Promise.resolve({ uri: options, languageId: 'plaintext' });
-    return Promise.resolve({ content: options.content, language: options.language });
+    return Promise.resolve({ content: options.content, language: options.language, getText: () => recorded.editedText ?? options.content });
   },
   get workspaceFolders() {
     return recorded.workspaceFolders;
@@ -552,8 +564,9 @@ export const workspace = {
       },
     };
   },
-  findFiles(include: string) {
-    return Promise.resolve((recorded.files.get(include) ?? []).map((p) => Uri.file(p)));
+  findFiles(include: string | { pattern: string }) {
+    const key = typeof include === 'string' ? include : include.pattern;
+    return Promise.resolve((recorded.files.get(key) ?? []).map((p) => Uri.file(p)));
   },
   registerTextDocumentContentProvider(scheme: string, provider: { provideTextDocumentContent(uri: Uri): string }) {
     recorded.documentProviders.set(scheme, provider);

@@ -1,10 +1,9 @@
-import { TERMS } from '../src/definitions';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadCrewDetails, missingText, type CrewDetails } from '../src/crew/details';
 import type { CrewSummary } from '../src/k8s/crews';
 import { KubeError, type KubeClient } from '../src/k8s/request';
 import { discoverKinds } from '../src/source/live';
-import { memberItem, membersOf, relatedView, sectionItem, sectionsOf, type DetailNode } from '../src/views/crewDetailsTree';
+import { memberItem, membersOf, relatedView, sectionItem, sectionsOf, serverView, type DetailNode } from '../src/views/crewDetailsTree';
 import { CrewTreeProvider, type CrewNode } from '../src/views/crewTree';
 import { LiveDocuments, livePath, liveUri, showToolDetails } from '../src/views/liveDocuments';
 import { FakeCluster, obj, seedCrew, seedInfrastructure } from './fakeCluster';
@@ -47,11 +46,12 @@ describe('a live crew with its infrastructure', () => {
     ]);
     const [big, mine, server] = leaves(d, 'models').map(memberItem);
     expect(big.contextValue).toBe('liveObject-shared');
-    expect(big.tooltip).toContain('Shared: owned by crew other. CrewForge shows it read-only.');
+    expect(String(big.tooltip)).not.toContain('\n');
+    expect(leaves(d, 'models')[0].view.tooltip).toContain('Shared: owned by crew other. CrewForge shows it read-only.');
     expect(mine).toMatchObject({ contextValue: 'liveObject', command: { command: 'crewforge.showLiveYaml' } });
-    expect(mine.tooltip).toContain('Capabilities: tool-calling');
+    expect(leaves(d, 'models')[1].view.tooltip).toContain('Capabilities: tool-calling');
     expect((mine.iconPath as ThemeIcon).id).toBe('pass-filled');
-    expect(server.tooltip).toContain('ModelServer kubemoot/ollama');
+    expect(String(server.tooltip)).toBe('ModelServer kubemoot/ollama');
     expect(leaves(d, 'models')[2].view.ref).toEqual({ kind: 'ModelServer', name: 'ollama', namespace: 'kubemoot' });
   });
 
@@ -59,15 +59,17 @@ describe('a live crew with its infrastructure', () => {
     const d = await details();
     expect(shown(leaves(d, 'rag'))).toEqual(['docs|RAGSource · git: https://example.com/docs.git · main · docs/ · indexed 2026-09-30T08:00:00Z', 'nomic|EmbeddingModel · nomic-embed-text · 768 dimensions']);
     expect(leaves(d, 'rag')[0].view.tooltip).toContain('Chunking: 800 characters, 50 overlap');
-    expect(shown(leaves(d, 'mcp'))).toEqual(['helm-tools|', 'kubernetes|ready · 2 tools', 'web|', 'lab-gateway|MCPGateway · kubemoot · 2 servers', 'lab-quality|MCPQualityPolicy · 1 allowed · 0 blocked · AI review on']);
-    expect(leaves(d, 'mcp')[0].view.tooltip).toContain("registered with the agents' gateway");
-    expect(shown(leaves(d, 'policies'))).toEqual(['lab-ops|CrewSchedulingPolicy · rules for no phases', 'consent-3|MootArchetype · shared · triage, mulling, synthesis']);
-    expect(leaves(d, 'policies')[1].view.ref).toEqual({ kind: 'MootArchetype', name: 'consent-3', namespace: '' });
+    const servers = d.mcpServers.map((m) => serverView(summary, m));
+    expect(servers.map((v) => `${v.label}|${v.description ?? ''}`)).toEqual(['helm-tools|', 'kubernetes|ready · 2 tools', 'web|']);
+    expect(servers[0].tooltip).toContain("registered with the agents' gateway");
+    expect(shown(leaves(d, 'deployment')).filter((x) => /^lab-(gateway|quality)\|/.test(x))).toEqual(['lab-gateway|MCPGateway · kubemoot · 2 servers', 'lab-quality|MCPQualityPolicy · 1 allowed · 0 blocked · AI review on']);
+    // MootArchetype is not shown anywhere in a crew's tree.
+    expect(shown(leaves(d, 'policies'))).toEqual(['lab-ops|CrewSchedulingPolicy · rules for no phases']);
     expect(shown(leaves(d, 'notifications'))).toEqual(['pager|NotificationSink · shared · ntfy.example.com · every agent']);
     expect(shown(leaves(d, 'fitness'))).toEqual(['lab-ops-smoke|CrewFitnessSuite · 1 scenario, 1 each']);
     expect(shown(leaves(d, 'deployment')).at(-1)).toBe('default|KubemootConfig · shared · operator defaults');
     expect(d.gateway?.metadata.name).toBe('lab-gateway');
-    expect((sectionsOf(summary, d) as Section[]).map((s) => sectionItem(s).description)).toEqual(['1 of 2 ready', '4, 1 ADL', '1', '3', '2', '5', '2', '2', '1', '0 scenarios · 1 run', undefined]);
+    expect((sectionsOf(summary, d) as Section[]).map((s) => sectionItem(s).description)).toEqual(['Not all ready', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it('marks a named object that is missing, and one a namespace account cannot read', async () => {
@@ -78,7 +80,6 @@ describe('a live crew with its infrastructure', () => {
     const server = leaves(d, 'models')[2];
     expect(server.view).toMatchObject({ description: 'ModelServer · shared · ModelServer · not found', icon: 'warning', ref: undefined });
     expect(server.view.tooltip).toContain('a Model runs on it; this account cannot read it');
-    expect(leaves(d, 'policies')[1].view.tooltip).toContain('the scheduling policy runs it; this account cannot read it');
     expect(missingText(new Set())('Model')).toBe('not found');
   });
 
@@ -127,33 +128,54 @@ describe('the Tools group of a live crew', () => {
     return (await provider.getChildren(crewNode)).find((n) => n.kind === 'section' && n.section === 'tools')!;
   }
 
-  it("reads the gateway's tool catalog once, through the service proxy, and shows where each tool comes from", async () => {
-    cluster.bodies.set(CATALOG, cluster.bodies.get(CATALOG)!);
+  /** The "Other tools" node, which exists once an agent enables a tool no server of the crew lists. */
+  async function bucketOf(provider: CrewTreeProvider): Promise<CrewNode> {
+    const k8s = cluster.objects.find((o) => o.kind === 'Agent' && o.metadata.name === 'k8s')!;
+    (k8s.spec as { enabledTools: string[] }).enabledTools.push('ghost');
+    return (await provider.getChildren(await toolsSection(provider))).find((n) => n.kind === 'toolBucket')!;
+  }
+
+  it('lists one group, Tools, with the crew MCP servers, each expanding to the tools the agents use from it, and no MCP Servers group', async () => {
     const provider = tree();
-    const section = await toolsSection(provider);
-    const tools = (await provider.getChildren(section)) as Member[];
-    await provider.getChildren(section);
-    expect(cluster.calls.filter((c) => c.path === CATALOG)).toHaveLength(1);
-    expect(shown(tools)).toEqual(['helm_list|from kubernetes · k8s', 'pods_list|from kubernetes · k8s']);
-    const pods = provider.getTreeItem(tools[1]);
-    expect(pods.tooltip).toBe(`Tool pods_list\n${TERMS.tool}\nFrom: MCPServer kubernetes\nList pods\nEnabled by: k8s\nInputs: namespace (required)`);
+    const [ns] = await provider.getChildren();
+    const [crewNode] = await provider.getChildren(ns);
+    const groups = (await provider.getChildren(crewNode)).map((n) => (n.kind === 'section' ? n.section : n.kind));
+    expect(groups).toContain('tools');
+    expect(groups).not.toContain('mcp');
+    const servers = await provider.getChildren(await toolsSection(provider));
+    expect(servers.map((n) => provider.getTreeItem(n).label)).toEqual(['helm-tools', 'kubernetes', 'web']);
+    expect(servers.map((n) => provider.getTreeItem(n).description)).toEqual(['Not ready', 'Ready', 'Not ready']);
+    const kubernetes = servers.find((n) => provider.getTreeItem(n).label === 'kubernetes')!;
+    const tools = (await provider.getChildren(kubernetes)) as Member[];
+    expect(tools.map((t) => t.view.label)).toEqual(['helm_list', 'pods_list']);
+    expect(cluster.calls.filter((c) => c.path === CATALOG)).toHaveLength(0);
     await showToolDetails(new LiveDocuments(), tools[1]);
     expect(recorded.shownDocuments).toEqual(['crewforge-live:/team-a/lab-ops/tools/pods_list.md (markdown)']);
+  });
+
+  it('never spins: the other-tools node reads the catalog once, and a gateway that does not answer ends as unavailable', async () => {
+    cluster.hangs.add(CATALOG);
+    const provider = tree();
+    provider.catalogDeadlineMs = 20;
+    const bucket = await bucketOf(provider);
+    const tools = (await provider.getChildren(bucket)) as Member[];
+    await provider.getChildren(bucket);
+    expect(cluster.calls.filter((c) => c.path === CATALOG)).toHaveLength(1);
+    expect(tools[0].view.label).toBe('Tool catalog unavailable');
+    expect(tools[0].view.tooltip).toContain('did not answer in time');
   });
 
   it('says on each tool when the catalog cannot be read', async () => {
     cluster.failures.set(CATALOG, new KubeError('services "lab-gateway" is forbidden', 403));
     const provider = tree();
-    const tools = (await provider.getChildren(await toolsSection(provider))) as Member[];
-    expect(shown(tools)[0]).toBe('helm_list|from kubernetes · k8s · catalog unreadable');
-    expect(String(provider.getTreeItem(tools[0]).tooltip)).toContain(`Cannot read the gateway's tool catalog: services "lab-gateway" is forbidden`);
+    const tools = (await provider.getChildren(await bucketOf(provider))) as Member[];
+    expect(tools[0].view.tooltip).toContain(`services "lab-gateway" is forbidden`);
+    expect(shown(tools).at(-1)).toBe('ghost|no server offers it · k8s · catalog unreadable');
   });
 
   it('warns about a tool no server of the crew offers', async () => {
-    const k8s = cluster.objects.find((o) => o.kind === 'Agent' && o.metadata.name === 'k8s')!;
-    (k8s.spec as { enabledTools: string[] }).enabledTools.push('ghost');
     const provider = tree();
-    const tools = (await provider.getChildren(await toolsSection(provider))) as Member[];
+    const tools = (await provider.getChildren(await bucketOf(provider))) as Member[];
     const ghost = tools.find((t) => t.view.label === 'ghost')!;
     expect(ghost.view).toMatchObject({ description: 'no server offers it · k8s', icon: 'warning', color: 'list.warningForeground' });
     expect(ghost.view.tooltip).toContain('No MCP server of this crew lists it.');

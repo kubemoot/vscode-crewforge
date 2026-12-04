@@ -5,9 +5,10 @@ import * as vscode from 'vscode';
 import { connect, yamlFormat, type Connection } from './connection';
 import { MootCommands, type MootTarget } from './moot/commands';
 import { registerIdentity } from './identity/register';
-import { loadKubeconfig } from './k8s/kubeconfig';
+import { kubeconfigStartDir, loadKubeconfig } from './k8s/kubeconfig';
 import type { CrewSummary } from './k8s/crews';
 import { canAnswer } from './k8s/crewState';
+import { titleOf } from './crew/displayName';
 import { crewPath } from './k8s/paths';
 import { ChatPanel, type ChatLinks } from './panels/chatPanel';
 import { selectionPrompt } from './panels/selectionPrompt';
@@ -26,7 +27,6 @@ import type { NeedsPreset } from './source/needsQuestions';
 import { DEFINITIONS } from './source/defineKinds';
 import type { Answers } from './source/templates';
 import { execProgram, listScripts, readText, readYamlFiles } from './source/nodeDeps';
-import { connectionLines } from './connectionInfo';
 import { Dashboards } from './dashboard/register';
 import { PagePanel, type PageState } from './dashboard/pagePanel';
 import { FitnessActivity, RunControls } from './fitness/controls';
@@ -37,10 +37,13 @@ import { readDeployedScenarios } from './fitness/deployed';
 import { registerScenarioCommands } from './fitness/scenarioCommands';
 import { ScenarioFiles } from './fitness/scenarios';
 import { LoopMemory } from './loop/state';
+import { pickSource } from './views/pickSource';
 import { SourceService } from './source/service';
 import { SourceWatcher } from './source/watcher';
 import { IGNORED_GLOB } from './source/ignored';
 import { SourceActions } from './source/sourceActions';
+import { SourceList } from './source/sourceList';
+import { SourceListCommands } from './source/listCommands';
 import { ConversationStore } from './store/conversations';
 import { CrewTreeProvider, type CrewNode } from './views/crewTree';
 import { askPickEntries } from './views/treeModel';
@@ -60,6 +63,12 @@ const REFRESH_MS = 30_000;
 export function isSourceNode(node: CrewNode | SourceNode | undefined): node is SourceNode {
   return node !== undefined && 'entry' in node;
 }
+
+/** What the Moots view says until its first read of the cluster has ended. */
+export const LOADING = 'Reading Moots...';
+
+/** The context key that is true once the Moots view has read the cluster, so its empty-state text shows only for a real answer. */
+export const CREWS_LOADED = 'crewforge.crewsLoaded';
 
 /** The context key and workspace memory of the Moots view's grouping: true shows each Moot with its crews. */
 export const GROUP_BY_NAMESPACE = 'crewforge.groupByNamespace';
@@ -92,8 +101,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   const store = new ConversationStore(path.join(context.globalStorageUri.fsPath, 'conversations'));
   const tree = new CrewTreeProvider();
   void guard(() => setGrouping(context, tree, context.workspaceState.get<boolean>(GROUP_BY_NAMESPACE, true)));
+  let loaded = false;
   const view = vscode.window.createTreeView('crewforge.crews', { treeDataProvider: tree, showCollapseAll: true, canSelectMany: true });
-  const service = new SourceService({ exec: execProgram, readText, readYamlFiles, listFiles: listWorkspaceFiles, listScripts });
+  const sourceList = new SourceList(context.workspaceState);
+  const service = new SourceService({ exec: execProgram, readText, readYamlFiles, listFiles: listFilesUnder, listScripts, addedRoots: () => sourceList.roots() });
   const sources = new SourceTreeProvider(service);
   const links: ChatLinks = {
     agentSources: async (crew) => {
@@ -111,14 +122,20 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   const busy = (namespace: string, crew: string) => activity.isBusy(namespace, crew);
   sources.fitnessBusy = busy;
   tree.fitnessBusy = busy;
-  tree.sourceOpen = (crew) => (sources.hasLoaded ? sourceForCrew(crew, sources.known) !== undefined : undefined);
   sources.onRuns = (namespace, crew, runs) => activity.record(namespace, crew, runs);
   const sourcesView = vscode.window.createTreeView('crewforge.sources', { treeDataProvider: sources, showCollapseAll: true, canSelectMany: true });
   tree.onMessage = (text) => (view.message = text);
+  // Until the cluster has answered, the view says it is loading: never "no Moots found" for a read that has not ended.
+  view.message = LOADING;
+  void vscode.commands.executeCommand('setContext', CREWS_LOADED, false);
+  tree.onLoaded = () => {
+    if (!loaded) view.message = undefined;
+    loaded = true;
+    void vscode.commands.executeCommand('setContext', CREWS_LOADED, true);
+    view.description = tree.connection?.context;
+  };
   view.description = VIEW_DESCRIPTIONS.crews;
   sourcesView.description = VIEW_DESCRIPTIONS.sources;
-  tree.onScope = (scope) => (view.description = scope ?? VIEW_DESCRIPTIONS.crews);
-  sources.onScope = (scope) => (sourcesView.description = scope ?? VIEW_DESCRIPTIONS.sources);
   sources.onMessage = (text) => (sourcesView.message = text);
   const documents = new ManifestDocuments();
   const output = vscode.window.createOutputChannel('CrewForge');
@@ -129,9 +146,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     sources.refresh();
     tree.refresh();
   });
+  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload() });
   const actions = new SourceActions({
     sources,
     deploy,
+    forget: (root) => sourceList.remove(root),
     annotateCrew: async (namespace, crew, annotations) => {
       await (tree.connection ?? connect()).client.request('PATCH', crewPath(namespace, crew), { metadata: { annotations } });
     },
@@ -170,6 +189,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     details: (crew) => tree.detailsOf(crew),
     follow: (deployment) => followDeployment(deployment, () => tree.refresh()),
   });
+  const loopMemory = new LoopMemory(context.workspaceState);
   const loop = registerLoop(context, {
     sources,
     service,
@@ -197,7 +217,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     service,
     details: (crew) => tree.detailsOf(crew),
     store,
-    memory: new LoopMemory(context.workspaceState),
+    memory: loopMemory,
     exec: execProgram,
     activity,
     revealGroup: async ({ crew, entry }, group) => {
@@ -215,10 +235,6 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       if (node) await sourcesView.reveal(node, { select: true, focus: false });
     },
   });
-  tree.connectionItem = () => {
-    const info = dashboards.status.latest;
-    return info && { label: info.context ?? 'Not connected', tooltip: [...connectionLines(info), '', 'Click for the Crews Overview.'].join('\n') };
-  };
   const updateStatus = () => void dashboards.status.update().then(() => tree.refresh());
   updateStatus();
   const explorer = new ExplorerCrews({
@@ -228,8 +244,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       dashboards.openCrew(node);
     },
   });
-  const created = (root: string) =>
-    showCreatedCrew(root, { reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: true }) });
+  const created = async (root: string) => {
+    await sourceList.add([root]);
+    await showCreatedCrew(root, { reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: true }) });
+  };
   /** A lifecycle command from either view: a live crew goes through the adapter, a Crew Sources node straight on. */
   const either = (onCrew: (crew: CrewSummary) => Promise<void>, onSource: (node?: SourceNode) => Promise<void>) => (node?: SourceNode | CrewNode) =>
     guard(() => (node?.kind === 'crew' ? onCrew(node.crew) : onSource(node as SourceNode | undefined)));
@@ -279,11 +297,12 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     ),
     vscode.commands.registerCommand('crewforge.openCrewMemory', (node?: SourceNode | CrewNode) =>
       guard(async () => {
-        dashboards.openMemory(node);
+        if (node?.kind === 'namespace') await dashboards.openMootMemory(node);
+        else dashboards.openMemory(node);
       }),
     ),
     vscode.commands.registerCommand('crewforge.showConnectionInfo', () => guard(() => dashboards.showConnection())),
-    ...registerScenarioCommands({ files: new ScenarioFiles(), runScenario: (node) => sourceFitness.runOne(node), reload: () => sources.reload(), guard }),
+    ...registerScenarioCommands({ files: new ScenarioFiles(), runScenario: (node) => (node.kind === 'member' ? liveFitness.runOne(node) : sourceFitness.runOne(node as SourceNode)), reload: () => sources.reload(), guard }),
     sourcesView,
     new SourceWatcher(() => sources.known.map((e) => e.source.root), () => sources.reload()),
     vscode.languages.registerCodeLensProvider({ language: 'yaml' }, new CrewCodeLens(sources)),
@@ -296,9 +315,6 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.showLiveYamlRaw', (target?: YamlTarget) => guard(() => yaml.showLive(target, true))),
     output,
     vscode.commands.registerCommand('crewforge.createCrew', () => guard(() => createCrewCommand(execProgram, currentConnection(tree), created))),
-    vscode.commands.registerCommand('crewforge.createMoot', (node?: MootTarget) => guard(async () => {
-        await moots.create(node);
-      })),
     vscode.commands.registerCommand('crewforge.newMoot', () => guard(async () => {
         await moots.newMoot();
       })),
@@ -308,9 +324,40 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.editMoot', (node?: MootTarget) => guard(async () => {
         await moots.edit(node);
       })),
-    vscode.commands.registerCommand('crewforge.applyMoot', (file?: vscode.Uri) => guard(() => moots.apply(file))),
+    vscode.commands.registerCommand('crewforge.openMootPage', (node?: MootTarget) =>
+      guard(async () => {
+        dashboards.openMoot(node as never);
+      }),
+    ),
+    vscode.commands.registerCommand('crewforge.createCrewHere', (node?: MootTarget) =>
+      guard(() =>
+        createCrewCommand(execProgram, currentConnection(tree), async (root) => {
+          await created(root);
+          const namespace = namespaceOf(node);
+          if (namespace) await loopMemory.setRedeployNamespace(root, namespace);
+        }),
+      ),
+    ),
+    vscode.commands.registerCommand('crewforge.deploySourceHere', (node?: MootTarget) =>
+      guard(async () => {
+        const namespace = namespaceOf(node);
+        const entry = namespace && (await pickSource((await sources.entries()).filter((e) => e.crewName), `Deploy which crew source to ${namespace}?`, 'No crew sources on the list; Add Existing Crew or Create Crew first.'));
+        if (entry) await loop.deployToMoot({ kind: 'source', entry }, namespace);
+      }),
+    ),
+    vscode.commands.registerCommand('crewforge.addExistingCrew', () => guard(async () => {
+        await listCommands.addExisting();
+      })),
+    vscode.commands.registerCommand('crewforge.removeFromList', (node?: SourceNode) => guard(async () => {
+        await listCommands.removeFromList(node);
+      })),
+    vscode.commands.registerCommand('crewforge.editSource', (node?: SourceNode) =>
+      guard(async () => {
+        const item = node?.kind === 'declared' ? node.item : undefined;
+        if (item?.file) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(item.file), { selection: new vscode.Range(item.line, 0, item.line, 0) });
+      }),
+    ),
     vscode.commands.registerCommand('crewforge.newCrewHere', (folder?: vscode.Uri) => guard(() => createCrewCommand(execProgram, currentConnection(tree), created, folder?.fsPath))),
-    vscode.commands.registerCommand('crewforge.deploySource', (node?: SourceNode) => guard(() => deploy.deploySource(node))),
     vscode.commands.registerCommand('crewforge.updateDeployment', either((crew) => live.update(crew), (node) => deploy.updateDeployment(node))),
     vscode.commands.registerCommand('crewforge.applyResource', (node?: SourceNode) => guard(() => deploy.applyResource(node))),
     vscode.commands.registerCommand('crewforge.deployRevision', either((crew) => live.deployRevision(crew), (node) => deploy.deployRevision(node))),
@@ -324,9 +371,12 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         },
       ),
     ),
-    vscode.commands.registerCommand('crewforge.showRun', (node?: SourceNode) => guard(() => fitness.showRun(node))),
+    vscode.commands.registerCommand('crewforge.showRun', (node?: SourceNode | CrewNode) =>
+      guard(async () => {
+        dashboards.openFitness(node?.kind === 'member' && node.view.run ? { kind: 'crew', crew: node.crew } : node, node?.kind === 'member' ? node.view.run?.name : undefined);
+      }),
+    ),
     vscode.commands.registerCommand('crewforge.runDeployedFitness', (node?: CrewNode) => guard(() => liveFitness.runAll(node?.kind === 'section' ? node : undefined))),
-    vscode.commands.registerCommand('crewforge.runDeployedScenario', (node?: CrewNode) => guard(() => liveFitness.runOne(node?.kind === 'member' ? node : undefined))),
     vscode.commands.registerCommand('crewforge.runScenarioBatch', (node?: CrewNode | SourceNode) => guard(() => chooseBatch(node))),
     vscode.commands.registerCommand('crewforge.runSelectedScenarios', (clicked?: CrewNode | SourceNode, selected?: (CrewNode | SourceNode)[]) =>
       guard(() => (isSourceNode(clicked) ? sourceFitness.runSelected(clicked, selected as SourceNode[]) : liveFitness.runSelected(clicked, selected as CrewNode[]))),
@@ -403,11 +453,24 @@ export class Commands {
     });
   }
 
-  /** Opens a chat with the crew clicked in the view, or with one the person picks. */
+  /** Opens a chat with the crew clicked in the view, with one of a Moot's crews, or with one the person picks. */
   private async openChat(node?: CrewNode): Promise<ChatPanel | undefined> {
-    const crew = node?.kind === 'crew' ? node.crew : await this.pickCrew();
+    const crew = node?.kind === 'crew' ? node.crew : await this.crewOf(node);
     if (!crew) return undefined;
     return ChatPanel.show(this.extensionUri, this.tree.connection ?? connect(), crew, this.store, undefined, this.links);
+  }
+
+  /** The crew to ask for a Moot's node: its only crew, or the one the person picks from the Moot's crews; any other node asks across all Moots. */
+  private async crewOf(node?: CrewNode): Promise<CrewSummary | undefined> {
+    if (node?.kind !== 'namespace') return this.pickCrew();
+    const crews = node.group.crews;
+    if (crews.length === 0) {
+      void vscode.window.showInformationMessage('This Moot has no crews to ask yet.');
+      return undefined;
+    }
+    if (crews.length === 1) return crews[0];
+    const choice = await vscode.window.showQuickPick(crews.map((c) => ({ label: titleOf(c), description: crewPickState(c), crew: c })), { placeHolder: 'Ask which crew of this Moot?' });
+    return choice?.crew;
   }
 
   /**
@@ -477,7 +540,7 @@ export class Commands {
   }
 
   async selectKubeconfig(): Promise<void> {
-    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Use this kubeconfig', title: 'Select a kubeconfig file' });
+    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, defaultUri: vscode.Uri.file(kubeconfigStartDir()), openLabel: 'Use this kubeconfig', title: 'Select a kubeconfig file' });
     if (!picked?.[0]) return;
     const settings = vscode.workspace.getConfiguration('crewforge');
     await settings.update('kubeconfig', picked[0].fsPath, vscode.ConfigurationTarget.Global);
@@ -509,13 +572,18 @@ function currentConnection(tree: CrewTreeProvider): Connection | undefined {
   }
 }
 
-/** Chart.yaml files and every other YAML file in the workspace, as paths. */
-async function listWorkspaceFiles(): Promise<{ charts: string[]; yamls: string[] }> {
+/** The Chart.yaml files and every other YAML file under one folder, as paths. */
+async function listFilesUnder(root: string): Promise<{ charts: string[]; yamls: string[] }> {
   const [charts, yamls] = await Promise.all([
-    vscode.workspace.findFiles('**/Chart.yaml', IGNORED_GLOB),
-    vscode.workspace.findFiles('**/*.{yaml,yml}', IGNORED_GLOB),
+    vscode.workspace.findFiles(new vscode.RelativePattern(root, '**/Chart.yaml'), IGNORED_GLOB),
+    vscode.workspace.findFiles(new vscode.RelativePattern(root, '**/*.{yaml,yml}'), IGNORED_GLOB),
   ]);
   return { charts: charts.map((u) => u.fsPath), yamls: yamls.map((u) => u.fsPath).filter((p) => !p.endsWith('Chart.yaml')) };
+}
+
+/** The namespace of the Moot a node of the Moots view stands for, which is where a crew deployed to it goes. */
+export function namespaceOf(node: MootTarget): string | undefined {
+  return node?.kind === 'namespace' ? node.group?.namespace : undefined;
 }
 
 async function showCrewBundleYaml(documents: LiveDocuments, node?: CrewNode): Promise<void> {

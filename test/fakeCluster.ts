@@ -45,6 +45,8 @@ export class FakeCluster implements KubeTransport {
   failures = new Map<string, Error>();
   /** Other GET paths and the body each answers with, such as a service proxy path. */
   bodies = new Map<string, string>();
+  /** GET paths that never answer, as a gateway that hangs does. */
+  hangs = new Set<string>();
 
   add(...objects: Manifest[]): this {
     this.objects.push(...objects);
@@ -55,10 +57,8 @@ export class FakeCluster implements KubeTransport {
     this.calls.push({ method, path, body });
     const failure = this.failures.get(path);
     if (failure) throw failure;
-    const body0 = this.bodies.get(path);
-    if (method === 'GET' && body0 !== undefined) return body0;
-    if (method === 'GET' && path === REPORTS_MOOTS) return JSON.stringify({ items: this.objects.filter((o) => o.kind === 'Moot') });
-    if (method === 'GET') return JSON.stringify(this.get(path));
+    if (this.hangs.has(path)) return new Promise<string>(() => undefined);
+    if (method === 'GET') return this.read(path);
     if (method === 'PATCH') return '{}';
     if (method === 'DELETE') return JSON.stringify(this.remove(path));
     if (method === 'POST') {
@@ -67,6 +67,14 @@ export class FakeCluster implements KubeTransport {
       return JSON.stringify(created);
     }
     throw new Error(`FakeCluster: unexpected ${method} ${path}`);
+  }
+
+  /** The answer to a GET: a canned body, the Moot list, or the stored object. */
+  private read(path: string): string {
+    const canned = this.bodies.get(path);
+    if (canned !== undefined) return canned;
+    if (path === REPORTS_MOOTS) return JSON.stringify({ items: this.objects.filter((o) => o.kind === 'Moot') });
+    return JSON.stringify(this.get(path));
   }
 
   stream(): Promise<void> {

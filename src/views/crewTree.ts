@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import { TERMS } from '../definitions';
 import { connect, namespaceScope, type Connection } from '../connection';
 import { loadCrewDetails, type CrewDetails } from '../crew/details';
 import type { Group } from '../crew/groups';
@@ -11,16 +10,15 @@ import { listMoots, type MootSummary } from '../k8s/moot';
 import { canAnswer } from '../k8s/crewState';
 import { channelOf } from '../source/deployments';
 import { discoverKinds, type KubemootKind } from '../source/live';
-import { memberItem, membersOf, readyIcon, sectionItem, sectionsOf, type DetailNode } from './crewDetailsTree';
+import { bucketTools, memberItem, membersOf, readyIcon, sectionItem, sectionsOf, toolBucketItem, toolServerItem, toolsOfServer, type DetailNode } from './crewDetailsTree';
 import { errorDetail, errorItems, errorLabel, errorText, type MessageNode } from './errors';
 import { ReadingNotice } from './readingNotice';
 import { crewDescription, crewTooltip, groupByNamespace, mootDescription, mootTooltip, sortCrews, type NamespaceGroup } from './treeModel';
+import { withDeadline } from './deadline';
 
 export type CrewNode =
-  | { kind: 'connection'; label: string; tooltip: string }
   | { kind: 'namespace'; group: NamespaceGroup }
   | { kind: 'crew'; crew: CrewSummary }
-  | { kind: 'moot'; moot: MootSummary }
   | DetailNode
   | MessageNode;
 
@@ -28,9 +26,13 @@ export type LiveCrewNode = Extract<CrewNode, { kind: 'crew' }>;
 
 const crewKey = (crew: CrewSummary) => `${crew.namespace}/${crew.name}`;
 
+/** How long the gateway's tool catalog is awaited before the tree says it is unavailable: a safety net, never the normal path. */
+export const CATALOG_DEADLINE_MS = 8_000;
+
 /**
- * The Moots view: each Moot (shown by its own name) with its state and the crews in it, or
- * the crews as one flat list, and what each crew is made of.
+ * The Moots view: each Moot (shown by its own name) with how it stands and the crews in it, or
+ * the crews as one flat list, and what each crew is made of. A row is a name and a short status;
+ * the page a click opens has the rest.
  */
 export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   private readonly changed = new vscode.EventEmitter<CrewNode | undefined>();
@@ -42,14 +44,16 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   /** The tool catalog read for a crew's details, once per read of them. */
   private readonly catalogs = new WeakMap<CrewDetails, Promise<ToolCatalog>>();
   connection?: Connection;
-  /** The first item: what the view is connected to, which opens the Crews Overview; none until set. */
-  connectionItem: () => { label: string; tooltip: string } | undefined = () => undefined;
   /** Whether a crew has a fitness run in progress; its item then hides Run Fitness. */
   fitnessBusy: (namespace: string, crew: string) => boolean = () => false;
   /** Shows a line above the view's items, such as "Still reading from lab...", or clears it; set to the view's message. */
   onMessage: (text: string | undefined) => void = () => undefined;
   /** Tells the view which namespaces its crews were read from. */
   onScope: (scope: string | undefined) => void = () => undefined;
+  /** Told when the first read of the cluster has ended, so the view stops saying it is loading and may say it has nothing. */
+  onLoaded: () => void = () => undefined;
+  /** How long a tool catalog read may take before it is reported unavailable. */
+  catalogDeadlineMs = CATALOG_DEADLINE_MS;
   /** Says on the view when a read from the cluster takes a while. */
   readonly reading = new ReadingNotice(
     (text) => this.onMessage(text),
@@ -59,8 +63,6 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   sourceScenarios?: (crew: CrewSummary) => Promise<{ name: string; content: string }[] | undefined>;
   /** Crews grouped under their Moots; false lists them flat, one row each. */
   grouped = true;
-  /** Whether a workspace source renders a crew, shown on its line; unknown (nothing shown) until set. */
-  sourceOpen?: (crew: CrewSummary) => boolean | undefined;
 
   constructor(private readonly connectTo: () => Connection = () => connect()) {}
 
@@ -82,18 +84,24 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     if (!node) return this.reading.track(() => this.loadRoot());
     if (node.kind === 'namespace') return node.group.crews.map((crew) => ({ kind: 'crew' as const, crew }));
     if (node.kind === 'crew') return this.reading.track(() => this.loadCrew(node.crew));
-    if (node.kind === 'section') return node.section === 'tools' && node.details.tools.length ? this.reading.track(() => this.toolMembers(node)) : membersOf(node);
+    if (node.kind === 'section') return membersOf(node);
+    if (node.kind === 'toolServer') return toolsOfServer(node);
+    if (node.kind === 'toolBucket') return this.reading.track(async () => bucketTools(node, await this.catalogOf(node.details)));
     return [];
   }
 
-  /** The tools of a crew, with where each comes from, after reading the gateway's tool catalog. */
-  private async toolMembers(node: Extract<DetailNode, { kind: 'section' }>): Promise<CrewNode[]> {
-    let catalog = this.catalogs.get(node.details);
+  /**
+   * The gateway's tool catalog, read once per read of the crew's details and only when a group needs it. The read is
+   * bounded: past the deadline the answer is "unavailable" with the reason, so no group ever spins without an end.
+   */
+  private catalogOf(details: CrewDetails): Promise<ToolCatalog> {
+    let catalog = this.catalogs.get(details);
     if (!catalog) {
-      catalog = readToolCatalog((this.connection ?? this.connectTo()).client, node.details.gateway);
-      this.catalogs.set(node.details, catalog);
+      const read = readToolCatalog((this.connection ?? this.connectTo()).client, details.gateway);
+      catalog = withDeadline(read, this.catalogDeadlineMs, (): ToolCatalog => ({ gateway: details.gateway?.metadata.name, unreadable: 'the gateway did not answer in time' }));
+      this.catalogs.set(details, catalog);
     }
-    return membersOf({ ...node, catalog: await catalog });
+    return catalog;
   }
 
   /** A group of a crew as its node, reading the crew's details, so the group can be revealed. */
@@ -101,12 +109,11 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     return { kind: 'section', crew, section, details: await this.detailsOf(crew) };
   }
 
-  /** A crew's namespace, so a crew can be revealed, and a group's crew; namespaces and messages are roots. */
+  /** A crew's Moot, so a crew can be revealed, and a group's crew; Moots and messages are roots. */
   getParent(node: CrewNode): CrewNode | undefined {
-    if (node.kind === 'section') return { kind: 'crew', crew: node.crew };
-    if ((node.kind !== 'crew' && node.kind !== 'moot') || !this.grouped) return undefined;
-    const namespace = node.kind === 'crew' ? node.crew.namespace : node.moot.namespace;
-    const group = groupByNamespace(this.crews, this.moots).find((g) => g.namespace === namespace);
+    if (node.kind === 'section' || node.kind === 'toolServer' || node.kind === 'toolBucket') return { kind: 'crew', crew: node.crew };
+    if (node.kind !== 'crew' || !this.grouped) return undefined;
+    const group = groupByNamespace(this.crews, this.moots).find((g) => g.namespace === node.crew.namespace);
     return group && { kind: 'namespace', group };
   }
 
@@ -119,16 +126,16 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
 
   getTreeItem(node: CrewNode): vscode.TreeItem {
     switch (node.kind) {
-      case 'connection':
-        return connectionItem(node);
       case 'namespace':
         return namespaceItem(node.group);
-      case 'moot':
-        return mootItem(node.moot);
       case 'crew':
-        return crewItem(node.crew, { archetype: this.details.get(crewKey(node.crew))?.archetype, busy: this.fitnessBusy(node.crew.namespace, node.crew.name), sourceOpen: this.sourceOpen?.(node.crew), flat: !this.grouped });
+        return crewItem(node.crew, { busy: this.fitnessBusy(node.crew.namespace, node.crew.name), moot: this.grouped ? undefined : this.mootNameOf(node.crew) });
       case 'section':
         return sectionItem(node);
+      case 'toolServer':
+        return toolServerItem(node);
+      case 'toolBucket':
+        return toolBucketItem(node);
       case 'member':
         return memberItem(node);
       default:
@@ -136,15 +143,9 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     }
   }
 
-  /** Fills a crew's tooltip on hover with what only its details tell, such as its archetype. */
-  async resolveTreeItem(item: vscode.TreeItem, node: CrewNode): Promise<vscode.TreeItem> {
-    if (node.kind !== 'crew') return item;
-    try {
-      item.tooltip = crewTooltip(node.crew, (await this.detailsOf(node.crew)).archetype);
-    } catch {
-      // The tooltip keeps what the Crew alone says; expanding the crew shows the error.
-    }
-    return item;
+  /** The name of the Moot that owns a namespace, for a crew listed flat; the namespace's own name when none is listed. */
+  private mootNameOf(crew: CrewSummary): string {
+    return this.moots.find((m) => m.namespace === crew.namespace)?.name ?? crew.namespace;
   }
 
   /** The crew's Agents, PromptModules, Skills, and so on, read fresh from the cluster. */
@@ -189,61 +190,38 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
       this.crews = [];
       this.moots = [];
       this.onScope(undefined);
+      this.onLoaded();
       return errorItems(err);
     }
-    const connection = this.connectionItem();
-    const head: CrewNode[] = connection ? [{ kind: 'connection', ...connection }] : [];
-    const unread = failed.map(({ namespace, error }): CrewNode => ({ kind: 'message', text: `Cannot read namespace ${namespace}: ${errorLabel(errorText(error))}`, detail: errorDetail(error) }));
+    const unread = failed.map(({ namespace, error }): CrewNode => ({ kind: 'message', text: `Cannot read ${namespace}: ${errorLabel(errorText(error))}`, detail: errorDetail(error) }));
     this.moots = await listMoots(this.connection.client, mootNamespaces(this.connection, scope)).catch((): MootSummary[] => []);
     const crews = this.grouped
       ? groupByNamespace(this.crews, this.moots).map((group): CrewNode => ({ kind: 'namespace', group }))
-      : [...this.moots.map((moot): CrewNode => ({ kind: 'moot', moot })), ...sortCrews(this.crews).map((crew): CrewNode => ({ kind: 'crew', crew }))];
-    return [...head, ...unread, ...crews];
+      : sortCrews(this.crews).map((crew): CrewNode => ({ kind: 'crew', crew }));
+    this.onLoaded();
+    return [...unread, ...crews];
   }
 }
 
 /** The namespaces to read Moots from: those the crews were read from, or every namespace when the crews were read from all of them. */
 function mootNamespaces(connection: Connection, scope: string): string[] {
-  return scope.startsWith('all namespaces') ? [] : namespaceScope(connection).namespaces;
+  return scope.startsWith('all Moots') ? [] : namespaceScope(connection).namespaces;
 }
 
-function connectionItem(node: Extract<CrewNode, { kind: 'connection' }>): vscode.TreeItem {
-  const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
-  item.id = 'connection';
-  item.description = 'Crews Overview';
-  item.tooltip = `${TERMS.connection}\n\n${node.tooltip}`;
-  item.iconPath = new vscode.ThemeIcon('plug');
-  item.contextValue = 'connection';
-  item.command = { command: 'crewforge.openCrewsOverview', title: 'Open Crews Overview' };
-  return item;
-}
-
-/** A Moot in the tree, named by its own name; a namespace with crews and no Moot yet says so. */
+/**
+ * A Moot in the tree: its name and how it stands. A namespace with crews and no Moot object yet is
+ * shown by its name as starting. A click opens the Moot's page.
+ */
 function namespaceItem(group: NamespaceGroup): vscode.TreeItem {
   const crews = group.crews.length;
-  const item = new vscode.TreeItem(group.moot?.name ?? group.namespace, crews ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+  const name = group.moot?.name ?? group.namespace;
+  const item = new vscode.TreeItem(name, crews ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
   item.id = `namespace:${group.namespace}`;
-  item.description = group.moot ? mootDescription(group.moot) : `Starting · ${crewCount(crews)}`;
-  item.tooltip = group.moot ? mootTooltip(group.moot) : `Moot ${group.namespace}\n${TERMS.mootResource}\nThe Moot is not there yet; the operator makes it when a crew appears, or Create Moot... declares it.`;
+  item.description = group.moot ? mootDescription(group.moot) : 'Starting';
+  item.tooltip = group.moot ? mootTooltip(group.moot) : `${name}: Starting`;
   item.iconPath = new vscode.ThemeIcon(group.moot && !group.moot.ready ? 'warning' : 'broadcast');
   item.contextValue = group.moot ? 'moot' : 'moot-none';
-  if (group.moot) item.command = { command: 'crewforge.showLiveYaml', title: 'Show Live YAML', arguments: [{ kind: 'moot', moot: group.moot }] };
-  return item;
-}
-
-/** "1 crew", "3 crews". */
-function crewCount(n: number): string {
-  return n === 1 ? '1 crew' : `${n} crews`;
-}
-
-function mootItem(moot: MootSummary): vscode.TreeItem {
-  const item = new vscode.TreeItem(moot.name, vscode.TreeItemCollapsibleState.None);
-  item.id = `moot:${moot.name}`;
-  item.description = mootDescription(moot);
-  item.tooltip = mootTooltip(moot);
-  item.iconPath = new vscode.ThemeIcon(moot.ready ? 'broadcast' : 'warning');
-  item.contextValue = 'moot';
-  item.command = { command: 'crewforge.showLiveYaml', title: 'Show Live YAML', arguments: [{ kind: 'moot', moot }] };
+  item.command = { command: 'crewforge.openMootPage', title: 'Open', arguments: [{ kind: 'namespace', group }] };
   return item;
 }
 
@@ -260,29 +238,21 @@ export function crewContext(crew: CrewSummary): string {
   return channelOf(crew) === 'flux' ? 'crew-flux' : 'crew';
 }
 
-/** A live crew's counterpart in the workspace, in a few words. */
-export function sourceText(open: boolean | undefined): string {
-  if (open === undefined) return '';
-  return open ? ' · source open' : ' · no local source';
-}
-
 /** How a crew's row reads beyond the crew itself. */
 interface CrewRow {
-  archetype?: string;
   busy: boolean;
-  sourceOpen?: boolean;
-  /** In the flat list, so its description names its namespace. */
-  flat: boolean;
+  /** In the flat list: the Moot the crew is in, shown before its status. */
+  moot?: string;
 }
 
 function crewItem(crew: CrewSummary, row: CrewRow): vscode.TreeItem {
   const item = new vscode.TreeItem(titleOf(crew), vscode.TreeItemCollapsibleState.Collapsed);
   item.id = `crew:${crew.namespace}/${crew.name}`;
-  item.description = `${crewDescription(crew, row.flat)}${sourceText(row.sourceOpen)}`;
-  item.tooltip = crewTooltip(crew, row.archetype);
+  item.description = crewDescription(crew, row.moot);
+  item.tooltip = crewTooltip(crew);
   item.contextValue = `${crewContext(crew)}${row.busy ? '-running' : ''}`;
   const { icon, color } = readyIcon(canAnswer(crew).ok);
   item.iconPath = new vscode.ThemeIcon(icon, color ? new vscode.ThemeColor(color) : undefined);
-  item.command = { command: 'crewforge.openCrewDashboard', title: 'Open Dashboard', arguments: [{ kind: 'crew', crew }] };
+  item.command = { command: 'crewforge.openCrewDashboard', title: 'Open', arguments: [{ kind: 'crew', crew }] };
   return item;
 }
