@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import type { Exec } from '../source/render';
 import type { SourceNode } from '../views/sourceTree';
-import { kmctlProblem, scaffoldCrew, type CreateCrewRequest } from './scaffold';
+import { KMCTL_RELEASES, kmctlProblem, scaffoldCrew, type CreateCrewRequest } from './scaffold';
 import { crewNameProblem, deriveCrewName, displayNameProblem } from '../crew/displayName';
 
 /**
@@ -18,6 +18,9 @@ export const CREW_SIZES: readonly { label: string; description: string }[] = [
   { label: '5', description: 'adds a reviewer that checks the answer against the gathered data' },
 ];
 
+/** The button on the kmctl problem message that opens the page to get a current kmctl. */
+export const OPEN_RELEASES = 'Open Releases';
+
 /**
  * Checks kmctl first, then asks for a display name and the technical name it suggests and a size, and scaffolds
  * the crew as a chart in `folder` (New Kubemoot Crew Here in the Explorer) or in a folder the
@@ -27,7 +30,8 @@ export const CREW_SIZES: readonly { label: string; description: string }[] = [
 export async function createCrewCommand(exec: Exec, connection: Pick<Connection, 'source' | 'context'> | undefined, afterCreate: (root: string) => Promise<void>, folder?: string): Promise<void> {
   const problem = await kmctlProblem(exec);
   if (problem) {
-    void vscode.window.showErrorMessage(problem, { modal: true });
+    const choice = await vscode.window.showErrorMessage(problem, { modal: true }, OPEN_RELEASES);
+    if (choice === OPEN_RELEASES) await vscode.env.openExternal(vscode.Uri.parse(KMCTL_RELEASES));
     return;
   }
   const request = await askRequest(folder);
@@ -50,11 +54,11 @@ export interface CreatedDeps {
   reveal: (node: SourceNode) => Thenable<void>;
 }
 
-export const DEPLOY_NEXT = 'Deploy to Namespace...';
+export const DEPLOY_NEXT = 'Deploy to Moot...';
 
 /** The size question, which also says where the crew's models come from, since the wizard asks for none. */
 export const SIZE_QUESTION =
-  "How many specialists beside the coordinator? Each size is a working crew that reads its own namespace; its models come from the cluster's model catalog.";
+  "How many specialists beside the coordinator? Each size is a working crew that reads only its own Moot; its models come from the cluster's model catalog.";
 
 /**
  * After scaffolding: selects the new crew in Crew Sources, opens its README with
@@ -70,7 +74,7 @@ export async function showCreatedCrew(root: string, deps: CreatedDeps): Promise<
     void vscode.window.showInformationMessage(`Created ${root}. It is outside this workspace's folders, so Crew Sources does not list it; add its folder to the workspace to deploy it from there.`);
     return;
   }
-  void vscode.window.showInformationMessage(`Created the crew ${path.basename(root)}. It ships no models; the cluster's model catalog supplies them. Next: deploy it to a namespace and ask it something.`, DEPLOY_NEXT).then((choice) => {
+  void vscode.window.showInformationMessage(`Created the crew ${path.basename(root)}. It ships no models; the cluster's model catalog supplies them. Next: deploy it to a Moot and ask it something.`, DEPLOY_NEXT).then((choice) => {
     if (choice === DEPLOY_NEXT) void vscode.commands.executeCommand('crewforge.deployToNamespace', node);
   });
 }

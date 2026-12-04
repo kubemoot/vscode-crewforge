@@ -42,6 +42,7 @@ beforeEach(async () => {
     exec: cannedHelm,
     readText,
     readYamlFiles,
+    addedRoots: () => [SCAFFOLD],
     listFiles: async () => ({ charts: files.filter((f) => f.endsWith('Chart.yaml')), yamls: files.filter((f) => /\.ya?ml$/.test(f) && !f.endsWith('Chart.yaml')) }),
   });
   entries = await service.load();

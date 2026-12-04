@@ -224,7 +224,7 @@ describe('Run Scenario', () => {
       exec: async (cmd) => (cmd === 'helm' ? { code: 0, stdout: RENDERED, stderr: '' } : { code: 128, stdout: '', stderr: '' }),
       readText,
       readYamlFiles,
-      listFiles: async () => ({ charts: [], yamls: [] }),
+      addedRoots: () => ['/w'], listFiles: async () => ({ charts: [], yamls: [] }),
       listScripts,
     });
 
@@ -273,7 +273,7 @@ describe('Run Scenario', () => {
       ['weather', 'ADL script', 'script-file'],
     ]);
     expect(await listScripts(path.join(work, 'missing'))).toEqual([]);
-    const withoutScripts = new SourceService({ exec: async () => ({ code: 0, stdout: '', stderr: '' }), readText, readYamlFiles, listFiles: async () => ({ charts: [], yamls: [] }) });
+    const withoutScripts = new SourceService({ exec: async () => ({ code: 0, stdout: '', stderr: '' }), readText, readYamlFiles, addedRoots: () => ['/w'], listFiles: async () => ({ charts: [], yamls: [] }) });
     expect(await withoutScripts.scripts(entryAt(root))).toEqual([]);
   });
 });

@@ -243,7 +243,7 @@ describe('DevLoop', () => {
 
   it('deploys to a namespace it asks for every time, offering the last one, and remembers it for Redeploy', async () => {
     await memory.setRedeployNamespace(ROOT, 'crew-demo');
-    recorded.quickPicks.push(moot('team-two'));
+    recorded.quickPicks.push(moot('team-two'), (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
     onApply = () => liveCrew('team-two');
     const l = loop();
     await l.deployToNamespace(source);
@@ -321,7 +321,7 @@ describe('DevLoop', () => {
     const flux = obj('Crew', 'demo', 'crew-demo', {}, { 'helm.toolkit.fluxcd.io/name': 'demo' });
     cluster.add(flux);
     await loop().redeploy(source);
-    expect(recorded.info[0]).toMatch(/^demo cannot go to crew-demo with one click: Flux manages demo in crew-demo/);
+    expect(recorded.info[0]).toMatch(/^demo cannot go to crew-demo: Flux manages demo in crew-demo; change it through git\. Pick another Moot with Deploy to Moot\.$/);
     cluster.objects = [];
     const other = obj('Crew', 'demo', 'crew-demo', {}, { 'app.kubernetes.io/managed-by': 'Helm' });
     other.metadata.annotations = { [ANNOTATIONS.source]: 'github.com/else//demo' };
@@ -329,6 +329,46 @@ describe('DevLoop', () => {
     await loop().redeploy(source);
     expect(recorded.warnings[0]).toContain('came from github.com/else//demo');
     expect(calls).toEqual([]);
+  });
+
+  it('makes the channel a step of Deploy to Moot, asked only when more than one can carry the source, and never asked by Redeploy', async () => {
+    let channels: string[] = [];
+    recorded.quickPicks.push(moot('crew-demo'), (items: { option: { channel: string; enabled: boolean } }[]) => {
+      channels = items.map((i) => i.option.channel);
+      return items.find((i) => i.option.channel === 'bundle');
+    });
+    await loop().deployToNamespace(source);
+    expect(channels).toEqual(['helm', 'bundle']);
+    expect(calls[0]).toBe('apply crew-demo bundle ');
+    // Redeploy keeps the source's own channel and asks nothing.
+    calls.length = 0;
+    cluster = withMoots(new FakeCluster());
+    await memory.setRedeployNamespace(ROOT, 'crew-demo');
+    await loop().redeploy(source);
+    expect(calls[0]).toBe('apply crew-demo helm ');
+  });
+
+  it('warns before deploying a checkout that is behind its upstream, by git state, and deploys on a confirmed warning', async () => {
+    await memory.setRedeployNamespace(ROOT, 'crew-demo');
+    const behind: Exec = async (_cmd, args) => {
+      if (args.includes('rev-parse')) return { code: 0, stdout: 'origin/main\n', stderr: '' };
+      if (args.includes('rev-list')) return { code: 0, stdout: '3\n', stderr: '' };
+      return { code: 128, stdout: '', stderr: '' };
+    };
+    await loop({ exec: behind }).redeploy(source);
+    expect(recorded.warnings[0]).toContain('is 3 commits behind origin/main');
+    expect(calls).toEqual([]);
+    recorded.warningAnswers.push('Deploy anyway');
+    await loop({ exec: behind }).redeploy(source);
+    expect(calls[0]).toBe('apply crew-demo helm ');
+  });
+
+  it('does not warn about a checkout that is current, has no upstream, or is no checkout', async () => {
+    await memory.setRedeployNamespace(ROOT, 'crew-demo');
+    const current: Exec = async (_cmd, args) => (args.includes('rev-parse') ? { code: 0, stdout: 'origin/main\n', stderr: '' } : { code: 0, stdout: '0\n', stderr: '' });
+    await loop({ exec: current }).redeploy(source);
+    expect(recorded.warnings).toEqual([]);
+    expect(calls[0]).toBe('apply crew-demo helm ');
   });
 
   it('stops when the namespace question is cancelled, and says why a source without a Crew cannot deploy', async () => {

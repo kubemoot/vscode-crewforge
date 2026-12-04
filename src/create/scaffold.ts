@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Connection } from '../connection';
 import type { Exec } from '../source/render';
@@ -102,24 +103,48 @@ export const DISPLAY_NAME_FLAG = '--display-name';
  * PATH, older than the release with the starter crew, or without display names. A
  * development build ("dev") cannot be compared by version; its help says what it can do.
  */
-export async function kmctlProblem(exec: Exec): Promise<string | undefined> {
+export async function kmctlProblem(exec: Exec, where: Where = whereOnPath): Promise<string | undefined> {
   const result = await exec('kmctl', ['version', '--short']);
   if (result.code === 127) return missingKmctl();
   const found = result.stdout.trim();
-  if (result.code !== 0) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later; \`kmctl version\` failed: ${result.stderr.trim() || found}. Install a current release from ${KMCTL_RELEASES}`;
+  const at = await where('kmctl');
+  const place = at ? ` at ${at}` : '';
+  if (result.code !== 0) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later; \`kmctl version\` failed${place}: ${result.stderr.trim() || found}. Install a current release from ${KMCTL_RELEASES}`;
   const version = parseVersion(found);
-  if (version && !atLeast(version, MINIMUM)) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later (for the starter crew); found kmctl ${found}. Install a current release from ${KMCTL_RELEASES}`;
-  return lacksDisplayNames(exec, found);
+  if (version && !atLeast(version, MINIMUM)) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later (for the starter crew); found kmctl ${found}${place}. Install a current release from ${KMCTL_RELEASES}`;
+  return lacksDisplayNames(exec, found, place);
 }
+
+/** Where a program is found, as a path; undefined when it is not on the search path. */
+export type Where = (program: string) => Promise<string | undefined>;
+
+/** The first file named `program` in a PATH-style list of folders, as the shell would find it; undefined when there is none. */
+export function findOnPath(program: string, pathList: string | undefined, isFile: (file: string) => boolean, separator: string = path.delimiter): string | undefined {
+  for (const dir of (pathList ?? '').split(separator)) {
+    if (dir && isFile(path.join(dir, program))) return path.join(dir, program);
+  }
+  return undefined;
+}
+
+const isExecutableFile = (file: string): boolean => {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** Where kmctl (or another program) is on this machine's PATH. */
+const whereOnPath: Where = (program) => Promise.resolve(findOnPath(program, process.env.PATH, isExecutableFile));
 
 /**
  * Why kmctl cannot store a display name, or undefined when it can. Its help is asked, not
  * its version, so the check holds whichever release first carries the flag.
  */
-async function lacksDisplayNames(exec: Exec, found: string): Promise<string | undefined> {
+async function lacksDisplayNames(exec: Exec, found: string, place = ''): Promise<string | undefined> {
   const help = await exec('kmctl', ['create', '--help']);
   if (help.code === 0 && help.stdout.includes(DISPLAY_NAME_FLAG)) return undefined;
-  return `Creating a crew needs a kmctl whose create command takes ${DISPLAY_NAME_FLAG}, which stores the name people read; found kmctl ${found}. Install a current release from ${KMCTL_RELEASES}`;
+  return `Creating a crew needs a kmctl whose create command takes ${DISPLAY_NAME_FLAG}, which stores the name people read; found kmctl ${found}${place}. Install a current release from ${KMCTL_RELEASES}`;
 }
 
 /** Runs kmctl create; returns the new chart's folder and kmctl's warnings. */

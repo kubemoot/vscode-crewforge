@@ -35,7 +35,7 @@ const cannedHelm: Exec = async (cmd) => (cmd === 'helm' ? { code: 0, stdout: REN
 
 const connection = (cluster: FakeCluster) => (): Connection => ({ source: '/k', context: 'dev', client: cluster as never });
 
-const serviceWith = (exec: Exec) => new SourceService({ exec, readText, readYamlFiles, listFiles: async () => scaffoldFiles() });
+const serviceWith = (exec: Exec) => new SourceService({ exec, readText, readYamlFiles, addedRoots: () => [SCAFFOLD], listFiles: async () => scaffoldFiles() });
 
 function tree(exec: Exec, service = serviceWith(exec)): SourceTreeProvider {
   return new SourceTreeProvider(service, connection(new FakeCluster()));
@@ -53,7 +53,7 @@ describe('an undeployed kmctl scaffold in Crew Sources', () => {
     if (!run) return;
     const provider = tree(exec);
     const [source] = await provider.getChildren();
-    expect(provider.getTreeItem(source).description).toBe('helm');
+    expect(provider.getTreeItem(source).contextValue).toBe('source-helm');
     const children = await provider.getChildren(source);
     expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'MCP Servers', 'Tools', 'Policies', 'Notifications', 'Fitness Scenarios', 'Not deployed in dev']);
     const agents = await provider.getChildren(children[1]);
@@ -117,7 +117,7 @@ describe('an undeployed kmctl scaffold in Crew Sources', () => {
 
   it('draws the root a reload made without loading the workspace again', async () => {
     let loads = 0;
-    const service = new SourceService({ exec: execProgram, readText, readYamlFiles, listFiles: async () => (loads++, { charts: [], yamls: [] }) });
+    const service = new SourceService({ exec: execProgram, readText, readYamlFiles, addedRoots: () => [SCAFFOLD], listFiles: async () => (loads++, { charts: [], yamls: [] }) });
     const provider = new SourceTreeProvider(service, connection(new FakeCluster()));
     await provider.reload();
     await provider.getChildren();

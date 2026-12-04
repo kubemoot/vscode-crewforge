@@ -7,6 +7,25 @@ const MANIFEST_SCHEMA = CORE_SCHEMA.withTags(mergeTag);
 /** How CrewForge writes an object it shows: block YAML, or KYAML as `kubectl get -o kyaml` prints it. */
 export type YamlFormat = 'yaml' | 'kyaml';
 
+/** The formats a page offers for an object: the two YAML writings and JSON. */
+export type ShownFormat = YamlFormat | 'json';
+
+export const SHOWN_FORMATS: readonly { format: ShownFormat; label: string }[] = [
+  { format: 'yaml', label: 'YAML' },
+  { format: 'json', label: 'JSON' },
+  { format: 'kyaml', label: 'KYAML' },
+];
+
+/** Whether a page's argument names a format. */
+export function isShownFormat(value: string | undefined): value is ShownFormat {
+  return SHOWN_FORMATS.some((f) => f.format === value);
+}
+
+/** A value in the format a person picked: YAML, KYAML, or indented JSON. */
+export function dumpAs(value: unknown, format: ShownFormat): string {
+  return format === 'json' ? `${JSON.stringify(value, null, 2)}\n` : dumpYaml(value, format);
+}
+
 /** YAML as CrewForge shows objects in an editor: long lines kept, no anchors; or one KYAML document. */
 export function dumpYaml(value: unknown, format: YamlFormat = 'yaml'): string {
   return format === 'kyaml' ? toKyaml(value) : dump(value, { lineWidth: 120, noRefs: true });

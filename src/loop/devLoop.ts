@@ -3,7 +3,8 @@ import * as vscode from 'vscode';
 import { connect, type Connection } from '../connection';
 import { CREW_LABEL, toAgent } from '../crew/details';
 import type { DeployCommands } from '../deploy/commands';
-import type { DeployRequest } from '../deploy/deployer';
+import { pickChannel } from '../deploy/commands';
+import { isDeployable, type DeployChannel, type DeployRequest } from '../deploy/deployer';
 import { channelOptions, existingCrew, ownershipWarnings, releaseOf, type TargetState } from '../deploy/plan';
 import { readTarget } from '../deploy/target';
 import type { FitnessCommands } from '../fitness/commands';
@@ -12,6 +13,7 @@ import { listCrews, type CrewSummary } from '../k8s/crews';
 import { chooseMoot } from '../moot/choose';
 import type { CrewLinter } from '../lint/linter';
 import { identify } from '../source/identity';
+import { behindUpstream, staleMessage } from '../source/staleCheckout';
 import { listKind } from '../source/live';
 import type { Exec } from '../source/render';
 import { sourceOf, type SourceEntry, type SourceService } from '../source/service';
@@ -108,7 +110,12 @@ export class DevLoop {
    * deployed may go to another namespace too; each deployment shows under its source.
    */
   deployToNamespace(target?: LoopTarget): Promise<void> {
-    return this.shipTo(target, (entry, last) => askMoot(entry, this.connectTo(), last));
+    return this.shipTo(target, (entry, last) => askMoot(entry, this.connectTo(), last), true);
+  }
+
+  /** Deploys to the Moot the caller names, such as the Moot a Moot's own Deploy a Crew Source Here acts on, without asking which. */
+  deployToMoot(target: LoopTarget | undefined, namespace: string): Promise<void> {
+    return this.shipTo(target, async () => namespace, true);
   }
 
   /** Redeploys to the namespace the source was last deployed to from here (asked when there is none) and waits until the crew is ready. */
@@ -116,11 +123,14 @@ export class DevLoop {
     return this.shipTo(target, async (entry, last) => last ?? (await askMoot(entry, this.connectTo())));
   }
 
-  /** Deploys the target's source to the namespace `pick` settles on, given the one Redeploy goes to; none stops. */
-  private async shipTo(target: LoopTarget | undefined, pick: (entry: Deployable, last?: string) => Promise<string | undefined>): Promise<void> {
+  /**
+   * Deploys the target's source to the namespace `pick` settles on, given the one Redeploy goes to; none stops.
+   * `chooseChannel` makes the channel a step of the deploy (Deploy to Moot); a Redeploy keeps the source's own channel.
+   */
+  private async shipTo(target: LoopTarget | undefined, pick: (entry: Deployable, last?: string) => Promise<string | undefined>, chooseChannel = false): Promise<void> {
     const entry = deployable(await this.entryFor(target));
     const namespace = entry && (await pick(entry, this.deps.memory.redeployNamespace(entry.source.root)));
-    if (entry && namespace) await this.ship(entry, namespace);
+    if (entry && namespace) await this.ship(entry, namespace, chooseChannel);
   }
 
   /** Lints the source's chart and every object it renders; findings go to the Problems panel. */
@@ -219,10 +229,10 @@ export class DevLoop {
     return undefined;
   }
 
-  private async ship(entry: Deployable, namespace: string): Promise<void> {
+  private async ship(entry: Deployable, namespace: string, chooseChannel = false): Promise<void> {
     const connection = this.connectTo();
     const target = await readTarget(connection.client, namespace);
-    const request = await this.request(entry, target);
+    const request = await this.request(entry, target, chooseChannel);
     if (!request) return;
     await this.deps.memory.setRedeployNamespace(entry.source.root, namespace);
     const redeploy = existingCrew(target, entry.crewName) !== undefined;
@@ -237,17 +247,31 @@ export class DevLoop {
   }
 
   /** The deploy request, after checking the namespace can take this crew and confirming anything to confirm. */
-  private async request(entry: Deployable, target: TargetState): Promise<DeployRequest | undefined> {
-    const channel = entry.source.kind === 'helm' ? 'helm' : 'bundle';
-    const option = channelOptions(entry.source, entry.crewName, target).find((o) => o.channel === channel);
-    if (!option?.enabled) {
-      void vscode.window.showInformationMessage(`${entry.crewName} cannot go to ${target.namespace} with one click: ${option?.reason}. Pick another Moot with Deploy to a Moot..., or use Deploy with a Channel....`);
-      return undefined;
-    }
+  private async request(entry: Deployable, target: TargetState, chooseChannel: boolean): Promise<DeployRequest | undefined> {
+    const channel = await this.channelFor(entry, target, chooseChannel);
+    if (!channel) return undefined;
     const identity = await identify(entry.source, this.deps.exec);
-    const warnings = ownershipWarnings(identity, entry.crewName, target);
+    const behind = await behindUpstream(this.deps.exec, entry.source.root);
+    const warnings = [...(behind ? [staleMessage(entry.source.label, behind)] : []), ...ownershipWarnings(identity, entry.crewName, target)];
     if (warnings.length && !(await confirmModal(warnings.join('\n\n'), 'Deploy anyway'))) return undefined;
     return { entry, identity, namespace: target.namespace, channel, release: releaseOf(target, entry.crewName) };
+  }
+
+  /**
+   * The channel to deploy through. In Deploy to Moot it is a step: asked when more than one can carry this source into
+   * the Moot, taken when there is only one, and explained when there is none. A Redeploy keeps the source's own
+   * channel (Helm for a chart, kubectl for a bundle) without a question.
+   */
+  private async channelFor(entry: Deployable, target: TargetState, chooseChannel: boolean): Promise<DeployChannel | undefined> {
+    const options = channelOptions(entry.source, entry.crewName, target);
+    const own = entry.source.kind === 'helm' ? 'helm' : 'bundle';
+    const usable = options.filter((o) => o.enabled && isDeployable(o.channel) && (chooseChannel || o.channel === own));
+    if (usable.length === 0) {
+      const why = options.find((o) => !o.enabled)?.reason ?? 'no channel can carry it';
+      void vscode.window.showInformationMessage(`${entry.crewName} cannot go to ${target.namespace}: ${why}. Pick another Moot with Deploy to Moot.`);
+      return undefined;
+    }
+    return usable.length === 1 ? (usable[0].channel as DeployChannel) : pickChannel(usable);
   }
 
   /** Follows the crew until its Crew and agents are ready, with progress the developer can cancel. */

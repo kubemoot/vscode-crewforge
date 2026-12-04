@@ -3,7 +3,8 @@ import { FAILSAFE_SCHEMA, loadAll } from 'js-yaml';
 import type { CrewSummary } from '../k8s/crews';
 import type { KubeTransport } from '../k8s/request';
 import { deploymentsOf, type Deployment } from './deployments';
-import { discoverSources, type CrewSource, type ReadText } from './discover';
+import type { CrewSource, ReadText } from './discover';
+import { addedOnly, searchCrewSources } from './sourceList';
 import { compare, type ResourceDrift } from './drift';
 import { identify, type SourceIdentity } from './identity';
 import { discoverKinds, liveObjects, type KubemootKind } from './live';
@@ -21,8 +22,10 @@ export interface SourceDeps extends RenderDeps {
   readText: ReadText;
   /** The loose fitness scripts (`.adl`, `.md` other than README.md) directly in a folder; none when it does not exist. */
   listScripts?: (dir: string) => Promise<string[]>;
-  /** Chart.yaml paths and every other YAML path in the workspace. */
-  listFiles: () => Promise<{ charts: string[]; yamls: string[] }>;
+  /** Chart.yaml paths and every other YAML path under one folder. */
+  listFiles: (root: string) => Promise<{ charts: string[]; yamls: string[] }>;
+  /** The folders of the crew sources the person added to the list; only these are loaded. */
+  addedRoots: () => string[];
 }
 
 /** A crew source with what CrewForge learned about it. */
@@ -89,10 +92,17 @@ export class SourceService {
 
   constructor(private readonly deps: SourceDeps) {}
 
+  /** The crew sources on the list the person built: only the folders they added, each read for its crew. */
   async load(): Promise<SourceEntry[]> {
-    const { charts, yamls } = await this.deps.listFiles();
-    const sources = await discoverSources(charts, yamls, this.deps.readText);
+    const roots = this.deps.addedRoots();
+    const perRoot = await Promise.all(roots.map(async (root) => addedOnly(await searchCrewSources(root, this.deps.listFiles, this.deps.readText), [root])));
+    const sources = perRoot.flat().sort((a, b) => a.root.localeCompare(b.root));
     return Promise.all(sources.map((s) => this.describe(s)));
+  }
+
+  /** The crew sources inside a folder, for the person to choose from when adding one. */
+  find(folder: string): Promise<CrewSource[]> {
+    return searchCrewSources(folder, this.deps.listFiles, this.deps.readText);
   }
 
   deployments(entry: SourceEntry, crews: CrewSummary[]): Deployment[] {

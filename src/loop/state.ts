@@ -17,6 +17,18 @@ const TEXT: Record<CrewState['kind'], string> = {
   unknown: 'state unknown',
 };
 
+const WORDS: Record<CrewState['kind'], string> = {
+  'not-deployed': 'Not deployed',
+  'in-sync': 'Deployed',
+  changed: 'Changed',
+  unknown: 'Unknown',
+};
+
+/** A source's state as its row says it: one or two plain words. */
+export function stateWords(state: CrewState): string {
+  return WORDS[state.kind];
+}
+
 /** The state in a few words, with the namespace when deployed: "deployed in crew-demo, changed". */
 export function stateText(state: CrewState): string {
   return 'deployment' in state ? `deployed in ${state.deployment.deployment.namespace}, ${TEXT[state.kind]}` : TEXT[state.kind];

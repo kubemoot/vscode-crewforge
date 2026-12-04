@@ -20,6 +20,15 @@ export function resolveKubeconfigSource(setting: string, env: NodeJS.ProcessEnv,
   return path.join(home, '.kube', 'config');
 }
 
+/**
+ * The folder the "Select Kubeconfig File" dialog opens in: the folder of the first file in KUBECONFIG, else
+ * `~/.kube`, so the picker never starts in whatever folder the workspace happens to have open.
+ */
+export function kubeconfigStartDir(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
+  const first = (env.KUBECONFIG ?? '').split(path.delimiter).map((f) => f.trim()).find((f) => f.length > 0);
+  return first ? path.dirname(expandHome(first, home)) : path.join(home, '.kube');
+}
+
 /** Loads the kubeconfig and selects `context` when one is given. */
 export function loadKubeconfig(setting: string, context: string, env = process.env): KubeconfigChoice {
   const source = resolveKubeconfigSource(setting, env);

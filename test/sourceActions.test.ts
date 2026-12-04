@@ -240,7 +240,7 @@ describe('SourceActions.deleteSource', () => {
     const { actions, sources } = actionsWith(() => []);
     recorded.warningAnswers.push('Move to Trash');
     await actions.deleteSource({ kind: 'source', entry: entryAt(root) });
-    expect(recorded.warnings).toEqual(['Delete the crew source test?']);
+    expect(recorded.warnings).toEqual([`Delete the files of test in ${root}?`]);
     expect(recorded.trashed).toEqual([`${root} (trash)`]);
     expect(fs.existsSync(root)).toBe(false);
     expect(sources.reload).toHaveBeenCalledTimes(1);
@@ -261,7 +261,7 @@ describe('SourceActions.deleteSource', () => {
     const { actions } = actionsWith(() => []);
     recorded.warningAnswers.push('Move to Trash');
     await actions.deleteSource({ kind: 'declSection', entry: entryAt(root), section: {} as never, items: [] });
-    expect(recorded.warnings).toEqual(['Delete the crew source test?']);
+    expect(recorded.warnings).toEqual([`Delete the files of test in ${root}?`]);
     expect(fs.existsSync(root)).toBe(false);
   });
 
@@ -283,7 +283,7 @@ describe('SourceActions.deleteSource', () => {
     recorded.trashFails = 'no trash on this connection';
     recorded.warningAnswers.push('Move to Trash');
     await actions.deleteSource({ kind: 'source', entry: entryAt(root) });
-    expect(recorded.warnings).toEqual(['Delete the crew source test?', `Delete ${root} permanently?`]);
+    expect(recorded.warnings).toEqual([`Delete the files of test in ${root}?`, `Delete ${root} permanently?`]);
     expect(recorded.info).toEqual([`${root} was not deleted.`]);
     expect(fs.existsSync(root)).toBe(true);
     recorded.warningAnswers.push('Move to Trash', 'Delete Permanently');
@@ -310,7 +310,7 @@ describe('SourceActions.deleteSource', () => {
     recorded.warningAnswers.push('Move to Trash');
     fs.mkdirSync(path.join(work, 'fitness'));
     await actions.deleteSource({ kind: 'source', entry: entryAt(root, 'bundle') });
-    expect(recorded.warnings).toEqual(['Delete the crew source test?']);
+    expect(recorded.warnings).toEqual([`Delete the files of test in ${root}?`]);
     expect(fs.existsSync(path.join(work, 'fitness'))).toBe(true);
   });
 

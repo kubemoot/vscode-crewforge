@@ -15,6 +15,8 @@ export interface SourceActionDeps {
   deploy: Pick<DeployCommands, 'removeDeployment'>;
   /** Merges annotations into a live Crew. */
   annotateCrew: (namespace: string, crew: string, annotations: Record<string, string>) => Promise<void>;
+  /** Takes a source's folder off the Crew Sources list, once its files are gone. */
+  forget?: (root: string) => Promise<void>;
 }
 
 /** The two ways to rename a crew, as the picker offers them. */
@@ -29,7 +31,7 @@ const RENAME_ONLY = 'Rename Only';
 
 /**
  * What a crew source's menu does to the source itself: Undeploy (remove a deployment,
- * through the channel it came by), Delete Crew Source (the folder goes to the trash),
+ * through the channel it came by), Delete Files (the folder goes to the trash),
  * and Rename Crew (the chart, the Crew, and the names built on it). CrewForge removes
  * only Kubemoot objects and Helm releases of them; the operator cleans up the rest.
  */
@@ -63,9 +65,10 @@ export class SourceActions {
     const kept = await existing(outsideFitness(entry));
     const beside = kept.length ? ` The fitness folder beside it, ${kept.join(', ')}, stays.` : '';
     const detail = `The folder ${entry.source.root} and everything in it move to the trash.${beside} Nothing in the cluster changes.`;
-    const answer = await vscode.window.showWarningMessage(`Delete the crew source ${entry.source.label}?`, { modal: true, detail }, MOVE_TO_TRASH);
+    const answer = await vscode.window.showWarningMessage(`Delete the files of ${entry.source.label} in ${entry.source.root}?`, { modal: true, detail }, MOVE_TO_TRASH);
     if (answer !== MOVE_TO_TRASH) return;
     const done = await removeFolder(entry.source.root);
+    if (done) await this.deps.forget?.(entry.source.root);
     await this.deps.sources.reload();
     if (done) void vscode.window.showInformationMessage(done);
   }
@@ -291,7 +294,7 @@ async function writeDisplayName(entry: SourceEntry, crewFile: string, value: str
 async function pickDeployment(entry: SourceEntry, deployments: DeploymentNode[]): Promise<DeploymentNode | undefined> {
   const choice = await vscode.window.showQuickPick(
     deployments.map((node) => ({ label: node.deployment.namespace, description: `${node.deployment.channel} · ${node.deployment.crew.phase}`, node })),
-    { placeHolder: `Undeploy ${label(entry)} from which namespace?` },
+    { placeHolder: `Undeploy ${label(entry)} from which Moot?` },
   );
   return choice?.node;
 }

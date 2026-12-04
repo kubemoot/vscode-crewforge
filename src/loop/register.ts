@@ -7,7 +7,7 @@ import type { Exec, RenderDeps } from '../source/render';
 import type { SourceService } from '../source/service';
 import type { SourceTreeProvider } from '../views/sourceTree';
 import { DevLoop, type ChatActions, type LoopTarget } from './devLoop';
-import { readEveryState, stateText, LoopMemory, LoopStates } from './state';
+import { readEveryState, stateWords, LoopMemory, LoopStates } from './state';
 import { CrewStatusBar } from './statusBar';
 
 export interface LoopParts {
@@ -52,7 +52,7 @@ export function registerLoop(context: vscode.ExtensionContext, parts: LoopParts)
   const activeFile = () => vscode.window.activeTextEditor?.document.uri.fsPath;
   sources.stateOf = (root) => {
     const state = states.get(root);
-    return state && { text: stateText(state), changed: state.kind === 'changed' };
+    return state && { text: stateWords(state), changed: state.kind === 'changed', deployed: 'deployment' in state };
   };
   const command = (id: string, run: (target?: LoopTarget) => Promise<unknown>) =>
     vscode.commands.registerCommand(id, (target?: LoopTarget) =>
