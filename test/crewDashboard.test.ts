@@ -136,7 +136,7 @@ describe('the Contents of a crew', () => {
   it("counts every group of the live crew, and links each to the tree", async () => {
     const v = await gatherVitals({ entry }, deps({ declarations }));
     expect(v.contentsFrom).toBe('live');
-    expect(v.contents.map((c) => `${c.group}:${c.count}`)).toEqual(['agents:2', 'prompts:0', 'skills:0', 'models:0', 'rag:0', 'mcp:0', 'tools:0', 'policies:0', 'notifications:0', 'fitness:0', 'deployment:1']);
+    expect(v.contents.map((c) => `${c.group}:${c.count}`)).toEqual(['agents:2', 'prompts:0', 'skills:0', 'models:0', 'rag:0', 'tools:0', 'policies:0', 'notifications:0', 'fitness:0', 'deployment:1']);
     const html = renderCrewPage(v);
     expect(html).toMatch(/<h2[^>]*>Contents<\/h2>/);
     expect(html).toContain('data-action="group" data-arg="rag" title="Show the RAG Sources group in the tree">RAG Sources 0</button>');
@@ -184,7 +184,7 @@ describe('renderCrewPage', () => {
     for (const text of ['crew-demo in lab', 'Chart version differs: source 0.2.2, deployed 0.46.0-rc.0', '/w/demo', 'Helm chart', 'datetime="2026-09-29T10:00:00Z"', 'me@example.com', '1 coordinator, 1 tooler', 'AgentsReady', 'Which nodes?', 'Agent k8s failed', 'qwen-8b (qwen3:8b), bare']) {
       expect(html).toContain(text);
     }
-    expect(enabled(v)).toEqual(['deploy', 'redeploy', 'undeploy', 'ask', 'fitness', 'fitnessDashboard', 'lint', 'yaml', 'refresh']);
+    expect(enabled(v)).toEqual(['deploy', 'ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'lint', 'rename', 'undeploy', 'removeFromList', 'deleteFiles', 'refresh']);
   });
 
   it('offers Deploy for an undeployed source, and names why the other buttons are off', async () => {
@@ -193,8 +193,11 @@ describe('renderCrewPage', () => {
     expect(html).toContain('not deployed in lab');
     expect(html).toContain('Declared in the source; not deployed.');
     expect(html).not.toContain('Live status');
-    expect(enabled(v)).toEqual(['deploy', 'lint', 'yaml', 'refresh']);
+    expect(enabled(v)).toEqual(['deploy', 'lint', 'rename', 'removeFromList', 'deleteFiles', 'refresh']);
     expect(crewButtons(v).find((b) => b.action === 'ask')?.disabled).toBe('demo is not deployed in lab.');
+    // A greyed action keeps its reason as visible text, not only a title.
+    expect(html).toContain('<span class="reason" id="why-ask">demo is not deployed in lab.</span>');
+    for (const b of crewButtons(v).filter((x) => x.disabled)) expect(html).toContain(`id="why-${b.action}">${b.disabled}</span>`);
   });
 
   it('blocks Run Fitness while a run is going, and lifecycle buttons for a Flux crew', async () => {
@@ -223,7 +226,7 @@ describe('renderCrewPage', () => {
     expect(html).not.toContain('Discussions (Kubemoot)');
     expect(html).toContain('No failed turns or agent failures saved.');
     expect(html).toContain('badge warn');
-    expect(enabled(v)).toEqual(['undeploy', 'ask', 'fitnessDashboard', 'yaml', 'refresh']);
+    expect(enabled(v)).toEqual(['ask', 'revision', 'fitnessDashboard', 'memory', 'undeploy', 'refresh']);
   });
 
   it('says when it cannot tell where the crew is deployed, and when the source failed to render', async () => {

@@ -49,7 +49,7 @@ describe('actionBar', () => {
     expect(html).toContain('<button type="button" class="btn primary" data-action="ask"');
     expect(html).toContain('<details class="menu"><summary class="btn" title="Show the other actions for this page">More</summary>');
     expect(html).toContain('<button type="button" class="menu-item" role="menuitem" data-action="redeploy" title="redeploy title">redeploy</button>');
-    expect(html).toMatch(/class="menu-item" role="menuitem" data-action="undeploy" title="Not deployed\." disabled/);
+    expect(html).toMatch(/class="menu-item" role="menuitem" data-action="undeploy" aria-describedby="why-undeploy" disabled>undeploy<\/button><span class="reason" id="why-undeploy">Not deployed\.<\/span>/);
     expect(html.match(/<details/g)).toHaveLength(1);
   });
 

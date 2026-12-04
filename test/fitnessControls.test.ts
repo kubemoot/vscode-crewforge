@@ -168,7 +168,7 @@ describe('renderFitnessPage', () => {
     expect(html).toContain('data-action="select" data-arg="s1"');
     expect(html).toContain('1 of 4 iterations');
     expect(html).toMatch(/<progress max="4" value="1"[^>]*><\/progress>/);
-    expect(html).toMatch(/data-action="run"[^>]*title="A fitness run for this crew is in progress\." disabled/);
+    expect(html).toMatch(/data-action="run"[^>]*aria-describedby="why-run" disabled>[^<]*<\/button><span class="reason" id="why-run">A fitness run for this crew is in progress\.<\/span>/);
     expect(html).toContain('data-action="pause" data-arg="s1"');
     expect(html).toContain('data-action="stop" data-arg="s1"');
     expect(html).not.toContain('data-action="resume"');
@@ -191,8 +191,8 @@ describe('renderFitnessPage', () => {
     expect(html).toMatch(/data-action="openDashboard" data-arg="s1" title="Open the Kubemoot dashboard/);
     expect(html).toContain('2 gates passed, 0 failed, 0 errored · judge score 43');
     const noUrl = renderFitnessPage(view({ runs: [done], selected: done }));
-    expect(noUrl).toContain('title="Set crewforge.dashboardUrl to download the XLSX." disabled');
-    expect(noUrl).toContain('title="Set crewforge.dashboardUrl to open the Kubemoot dashboard." disabled');
+    expect(noUrl).toContain('id="why-xlsx">Set crewforge.dashboardUrl to download the XLSX.</span>');
+    expect(noUrl).toContain('id="why-openDashboard">Set crewforge.dashboardUrl to open the Kubemoot dashboard.</span>');
     const older = suite({ phase: 'Completed' });
     expect(renderFitnessPage(view({ runs: [older], selected: older }))).toContain('records no per-scenario results.');
     const started = suite({ phase: 'Running' });
@@ -208,7 +208,7 @@ describe('renderFitnessPage', () => {
     expect(html).toContain('partial &lt;read&gt;');
     expect(html).toMatch(/badge bad"[^>]*>fail/);
     expect(html).toContain('3 s');
-    expect(html).toMatch(/data-action="run"[^>]*title="No source\." disabled/);
+    expect(html).toMatch(/data-action="run"[^>]*aria-describedby="why-run" disabled>[^<]*<\/button><span class="reason" id="why-run">No source\.<\/span>/);
     const going = single({ single: true });
     const goingHtml = renderFitnessPage(view({ runs: [going], selected: going }));
     expect(goingHtml).toContain('Running...');
