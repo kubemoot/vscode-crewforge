@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { dashboardBase, namespaceScope, type Connection } from '../connection';
+import { dashboardBase, namespaceScope, yamlFormat, type Connection } from '../connection';
 import { checkName } from '../k8s/paths';
 import { ConnectionStatus, showConnectionInfo } from '../connectionInfo';
 import type { CrewDetails } from '../crew/details';
@@ -18,7 +18,6 @@ import type { Deployment } from '../source/deployments';
 import { crewObjects } from '../source/live';
 import type { Located } from '../source/locate';
 import type { Manifest } from '../source/manifests';
-import { provenanceOf } from '../source/provenance';
 import { errorText, SELECT_CONTEXT } from '../views/errors';
 import type { Exec } from '../source/render';
 import type { SourceEntry, SourceService } from '../source/service';
@@ -28,9 +27,13 @@ import type { CrewNode } from '../views/crewTree';
 import { openAt, type DeploymentNode, type SourceNode, type SourceTreeProvider } from '../views/sourceTree';
 import { renderCrewPage } from './crewPage';
 import { isTab, tabBody, type CrewTab, type TabReads } from './crewTabs';
+import { isShownFormat, type ShownFormat } from '../source/manifests';
+import { listMoots, readMootByName, type MootSummary } from '../k8s/moot';
+import { readEvents } from './describe';
+import { MOOT_TABS, mootLiveBody, mootRuntimeBody, renderMootPage, type MootView } from './mootPage';
 import { gatherVitals, parseHelmStatus, type CrewTarget, type CrewVitals, type VitalsDeps } from './crewVitals';
 import { renderFitnessPage, type FitnessView } from './fitnessPage';
-import { agentCounts, lastDeployOf, renderOverview, type OverviewRow } from './overview';
+import { agentCounts, lastDeployOf, OVERVIEW_TABS, renderOverview, type OverviewRow } from './overview';
 import { PagePanel, type PageModel } from './pagePanel';
 import { MemoryDashboard } from './memoryDashboard';
 
@@ -71,8 +74,37 @@ export class Dashboards implements vscode.Disposable {
     return PagePanel.show(this.parts.extensionUri, key, new CrewDashboard(target, this));
   }
 
+  /** Opens the Moots view's own page: every Moot with its crews. */
   openOverview(): PagePanel {
     return PagePanel.show(this.parts.extensionUri, 'overview', new CrewsOverview(this));
+  }
+
+  /** Opens the page of a Moot: the Moot's node of the Moots view, or its name. */
+  openMoot(node?: { kind?: string; group?: { namespace?: string; moot?: { name: string } } } | string): PagePanel | undefined {
+    const name = typeof node === 'string' ? node : (node?.group?.moot?.name ?? node?.group?.namespace);
+    if (!name) return undefined;
+    return PagePanel.show(this.parts.extensionUri, `moot:${name}`, new MootDashboard(name, this));
+  }
+
+  /** What a Moot's page reads: the Moot, its crews and its events; a failure is carried as text, never thrown. */
+  async mootView(name: string): Promise<MootView> {
+    const { client, context } = this.parts.connect();
+    const base: MootView = { name, crews: [], context, events: [] };
+    try {
+      const [object, summaries] = await Promise.all([readMootByName(client, name), listMoots(client, [])]);
+      const summary = summaries.find((m) => m.name === name || (!object && m.namespace === name));
+      const namespace = summary?.namespace ?? object?.status?.namespace ?? name;
+      const crews = (await listCrews(client, [namespace]).catch((): CrewSummary[] => [])).sort((a, b) => a.name.localeCompare(b.name));
+      const events = object ? await readEvents(client, { kind: 'Moot', name, namespace: '' }).catch(() => []) : [];
+      return { ...base, object, summary, crews, events };
+    } catch (err) {
+      return { ...base, error: errorText(err) };
+    }
+  }
+
+  /** The client the Runtime tabs read through. */
+  get client(): KubeTransport {
+    return this.parts.connect().client;
   }
 
   /** Opens the fitness dashboard of a deployment, showing one run when a run node is given. */
@@ -86,13 +118,22 @@ export class Dashboards implements vscode.Disposable {
     return PagePanel.show(this.parts.extensionUri, key, existing ?? new FitnessDashboard(at, this, selected));
   }
 
-  /** Opens the read-only memory page of a deployed crew, or the crew behind a node of either view. */
+  /** Opens the read-only memory page of a deployed crew, a Moot's crew (the person picks when it has several), or the crew behind a node of either view. */
   openMemory(node?: SourceNode | CrewNode): PagePanel | undefined {
     let crew: CrewSummary | undefined;
     if (node?.kind === 'crew') crew = node.crew;
+    else if (node?.kind === 'namespace') crew = node.group.crews.length === 1 ? node.group.crews[0] : undefined;
     else if (node && 'deployment' in node) crew = node.deployment.crew;
     if (!crew) return undefined;
     return PagePanel.show(this.parts.extensionUri, `memory:${crew.namespace}/${crew.name}`, new MemoryDashboard(crew));
+  }
+
+  /** The memory pages of a Moot's crews: one page for a crew alone, else the person picks which crew's memory to open. */
+  async openMootMemory(node: Extract<CrewNode, { kind: 'namespace' }>): Promise<PagePanel | undefined> {
+    const crews = node.group.crews;
+    if (crews.length < 2) return this.openMemory(node);
+    const choice = await vscode.window.showQuickPick(crews.map((c) => ({ label: crewTitle({ crew: c }), crew: c })), { placeHolder: 'Open the memory of which crew?' });
+    return choice && this.openMemory({ kind: 'crew', crew: choice.crew });
   }
 
   async showConnection(): Promise<void> {
@@ -162,12 +203,9 @@ export class Dashboards implements vscode.Disposable {
       crew,
       agentsReady: count?.ready,
       agentsTotal: count?.total ?? crew.agents,
-      chartVersion: provenanceOf(crew).chartVersion,
-      channel: liveDeployment(crew).channel,
       lastDeploy: lastDeployOf(crew),
       active: stats.active,
       problems: stats.errors.length,
-      sourceOpen: sourceForCrew(crew, this.parts.sources.known) !== undefined,
     };
   }
 
@@ -226,6 +264,8 @@ class CrewDashboard implements PageModel {
   private vitals?: CrewVitals;
   private tab: CrewTab = 'overview';
   private raw = false;
+  /** The format the Live tab shows objects in: the crewforge.yamlFormat setting until the person picks one on the tab. */
+  private format: ShownFormat = yamlFormat();
   /** The objects the Source tab last listed, which its links open by index. */
   private located: Located[] = [];
 
@@ -242,7 +282,7 @@ class CrewDashboard implements PageModel {
     const vitals = await gatherVitals(this.target, this.dashboards.vitalsDeps());
     this.vitals = vitals;
     if (this.tab === 'overview') return renderCrewPage(vitals);
-    return renderCrewPage(vitals, this.tab, await tabBody(this.tab, vitals, this.reads, this.raw));
+    return renderCrewPage(vitals, this.tab, await tabBody(this.tab, vitals, this.reads, this.raw, this.format));
   }
 
   refreshMs(): number {
@@ -256,6 +296,7 @@ class CrewDashboard implements PageModel {
       return this.located;
     },
     crewObjects: (namespace, crew) => this.dashboards.crewObjects(namespace, crew),
+    client: () => this.dashboards.client,
   };
 
   /** Shows a tab from the next render on; anything but a tab's name is ignored. */
@@ -274,24 +315,39 @@ class CrewDashboard implements PageModel {
     return this.target.entry ? { kind: 'deployment', entry: this.target.entry, deployment } : { kind: 'crew', crew: deployment.crew };
   }
 
+  private get crewNode(): CrewNode | undefined {
+    const crew = this.vitals?.deployment?.crew;
+    return crew && { kind: 'crew', crew };
+  }
+
   readonly actions: PageModel['actions'] = {
     deploy: () => run('crewforge.deployToNamespace', this.sourceNode),
     redeploy: () => run('crewforge.redeploy', this.sourceNode),
+    revision: () => run('crewforge.deployRevision', this.deploymentNode),
+    follow: () => run('crewforge.followRollout', this.deploymentNode),
     undeploy: () => run('crewforge.removeDeployment', this.deploymentNode),
-    ask: () => run('crewforge.askCrew', this.vitals?.deployment && { kind: 'crew', crew: this.vitals.deployment.crew }),
+    ask: () => run('crewforge.askCrew', this.crewNode),
     fitness: () => run('crewforge.runFitness', this.deploymentNode),
     fitnessDashboard: async () => this.dashboards.openFitness(this.deploymentNode),
+    memory: async () => this.dashboards.openMemory(this.crewNode),
     lint: () => run('crewforge.lintCrew', this.sourceNode),
-    yaml: () => this.showYaml(),
+    rename: () => run('crewforge.renameCrew', this.sourceNode),
+    removeFromList: () => run('crewforge.removeFromList', this.sourceNode),
+    deleteFiles: () => run('crewforge.deleteSource', this.sourceNode),
     refresh: async () => undefined,
     selectContext: () => selectContext(),
     tab: async (arg) => this.select(arg),
+    format: async (arg) => {
+      if (isShownFormat(arg)) this.format = arg;
+    },
     raw: async () => {
       this.raw = !this.raw;
     },
     openAt: (arg) => this.openAt(arg),
     openDiff: (arg) => this.openDiff(arg),
-    openSourceFolder: () => addSourceFolder(),
+    openSourceFolder: async () => {
+      await vscode.commands.executeCommand('crewforge.addExistingCrew');
+    },
     group: (arg) => this.dashboards.revealGroup(this.target, this.vitals, arg),
   };
 
@@ -306,20 +362,6 @@ class CrewDashboard implements PageModel {
     const drift = this.vitals?.drift?.find((d) => `${d.kind}/${d.name}` === kindName);
     if (entry && deployment && drift) await run('crewforge.showDrift', { kind: 'resource', entry, deployment, drift });
   }
-
-  private async showYaml(): Promise<void> {
-    const at = this.vitals?.sourceAt;
-    if (at) return runCommand(openAt(at.file, at.line));
-    const crew = this.vitals?.deployment?.crew;
-    if (crew) return run('crewforge.showLiveYaml', { kind: 'crew', crew });
-  }
-}
-
-/** Asks for a folder and adds it to the workspace, so its crew source shows in Crew Sources and on the dashboard. */
-async function addSourceFolder(): Promise<void> {
-  const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Add to Workspace', title: "Open the crew's source folder" });
-  if (!picked?.[0]) return;
-  vscode.workspace.updateWorkspaceFolders(vscode.workspace.workspaceFolders?.length ?? 0, 0, { uri: picked[0] });
 }
 
 async function selectContext(): Promise<void> {
@@ -335,31 +377,91 @@ async function run(command: string, ...args: unknown[]): Promise<void> {
   await vscode.commands.executeCommand(command, ...args);
 }
 
-/** Every deployed crew the kubeconfig can see, with what CrewForge is connected to on top. */
+/** The Moot's page: its crews, its door and conditions, its manifest in the chosen format, and what it runs. */
+class MootDashboard implements PageModel {
+  private view?: MootView;
+  private tab: CrewTab = 'overview';
+  private raw = false;
+  private format: ShownFormat = yamlFormat();
+
+  constructor(
+    private readonly name: string,
+    private readonly dashboards: Dashboards,
+  ) {}
+
+  title(): string {
+    return this.name;
+  }
+
+  async render(): Promise<string> {
+    const view = await this.dashboards.mootView(this.name);
+    this.view = view;
+    if (this.tab === 'overview') return renderMootPage(view);
+    const body = this.tab === 'live' ? mootLiveBody(view, this.raw, this.format) : await mootRuntimeBody(view, this.dashboards.client);
+    return renderMootPage(view, this.tab, body);
+  }
+
+  refreshMs(): number {
+    return REFRESH.crew;
+  }
+
+  private get node(): { kind: 'namespace'; group: { namespace: string; crews: CrewSummary[]; moot?: MootSummary } } | undefined {
+    const view = this.view;
+    if (!view) return undefined;
+    return { kind: 'namespace', group: { namespace: view.summary?.namespace ?? this.name, crews: view.crews, ...(view.summary ? { moot: view.summary } : {}) } };
+  }
+
+  readonly actions: PageModel['actions'] = {
+    ask: () => run('crewforge.askCrew', this.node),
+    createCrew: () => run('crewforge.createCrewHere', this.node),
+    deploySource: () => run('crewforge.deploySourceHere', this.node),
+    edit: () => run('crewforge.editMoot', this.node),
+    memory: () => run('crewforge.openCrewMemory', this.node),
+    delete: () => run('crewforge.deleteMoot', this.node),
+    refresh: async () => undefined,
+    tab: async (arg) => {
+      if (isTab(arg) && MOOT_TABS.includes(arg)) this.tab = arg;
+    },
+    format: async (arg) => {
+      if (isShownFormat(arg)) this.format = arg;
+    },
+    raw: async () => {
+      this.raw = !this.raw;
+    },
+    openCrew: async (arg) => {
+      const crew = this.view?.crews.find((c) => `${c.namespace}/${c.name}` === arg);
+      if (crew) this.dashboards.openCrew({ kind: 'crew', crew });
+    },
+  };
+}
+
+/** The Moots view's own page: every Moot with its crews, and the connection in one line. */
 class CrewsOverview implements PageModel {
   private crews: CrewSummary[] = [];
+  private moots: MootSummary[] = [];
+  private tab: CrewTab = 'overview';
 
   constructor(private readonly dashboards: Dashboards) {}
 
   title(): string {
-    return 'Crews Overview';
+    return 'Moots';
   }
 
   async render(): Promise<string> {
     const connection = await this.dashboards.status.update();
-    if (connection.unreachable) return renderOverview({ connection, rows: [] });
+    if (connection.unreachable) return renderOverview({ connection, rows: [] }, this.tab);
     const { connect, kinds } = this.dashboards.overviewParts;
     const live = connect();
     const { client, context } = live;
-    let scope: string;
     try {
-      ({ crews: this.crews, scope } = await listCrewsEach(client, namespaceScope(live)));
+      ({ crews: this.crews } = await listCrewsEach(client, namespaceScope(live)));
     } catch (err) {
-      return renderOverview({ connection, rows: [], error: errorText(err) });
+      return renderOverview({ connection, rows: [], error: errorText(err) }, this.tab);
     }
+    this.moots = await listMoots(client, []);
     const counts = await agentCounts(client, await kinds(client).catch(() => new Map()), this.crews.map((c) => c.namespace));
     const rows = await Promise.all(this.crews.map((crew) => this.dashboards.overviewRow(crew, counts, context)));
-    return renderOverview({ connection, rows, scope });
+    return renderOverview({ connection, rows, moots: this.moots }, this.tab);
   }
 
   refreshMs(): number {
@@ -370,6 +472,12 @@ class CrewsOverview implements PageModel {
     open: async (arg) => {
       const crew = this.crews.find((c) => `${c.namespace}/${c.name}` === arg);
       if (crew) this.dashboards.openCrew({ kind: 'crew', crew });
+    },
+    openMoot: async (arg) => {
+      this.dashboards.openMoot(arg);
+    },
+    tab: async (arg) => {
+      if (isTab(arg) && OVERVIEW_TABS.includes(arg)) this.tab = arg;
     },
     refresh: async () => undefined,
     connection: () => this.dashboards.showConnection(),

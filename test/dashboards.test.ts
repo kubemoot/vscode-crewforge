@@ -15,8 +15,8 @@ import type { SourceEntry } from '../src/source/service';
 import { newConversation } from '../src/store/conversation';
 import { ConversationStore } from '../src/store/conversations';
 import type { SourceNode } from '../src/views/sourceTree';
-import { FakeCluster, obj } from './fakeCluster';
-import { recorded, resetFake, Uri, type FakePanel } from './vscodeFake';
+import { FakeCluster, mootFor, obj } from './fakeCluster';
+import { recorded, resetFake, type FakePanel } from './vscodeFake';
 
 /** The fake API server plus /version, the operator Deployment, and the suite CRD's OpenAPI. */
 class Cluster extends FakeCluster {
@@ -103,14 +103,13 @@ describe('the crew dashboard', () => {
     for (const text of ['demo', 'crew-demo in lab', 'Chart version differs: source 0.2.2, deployed 0.46.0', 'L', 'demo-coordinator', 'Agent k8s failed']) expect(html).toContain(text);
     expect(html).not.toContain('Discussions (Kubemoot)');
     expect(panel.title).toBe('demo');
-    for (const action of ['redeploy', 'undeploy', 'ask', 'fitness', 'lint', 'yaml', 'refresh', 'deploy']) await press(panel, action);
+    for (const action of ['redeploy', 'undeploy', 'ask', 'fitness', 'lint', 'refresh', 'deploy']) await press(panel, action);
     expect(recorded.executed.map((e) => e.id)).toEqual([
       'crewforge.redeploy',
       'crewforge.removeDeployment',
       'crewforge.askCrew',
       'crewforge.runFitness',
       'crewforge.lintCrew',
-      'vscode.open',
       'crewforge.deployToNamespace',
     ]);
     expect(recorded.executed[1].args[0]).toMatchObject({ kind: 'deployment', entry });
@@ -131,11 +130,9 @@ describe('the crew dashboard', () => {
     const panel = recorded.panels[1];
     const html = await body(panel);
     expect(html).toContain('No workspace source renders this crew');
-    await press(panel, 'yaml');
     await press(panel, 'deploy');
     await press(panel, 'undeploy');
     expect(recorded.executed.map((e) => [e.id, (e.args[0] as { kind?: string })?.kind])).toEqual([
-      ['crewforge.showLiveYaml', 'crew'],
       ['crewforge.removeDeployment', 'crew'],
     ]);
     expect(alone.openCrew({ kind: 'message', text: 'x' })).toBeUndefined();
@@ -186,10 +183,7 @@ describe('the crew dashboard tabs', () => {
     await press(panel, 'tab', 'nonsense');
     expect(shown()).toContain('1 of 1 objects differ');
     await press(panel, 'openSourceFolder');
-    expect(recorded.workspaceFolders).toBeUndefined();
-    recorded.openDialog = [Uri.file('/w/other') as never];
-    await press(panel, 'openSourceFolder');
-    expect(recorded.workspaceFolders?.map((f) => f.uri.fsPath)).toEqual(['/w/other']);
+    expect(recorded.executed.at(-1)?.id).toBe('crewforge.addExistingCrew');
   });
 
   it('reads a live crew without a source by its label on the Live tab', async () => {
@@ -210,16 +204,14 @@ describe('the Crews Overview', () => {
     const [panel] = recorded.panels;
     const html = await body(panel);
     expect(html).toContain('Kubernetes v1.33.2');
-    expect(html).toContain('Kubemoot 0.46.0 (operator in kubemoot)');
     expect(html).toContain('data-action="open" data-arg="crew-demo/demo"');
     expect(html).toContain('<td>1/1</td>');
-    expect(html).toContain('<td>0.46.0</td>');
-    expect(html).toContain('<td>open</td>');
-    expect(html).toMatch(/badge bad"[^>]*>1</);
-    expect(html).toContain('Deployed crews (2)');
+    expect(html).not.toContain('<td>0.46.0</td>');
+    expect(html).toMatch(/badge bad"[^>]*>1 problems</);
+    expect(html).toMatch(/<h2[^>]*>.*Moot/s);
     await press(panel, 'open', 'crew-demo/demo');
     await press(panel, 'open', 'nowhere/none');
-    expect(recorded.panels.map((p) => p.title)).toEqual(['Crews Overview', 'demo']);
+    expect(recorded.panels.map((p) => p.title)).toEqual(['Moots', 'demo']);
     recorded.quickPicks.push(undefined);
     await press(panel, 'connection');
     await press(panel, 'refresh');
@@ -231,7 +223,7 @@ describe('the Crews Overview', () => {
     new Dashboards(parts).openOverview();
     const unreachable = await body(recorded.panels[0]);
     expect(unreachable).toContain('Cannot reach the cluster: connect ECONNREFUSED');
-    expect(unreachable).toContain('No crews are listed until CrewForge can reach the cluster.');
+    expect(unreachable).toContain('No Moots are listed until CrewForge can reach the cluster.');
     expect(unreachable).toContain('data-action="selectContext"');
     await press(recorded.panels[0], 'selectContext');
     expect(recorded.executed.map((e) => e.id)).toContain('crewforge.selectContext');
@@ -309,5 +301,109 @@ describe('the fitness dashboard', () => {
     recorded.quickPicks.push((items: { label: string }[]) => items[0]);
     await new Dashboards(parts).showConnection();
     expect(recorded.quickPicks).toEqual([]);
+  });
+});
+
+describe("a Moot's page", () => {
+  const withMoot = () => cluster.add(mootFor('moot-demo', NS));
+
+  it('opens from the Moot node or its name, and shows its crews, with the action set as buttons', async () => {
+    withMoot();
+    const dashboards = new Dashboards(parts);
+    expect(dashboards.openMoot()).toBeUndefined();
+    dashboards.openMoot({ kind: 'namespace', group: { namespace: NS, moot: { name: 'moot-demo' } } });
+    dashboards.openMoot('moot-demo');
+    expect(recorded.panels.filter((p) => p.title === 'moot-demo')).toHaveLength(1);
+    const panel = recorded.panels[0];
+    const html = await body(panel);
+    expect(html).toContain('data-action="openCrew" data-arg="crew-demo/demo"');
+    expect(html).toContain('data-action="ask"');
+    for (const action of ['ask', 'createCrew', 'deploySource', 'edit', 'memory', 'delete']) await press(panel, action);
+    expect(recorded.executed.map((e) => e.id)).toEqual(['crewforge.askCrew', 'crewforge.createCrewHere', 'crewforge.deploySourceHere', 'crewforge.editMoot', 'crewforge.openCrewMemory', 'crewforge.deleteMoot']);
+    expect(recorded.executed[0].args[0]).toMatchObject({ kind: 'namespace', group: { namespace: NS, crews: [{ name: 'demo' }] } });
+    await press(panel, 'openCrew', 'crew-demo/demo');
+    await press(panel, 'openCrew', 'nowhere/none');
+    expect(recorded.panels.map((p) => p.title)).toEqual(['moot-demo', 'demo']);
+  });
+
+  it('switches to the Live tab in each format and to Runtime, and ignores a tab or format it does not have', async () => {
+    withMoot();
+    new Dashboards(parts).openMoot('moot-demo');
+    const [panel] = recorded.panels;
+    await body(panel);
+    const shown = () => (panel.webview.posted.filter((m) => (m as { type: string }).type === 'render').at(-1) as { html: string }).html;
+    await press(panel, 'tab', 'live');
+    expect(shown()).toContain('apiVersion');
+    await press(panel, 'format', 'json');
+    expect(shown()).toContain('&quot;kind&quot;');
+    await press(panel, 'format', 'nope');
+    expect(shown()).toContain('&quot;kind&quot;');
+    await press(panel, 'raw');
+    await press(panel, 'tab', 'runtime');
+    expect(shown()).toMatch(/Cannot read what moot-demo runs/);
+    await press(panel, 'tab', 'diff');
+    expect(shown()).toMatch(/Cannot read what moot-demo runs/);
+    await press(panel, 'refresh');
+  });
+
+  it('shows a Moot the operator has not made, and says when the cluster cannot be read', async () => {
+    new Dashboards(parts).openMoot('nobody');
+    const html = await body(recorded.panels[0]);
+    expect(html).toContain('Starting');
+    expect(html).toContain('This Moot has no crews yet.');
+    cluster.failures.set('/apis/reports.kubemoot.ai/v1alpha1/moots', new Error('moots refused'));
+    cluster.failures.set('/apis/kubemoot.ai/v1alpha1/moots/broken', new Error('moots refused'));
+    new Dashboards(parts).openMoot('broken');
+    expect(await body(recorded.panels[1])).toMatch(/Cannot read the Moot broken|Starting/);
+  });
+
+  it('opens the memory of a Moot with one crew, and asks which crew when it has several', async () => {
+    const dashboards = new Dashboards(parts);
+    const crew = liveCrew();
+    const group = (crews: CrewSummary[]) => ({ kind: 'namespace' as const, group: { namespace: NS, crews } as never });
+    expect(await dashboards.openMootMemory(group([crew]))).toBeDefined();
+    recorded.quickPicks.push((items: { crew: CrewSummary }[]) => items[1]);
+    expect(await dashboards.openMootMemory(group([crew, { ...crew, name: 'second' }]))).toBeDefined();
+    recorded.quickPicks.push(undefined);
+    expect(await dashboards.openMootMemory(group([crew, { ...crew, name: 'second' }]))).toBeUndefined();
+    expect(recorded.panels.map((p) => p.title).filter((t) => t.includes('emory'))).toHaveLength(2);
+    expect(dashboards.openMemory({ kind: 'namespace', group: { namespace: NS, crews: [] } as never })).toBeUndefined();
+  });
+
+  it('lists each Moot on the Moots page and opens its page, and switches the page tab', async () => {
+    withMoot();
+    new Dashboards(parts).openOverview();
+    const [panel] = recorded.panels;
+    const html = await body(panel);
+    expect(html).toContain('data-action="openMoot"');
+    await press(panel, 'openMoot', 'moot-demo');
+    await press(panel, 'tab', 'live');
+    await press(panel, 'tab', 'bogus');
+    expect(recorded.panels.map((p) => p.title)).toContain('moot-demo');
+  });
+});
+
+describe('the crew page buttons of the one action set', () => {
+  it('runs every action of the set from its button, and takes the Live format from the page', async () => {
+    new Dashboards(parts).openCrew({ kind: 'source', entry });
+    const [panel] = recorded.panels;
+    await body(panel);
+    for (const action of ['revision', 'follow', 'memory', 'rename', 'removeFromList', 'deleteFiles', 'selectContext', 'refresh']) await press(panel, action);
+    expect(recorded.executed.map((e) => e.id)).toEqual([
+      'crewforge.deployRevision',
+      'crewforge.followRollout',
+      'crewforge.renameCrew',
+      'crewforge.removeFromList',
+      'crewforge.deleteSource',
+      'crewforge.selectContext',
+    ]);
+    expect(recorded.panels.map((p) => p.title)).toContain('demo memory');
+    const shown = () => (panel.webview.posted.filter((m) => (m as { type: string }).type === 'render').at(-1) as { html: string }).html;
+    await press(panel, 'tab', 'live');
+    await press(panel, 'format', 'kyaml');
+    expect(shown()).toContain('data-arg="kyaml"');
+    await press(panel, 'format', 'toml');
+    await press(panel, 'tab', 'runtime');
+    expect(shown()).toMatch(/Read-only|Cannot read what/);
   });
 });

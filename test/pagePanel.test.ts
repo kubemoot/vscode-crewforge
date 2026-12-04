@@ -18,7 +18,9 @@ describe('html helpers', () => {
 
   it('builds buttons with an action, an argument, and a reason when disabled', () => {
     expect(button({ action: 'go', label: 'Go <now>', title: 'Do it', arg: 'a"b', primary: true })).toBe('<button type="button" class="btn primary" data-action="go" data-arg="a&quot;b" title="Do it">Go &lt;now&gt;</button>');
-    expect(button({ action: 'go', label: 'Go', title: 'Do it', disabled: 'Not now' })).toBe('<button type="button" class="btn" data-action="go" title="Not now" disabled>Go</button>');
+    expect(button({ action: 'go', label: 'Go', title: 'Do it', disabled: 'Not now' })).toBe(
+      '<span class="action"><button type="button" class="btn" data-action="go" aria-describedby="why-go" disabled>Go</button><span class="reason" id="why-go">Not now</span></span>',
+    );
     expect(buttons([])).toBe('');
     expect(buttons([{ action: 'a', label: 'A', title: 't' }])).toMatch(/^<div class="actions">/);
   });

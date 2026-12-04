@@ -1,6 +1,7 @@
+import { DEPLOY_TO_MOOT } from '../actionModel';
 import { ACTIONS, COLUMNS, FACTS, HEADINGS, lookup } from '../definitions';
 import type { CrewSummary } from '../k8s/crews';
-import { canAnswer } from '../k8s/crewState';
+import { canAnswer, plainStatus } from '../k8s/crewState';
 import { SELECT_CONTEXT } from '../views/errors';
 import { escapeHtml, formatTime, tipAttrs } from '../webview/render';
 
@@ -29,12 +30,18 @@ export interface ButtonSpec {
   primary?: boolean;
 }
 
+/**
+ * One button. A button that cannot be used now stays, greyed, and says why in text beside it: a disabled button
+ * never shows its title, so the reason is page text, tied to the button for screen readers.
+ */
 export function button(b: ButtonSpec, inMenu = false): string {
   const arg = b.arg === undefined ? '' : ` data-arg="${escape(b.arg)}"`;
-  const disabled = b.disabled ? ' disabled' : '';
   const plain = b.primary ? 'btn primary' : 'btn';
   const cls = inMenu ? 'menu-item" role="menuitem' : plain;
-  return `<button type="button" class="${cls}" data-action="${escape(b.action)}"${arg} title="${escape(b.disabled ?? b.title)}"${disabled}>${escape(b.label)}</button>`;
+  if (!b.disabled) return `<button type="button" class="${cls}" data-action="${escape(b.action)}"${arg} title="${escape(b.title)}">${escape(b.label)}</button>`;
+  const id = `why-${escape(b.action)}`;
+  const shown = `<button type="button" class="${cls}" data-action="${escape(b.action)}"${arg} aria-describedby="${id}" disabled>${escape(b.label)}</button>`;
+  return `<span class="action${inMenu ? ' in-menu' : ''}">${shown}<span class="reason" id="${id}">${escape(b.disabled)}</span></span>`;
 }
 
 /** The button a page shows when it could not read the cluster: another context may help. */
@@ -44,7 +51,7 @@ export const SELECT_CONTEXT_BUTTON: ButtonSpec = { action: 'selectContext', labe
 export const OPEN_SOURCE_FOLDER: ButtonSpec = { action: 'openSourceFolder', label: "Open the Crew's Source Folder...", title: ACTIONS.openSourceFolder, primary: true };
 
 /** The button a page shows when the crew is not deployed and a source can deploy it. */
-export const DEPLOY_TO_NAMESPACE: ButtonSpec = { action: 'deploy', label: 'Deploy to Namespace...', title: ACTIONS.deployShort, primary: true };
+export const DEPLOY_TO_NAMESPACE: ButtonSpec = { action: 'deploy', label: DEPLOY_TO_MOOT, title: ACTIONS.deployShort, primary: true };
 
 export function buttons(specs: ButtonSpec[]): string {
   return specs.length ? `<div class="actions">${specs.map((b) => button(b)).join('')}</div>` : '';
@@ -118,7 +125,7 @@ export function badge(text: string, tone: 'good' | 'warn' | 'bad' | 'plain', tit
 /** A crew's phase as a badge: ready when it can take a question, with that as its tooltip. */
 export function crewPhaseBadge(crew: CrewSummary): string {
   const ok = canAnswer(crew).ok;
-  return badge(crew.phase, readyTone(ok), `The crew's phase in the cluster. ${ok ? 'It can take a question.' : 'It cannot take a question yet.'}`);
+  return badge(plainStatus(crew).text, readyTone(ok), `The crew's phase in the cluster. ${ok ? 'It can take a question.' : 'It cannot take a question yet.'}`);
 }
 
 /** The tone of a readiness badge: good when ready, warn otherwise. */

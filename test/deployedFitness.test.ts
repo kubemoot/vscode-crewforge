@@ -123,18 +123,19 @@ describe('the live Fitness group', () => {
     const d = details([scenario], [suiteRun('s-1', 'Running'), suiteRun('s-0', 'Succeeded')], true);
     const section = { kind: 'section', crew, section: 'fitness', details: d } as Extract<DetailNode, { kind: 'section' }>;
     const item = sectionItem(section);
-    expect(item.description).toBe('1 scenario · 2 runs · changed since deploy');
+    expect(item.description).toBe('Changed since deploy');
     expect(item.contextValue).toBe('crewSection-fitness');
-    expect(String(item.tooltip)).toContain('which runs from here always use');
+    expect(String(item.tooltip)).not.toContain('\n');
+    expect(String(item.tooltip).length).toBeLessThanOrEqual(100);
     const members = membersOf(section) as Extract<DetailNode, { kind: 'member' }>[];
     expect(members.map((m) => memberItem(m).label)).toEqual(['pods', 's-1', 's-0']);
     const pods = memberItem(members[0]);
     expect(pods).toMatchObject({ contextValue: 'liveScenario', description: 'scenario', command: { command: 'crewforge.showDeployedScenario' } });
-    expect(String(pods.tooltip)).toContain('Runs from here use this deployed script, not the workspace source.');
+    expect(String(pods.tooltip)).toBe('Scenario pods: runs use this deployed script, not the workspace source.');
     expect(memberItem(members[1]).contextValue).toBe('liveObject-run-pause-stop');
     expect(memberItem(members[2]).contextValue).toBe('liveObject-run');
     const d1 = details([], [suiteRun('only', 'Succeeded')]);
-    expect(sectionItem({ ...section, details: d1 }).description).toBe('0 scenarios · 1 run');
+    expect(sectionItem({ ...section, details: d1 }).description).toBeUndefined();
   });
 
   it('marks a paused suite resumable, and a single-scenario CrewFitness stoppable', () => {
@@ -265,7 +266,7 @@ describe('Moots compares the deployed scenarios with the open source', () => {
 
 describe('SourceService.scenarioScripts', () => {
   it('gives the scripts of the fitness manifests, then the loose script files, by name', async () => {
-    const service = new SourceService({ exec: async () => ({ code: 0, stdout: '', stderr: '' }), readText: async (file) => `text of ${file}`, readYamlFiles: async () => [], listFiles: async () => ({ charts: [], yamls: [] }) });
+    const service = new SourceService({ exec: async () => ({ code: 0, stdout: '', stderr: '' }), readText: async (file) => `text of ${file}`, readYamlFiles: async () => [], addedRoots: () => ['/w'], listFiles: async () => ({ charts: [], yamls: [] }) });
     vi.spyOn(service, 'fitnessDefinitions').mockResolvedValue([obj('CrewFitnessSuite', 's', 'ns', { crewRef: 'test', scripts: [{ testRef: 'pods', testContent: 'P' }] })]);
     vi.spyOn(service, 'scripts').mockResolvedValue(['/w/test/fitness/extra.adl']);
     const entry = { source: { kind: 'helm', root: '/w/test', label: 'test' }, identity: { id: 'local:test' }, crewName: 'test' } as SourceEntry;

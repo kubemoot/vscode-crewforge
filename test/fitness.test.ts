@@ -110,6 +110,7 @@ function deps(folders: Record<string, string> = {}): SourceDeps {
       if (!(dir in folders)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
       return [{ file: `${dir}/f.yaml`, text: folders[dir] }];
     },
+    addedRoots: () => ['/w'],
     listFiles: async () => ({ charts: [], yamls: [] }),
   };
 }
@@ -171,7 +172,8 @@ describe('fitness in the tree and commands', () => {
     const runs = await tree.getChildren(fitnessNode);
     const items = runs.map((r) => tree.getTreeItem(r));
     expect(items.map((i) => (i.iconPath as { id: string }).id)).toEqual(['pass', 'sync~spin', 'circle-outline']);
-    expect(items[2].tooltip).toContain('odd');
+    expect(String(items[2].tooltip)).toContain('Weird');
+    expect(String(items[2].tooltip)).not.toContain('\n');
     expect(items[0].command).toMatchObject({ command: 'crewforge.openFitnessDashboard' });
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1', new Error('discovery down'));
     const broken = new SourceTreeProvider(new SourceService(deps()), connection);

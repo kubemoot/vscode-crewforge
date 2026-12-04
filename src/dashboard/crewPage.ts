@@ -1,6 +1,7 @@
 import { canAnswer, capacityLine, retentionLines } from '../k8s/crewState';
 import type { CrewSummary } from '../k8s/crews';
 import { GROUPS } from '../crew/groups';
+import { CREW_ACTIONS, mergedActions, SOURCE_ACTIONS, type ActionDef } from '../actionModel';
 import { ACTIONS, HEADINGS, TERMS } from '../definitions';
 import { chartVersionBanner } from '../source/normalize';
 import { META_SEPARATOR } from '../webview/render';
@@ -15,7 +16,7 @@ export function renderCrewPage(v: CrewVitals, tab: CrewTab = 'overview', body?: 
 }
 
 function header(v: CrewVitals): string {
-  const state = v.deployment ? crewPhaseBadge(v.deployment.crew) : badge('not deployed', 'plain', 'No deployment of this crew was found in the namespaces CrewForge reads.');
+  const state = v.deployment ? crewPhaseBadge(v.deployment.crew) : badge('not deployed', 'plain', 'No deployment of this crew was found in the Moots CrewForge reads.');
   const place = v.deployment ? `${v.deployment.namespace} in ${v.context}` : `not deployed in ${v.context}`;
   const where = v.title === v.name ? place : `${v.name} · ${place}`;
   const description = v.description ? `<p>${escape(v.description)}</p>` : '';
@@ -28,32 +29,54 @@ function header(v: CrewVitals): string {
 const blocked = (...reasons: (string | undefined)[]) => reasons.find((r) => r !== undefined);
 
 /** Why each kind of action does not apply to this crew now; undefined where it does. */
-function reasons(v: CrewVitals): { noSource?: string; notDeployed?: string; flux?: string; running?: string; nothingToShow?: string } {
+function reasons(v: CrewVitals): { noSource?: string; notDeployed?: string; flux?: string; notFlux?: string; running?: string } {
   return {
-    noSource: v.source?.crewName ? undefined : 'No workspace source renders this crew; open its folder to deploy or lint it.',
+    noSource: v.source?.crewName ? undefined : 'No workspace source renders this crew; add it with Add Existing Crew.',
     notDeployed: v.deployment ? undefined : `${v.title} is not deployed in ${v.context}.`,
     flux: v.deployment?.channel === 'flux' ? 'Flux manages this crew; change it through git.' : undefined,
+    notFlux: v.deployment?.channel === 'flux' ? undefined : 'Flux does not manage this crew.',
     running: v.fitnessRunning ? 'A fitness run for this crew is in progress.' : undefined,
-    nothingToShow: v.sourceAt || v.deployment ? undefined : 'Nothing to show yet.',
   };
 }
 
-/** The dashboard's buttons, each enabled only when it applies, with the reason as its tooltip when it does not. */
+/** The order a crew page lists its actions in, after the primary buttons: the names are those of the action model. */
+const MORE_ORDER = ['redeploy', 'revision', 'follow', 'fitness', 'fitnessDashboard', 'memory', 'lint', 'rename', 'undeploy', 'removeFromList', 'deleteFiles'];
+
+/**
+ * The crew page's buttons: the crew's one action set (the Crew Sources actions and the deployed crew's actions, each
+ * under its one name), the primary ones as buttons and the rest in More. An action that does not apply stays,
+ * greyed, with the reason as text beside it.
+ */
 export function crewButtons(v: CrewVitals): ButtonSpec[] {
   const r = reasons(v);
-  const deployed = v.deployment !== undefined;
+  const why: Record<string, string | undefined> = {
+    deploy: r.noSource,
+    ask: r.notDeployed,
+    redeploy: blocked(r.noSource, r.notDeployed, r.flux),
+    revision: blocked(r.notDeployed, r.flux),
+    follow: blocked(r.notDeployed, r.notFlux),
+    fitness: blocked(r.notDeployed, r.noSource, r.running),
+    fitnessDashboard: r.notDeployed,
+    memory: r.notDeployed,
+    lint: r.noSource,
+    rename: r.noSource,
+    undeploy: blocked(r.notDeployed, r.flux),
+    removeFromList: r.noSource,
+    deleteFiles: r.noSource,
+  };
+  const actions = mergedActions(SOURCE_ACTIONS, CREW_ACTIONS);
+  const ordered = [...actions.filter((a) => a.primary), ...MORE_ORDER.map((id) => actions.find((a) => a.page === id)).filter((a): a is ActionDef => a !== undefined)];
   return [
-    { action: 'deploy', label: 'Deploy to Namespace...', title: ACTIONS.deploy, disabled: r.noSource, primary: !deployed },
-    { action: 'redeploy', label: 'Redeploy', title: ACTIONS.redeploy, disabled: blocked(r.noSource, r.notDeployed, r.flux) },
-    { action: 'undeploy', label: 'Undeploy', title: ACTIONS.undeploy, disabled: blocked(r.notDeployed, r.flux) },
-    { action: 'ask', label: 'Ask', title: ACTIONS.ask, disabled: r.notDeployed, primary: deployed },
-    { action: 'fitness', label: 'Run Fitness', title: ACTIONS.fitness, disabled: blocked(r.notDeployed, r.noSource, r.running) },
-    { action: 'fitnessDashboard', label: 'Fitness Runs', title: ACTIONS.fitnessDashboard, disabled: r.notDeployed },
-    { action: 'lint', label: 'Lint', title: ACTIONS.lint, disabled: r.noSource },
-    { action: 'yaml', label: 'Show YAML', title: v.sourceAt ? ACTIONS.yamlSource : ACTIONS.yamlLive, disabled: r.nothingToShow },
+    ...ordered.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: pageTitle(a.page), disabled: why[a.page ?? ''], primary: a.primary })),
     { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage },
     ...(v.deploymentError ? [SELECT_CONTEXT_BUTTON] : []),
   ];
+}
+
+/** The tooltip of a page action, from the definitions. */
+function pageTitle(page?: string): string {
+  const titles: Record<string, string> = ACTIONS;
+  return (page && titles[page]) || '';
 }
 
 function sourceSection(v: CrewVitals): string {
@@ -81,7 +104,7 @@ function deploymentSection(v: CrewVitals): string {
 function whereRows(v: CrewVitals): [string, Shown][] {
   const d = v.deployment;
   return [
-    ['Namespace', d?.namespace],
+    ['Moot', d?.namespace],
     ['Context', v.context],
     ['Channel', d?.channel],
     ['Helm release', d?.release],

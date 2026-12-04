@@ -28,6 +28,7 @@ const reads = (objects = [live]): TabReads & { calls: string[] } => {
     calls,
     located: async () => (calls.push('located'), [{ manifest: rendered, file: '/w/demo/templates/agents.yaml', line: 4 }, { manifest: obj('Crew', 'demo', 'x'), line: 0 }]),
     crewObjects: async (ns, name) => (calls.push(`objects ${ns}/${name}`), objects),
+    client: () => ({ get: async () => ({ items: [] }) }) as never,
   };
 };
 
@@ -55,9 +56,11 @@ describe('a line diff', () => {
 describe('the crew dashboard tabs', () => {
   it('names each tab and marks the shown one', () => {
     const bar = tabBar('live');
-    expect(bar.match(/data-action="tab"/g)).toHaveLength(4);
+    expect(bar.match(/data-action="tab"/g)).toHaveLength(5);
     expect(bar).toContain('class="tab selected" role="tab" aria-selected="true" data-action="tab" data-arg="live"');
     expect(isTab('diff')).toBe(true);
+    expect(isTab('runtime')).toBe(true);
+    expect(tabBar('overview', ['overview', 'live']).match(/data-action="tab"/g)).toHaveLength(2);
     expect(isTab('evil')).toBe(false);
     expect(isTab(undefined)).toBe(false);
   });
@@ -87,6 +90,12 @@ describe('the crew dashboard tabs', () => {
     expect(raw).toContain('ready: true');
     expect(r.calls).toEqual(['objects crew-demo/demo']);
     expect(renderLiveTab([], false)).toContain('No live objects of this crew.');
+    const json = renderLiveTab([live], false, 'json');
+    expect(json).toContain('<pre class="yaml">{\n');
+    expect(json).toContain('data-arg="json"');
+    expect(json).toMatch(/class="tab selected"[^>]*data-action="format" data-arg="json"/);
+    expect(renderLiveTab([live], false)).toMatch(/class="tab selected"[^>]*data-action="format" data-arg="yaml"/);
+    expect(renderLiveTab([live], false)).toContain('data-arg="kyaml"');
     const notDeployed = await tabBody('live', { ...base, source: entry }, r, false);
     expect(notDeployed).toContain('demo is not deployed in lab.');
     expect(notDeployed).toContain(`data-action="${DEPLOY_TO_NAMESPACE.action}"`);
