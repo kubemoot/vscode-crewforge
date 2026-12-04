@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { eventsPath, parseEvents, readEvents, renderConditions, renderEvents, renderRelated } from '../src/dashboard/describe';
 import { withoutEmptyColumns } from '../src/dashboard/overview';
-import { MOOT_TABS, mootButtons, mootLiveBody, mootRuntimeBody, renderMootOverview, renderMootPage, type MootView } from '../src/dashboard/mootPage';
+import { MOOT_TABS, mootButtons, mootLiveBody, mootLiveObjects, mootRuntimeBody, renderMootOverview, renderMootPage, type MootView } from '../src/dashboard/mootPage';
 import { AGENT_LABEL, parsePods, parseUsage, readOwners, readRuntime, renderRuntime, runsFor, runtimeOrError } from '../src/dashboard/runtime';
 import { KubeError, type KubeTransport } from '../src/k8s/request';
 import { kubeconfigStartDir } from '../src/k8s/kubeconfig';
@@ -275,6 +275,7 @@ describe("a Moot's page", () => {
 
   it('shows the manifest on the Live tab in the chosen format, or says there is none', () => {
     expect(mootLiveBody(view({ object: undefined }), false, 'yaml')).toContain('not made this Moot object yet');
+    expect(mootLiveObjects(view({ object: undefined }))).toEqual([]);
     expect(mootLiveBody(view(), false, 'yaml')).toContain('namespacePattern');
     expect(mootLiveBody(view(), false, 'json')).toContain('&quot;namespacePattern&quot;');
   });

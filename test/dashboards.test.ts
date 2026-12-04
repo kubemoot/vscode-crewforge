@@ -17,6 +17,7 @@ import { newConversation } from '../src/store/conversation';
 import { ConversationStore } from '../src/store/conversations';
 import type { SourceNode } from '../src/views/sourceTree';
 import { FakeCluster, mootFor, obj } from './fakeCluster';
+import { TabbedPageState } from '../src/dashboard/tabState';
 import { recorded, resetFake, type FakePanel } from './vscodeFake';
 
 /** The fake API server plus /version, the operator Deployment, and the suite CRD's OpenAPI. */
@@ -317,6 +318,8 @@ describe("a leaf object's page", () => {
     const [panel] = recorded.panels;
     expect(panel.title).toBe('PromptModule: gone');
     expect(await body(panel)).toContain('PromptModule gone is missing');
+    await press(panel, 'openEditor');
+    expect(recorded.executed.at(-1)).toMatchObject({ id: 'crewforge.openText', args: [{ path: '/crew-demo/PromptModule/gone.live.yaml' }] });
   });
 
   it('opens from a member row, shows the dropped facts, and its tabs and actions work', async () => {
@@ -474,5 +477,17 @@ describe("a Moot's events", () => {
     expect(await mootEvents(forbidden as never, 'm', NS)).toEqual({ events: [], eventsNote: 'No permission to read events.' });
     const broken = { request: async () => { throw new Error('socket closed'); } };
     expect(await mootEvents(broken as never, 'm', NS)).toEqual({ events: [], eventsNote: 'Cannot read events: socket closed' });
+  });
+});
+
+describe('the tabbed page state', () => {
+  it('opens its live objects in a document under a default path, in the format and rawness chosen', async () => {
+    const state = new TabbedPageState();
+    state.liveObjects = [{ apiVersion: 'v1', kind: 'A', metadata: { name: 'a' } } as never];
+    await state.actions.format('json:raw');
+    await state.actions.openEditor();
+    expect(recorded.executed.at(-1)).toMatchObject({ id: 'crewforge.openText', args: [{ path: '/live.live.json', language: 'json' }] });
+    state.select('nope');
+    expect(state.tab).toBe('overview');
   });
 });

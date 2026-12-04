@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTab, renderDiffTab, renderLiveTab, renderSourceTab, tabBar, tabBody, type TabReads } from '../src/dashboard/crewTabs';
+import { formatChoice, parseFormatChoice, liveText, isTab, renderDiffTab, renderLiveTab, renderSourceTab, tabBar, tabBody, type TabReads } from '../src/dashboard/crewTabs';
 import { DEPLOY_TO_NAMESPACE, OPEN_SOURCE_FOLDER } from '../src/dashboard/html';
 import type { CrewVitals } from '../src/dashboard/crewVitals';
 import type { ResourceDrift } from '../src/source/drift';
@@ -136,5 +136,22 @@ describe("a crew's live objects without a source", () => {
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/team-a/models', new Error('forbidden'));
     const objects = await crewObjects(cluster, await discoverKinds(cluster), 'team-a', 'lab-ops');
     expect(objects.map((m) => `${m.kind}/${m.metadata.name}`)).toEqual(['Agent/coordinator', 'Agent/k8s', 'Crew/lab-ops', 'Skill/runbook']);
+  });
+});
+
+describe('the Live format choice', () => {
+  it('reads what it writes, and nothing else', () => {
+    expect(parseFormatChoice(formatChoice('kyaml', true))).toEqual({ format: 'kyaml', raw: true });
+    expect(parseFormatChoice('json')).toEqual({ format: 'json', raw: false });
+    for (const bad of [undefined, '', 'toml', 'json:cooked', 'json:raw:x']) expect(parseFormatChoice(bad), String(bad)).toBeUndefined();
+  });
+
+  it('writes one object, several objects, and JSON as one value', () => {
+    const a = { apiVersion: 'v1', kind: 'A', metadata: { name: 'a' } } as never;
+    const b = { apiVersion: 'v1', kind: 'B', metadata: { name: 'b' } } as never;
+    expect(liveText([a], true, 'yaml')).toContain('kind: A');
+    expect(liveText([a, b], false, 'yaml')).toContain('---');
+    expect(JSON.parse(liveText([a], true, 'json'))).toMatchObject({ kind: 'A' });
+    expect(JSON.parse(liveText([a, b], true, 'json'))).toHaveLength(2);
   });
 });
