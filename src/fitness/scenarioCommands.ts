@@ -19,7 +19,7 @@ export function scenarioOf(node?: SourceNode): ScenarioRef | undefined {
   return node?.kind === 'declared' ? node.item.scenario : undefined;
 }
 
-/** The source a Fitness node, a Fitness Scenarios section, a scenario, or a source belongs to. */
+/** The source a Fitness node, a Fitness section, a scenario, or a source belongs to. */
 export function entryOf(node?: SourceNode): SourceEntry | undefined {
   return node && 'entry' in node ? node.entry : undefined;
 }

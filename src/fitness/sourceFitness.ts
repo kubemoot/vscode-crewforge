@@ -44,7 +44,7 @@ export class SourceFitness {
       return;
     }
     if (rows.length === 0) {
-      void vscode.window.showInformationMessage('No scenarios are selected. Select scenario rows under Fitness Scenarios, then choose Run Selected Scenarios.');
+      void vscode.window.showInformationMessage('No scenarios are selected. Select scenario rows under Fitness, then choose Run Selected Scenarios.');
       return;
     }
     const target = await this.target(rows[0]);

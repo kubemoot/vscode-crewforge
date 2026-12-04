@@ -113,12 +113,10 @@ describe('what CrewForge hands other code', () => {
 describe('commands', () => {
   it('says it is reading until the first read of the cluster ends, never "no Moots" for a read in progress, then shows the context', async () => {
     const view = recorded.treeViews[0];
-    expect(view.message).toBe('Reading Moots...');
-    expect(recorded.contexts.get('crewforge.crewsLoaded')).toBe(false);
+    expect(recorded.contexts.get('crewforge.crewsState')).toBe('loading');
     const provider = view.options.treeDataProvider as { getChildren: () => Promise<unknown> };
     await provider.getChildren();
-    expect(view.message).toBeUndefined();
-    expect(recorded.contexts.get('crewforge.crewsLoaded')).toBe(true);
+    expect(['ready', 'empty']).toContain(recorded.contexts.get('crewforge.crewsState'));
     expect(view.description).toBe('fake');
   });
 
@@ -289,7 +287,7 @@ describe('commands', () => {
     await run('crewforge.runSelectedScenarios', { kind: 'fitness', entry: {}, deployment: {} }, []);
     expect(recorded.info).toEqual([
       'No scenarios are selected. Select scenario rows under a Fitness group, then choose Run Selected Scenarios.',
-      'No scenarios are selected. Select scenario rows under Fitness Scenarios, then choose Run Selected Scenarios.',
+      'No scenarios are selected. Select scenario rows under Fitness, then choose Run Selected Scenarios.',
     ]);
     expect(recorded.errors).toEqual([]);
     expect(recorded.shownDocuments).toEqual([]);
@@ -414,6 +412,14 @@ describe('the inner loop in the extension', () => {
     });
     expect(recorded.modalErrors).toHaveLength(2);
     expect(recorded.modalErrors[0]).toContain('needs kmctl');
+  });
+
+  it('registers Add Crew and the title bars Collapse All, which the views no longer draw themselves', async () => {
+    for (const id of ['crewforge.addCrew', 'crewforge.collapseCrews', 'crewforge.collapseSources', 'crewforge.createCrew', 'crewforge.addExistingCrew']) expect(recorded.commands.has(id), id).toBe(true);
+    expect(recorded.treeViews.map((v) => (v.options as { showCollapseAll?: boolean }).showCollapseAll)).toEqual([false, false]);
+    await run('crewforge.collapseCrews');
+    await run('crewforge.collapseSources');
+    expect(recorded.executed.map((e) => e.id)).toEqual(expect.arrayContaining(['workbench.actions.treeView.crewforge.crews.collapseAll', 'workbench.actions.treeView.crewforge.sources.collapseAll']));
   });
 
   it('registers the Moot commands, with New Moot as the one way to make a Moot, and does nothing when the person cancels', async () => {

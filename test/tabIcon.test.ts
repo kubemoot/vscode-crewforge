@@ -36,10 +36,15 @@ describe('the extension icons in package.json', () => {
     expect(lockedFiles).toContain('media/icon.png');
   });
 
-  it('uses the one-color brand icon in the activity bar, which VS Code tints', () => {
+  it('uses a stroke-only, one-color icon in the activity bar, drawn in the style of the built-in codicons so VS Code tints it', () => {
     const [container] = manifest.contributes.viewsContainers.activitybar;
-    expect(container.icon).toBe('media/kubemoot.svg');
-    expect(lockedFiles).toContain('media/kubemoot.svg');
+    expect(container.icon).toBe('media/activity-bar.svg');
+    const svg = fs.readFileSync(path.join(repo, container.icon), 'utf8');
+    expect(svg).toMatch(/viewBox="0 0 24 24"/);
+    expect(svg).toMatch(/fill="none"/);
+    expect(svg).toMatch(/stroke="currentColor"/);
+    expect(svg).not.toMatch(/fill="(?!none)/);
+    expect(svg).not.toMatch(/#[0-9a-fA-F]{3,6}|rgb\(/);
   });
 
   it('ships every file brand.lock lists, and no hand-drawn logo beside them', () => {

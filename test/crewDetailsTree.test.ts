@@ -27,7 +27,8 @@ type Member = Extract<DetailNode, { kind: 'member' }>;
 describe('crew sections', () => {
   it('lists every group in order, each with a summary, an id, and its relationship rule', async () => {
     const sections = sectionsOf(summary, await details()) as Section[];
-    expect(sections.map((s) => s.section)).toEqual([...LIVE_ORDER]);
+    // The groups this crew has nothing in (RAG Sources, Notifications, Fitness) are not in the tree.
+    expect(sections.map((s) => s.section)).toEqual(['agents', 'prompts', 'skills', 'models', 'tools', 'policies', 'deployment']);
     expect(GROUP_ORDER).toContain('mcp');
     expect(LIVE_ORDER).not.toContain('mcp');
     const items = sections.map(sectionItem);
@@ -36,11 +37,8 @@ describe('crew sections', () => {
       'Prompts|',
       'Skills|',
       "Models|the cluster's model catalog",
-      'RAG Sources|none',
       'Tools|',
       'Policies|',
-      'Notifications|none',
-      'Fitness|none',
       'Deployment|',
     ]);
     expect(items[0]).toMatchObject({ contextValue: 'crewSection-agents', id: 'section:team-a/lab-ops:agents', collapsibleState: TreeItemCollapsibleState.Collapsed });
@@ -51,15 +49,17 @@ describe('crew sections', () => {
     }
   });
 
-  it('shows an empty group as none, not as an empty folder', () => {
+  it('leaves out a group with nothing in it, except one whose empty line says something', () => {
     const empty: CrewDetails = { crew: obj('Crew', 'x', 'n'), agents: [], skills: [], promptModules: [], mcpServers: [], tools: [], related: noRelated(), problems: [] };
     const sections = sectionsOf(summary, empty) as Section[];
-    expect(sections).toHaveLength(LIVE_ORDER.length);
-    const skills = sectionItem(sections[2]);
-    expect(skills.collapsibleState).toBe(TreeItemCollapsibleState.None);
+    expect(sections.map((s) => s.section)).toEqual(['models', 'deployment']);
+    const models = sectionItem(sections[0]);
+    expect(models.collapsibleState).toBe(TreeItemCollapsibleState.None);
+    expect(models.description).toBe("the cluster's model catalog");
+    // An empty group still renders if asked for, as none, so a page can reveal it.
+    const skills = sectionItem({ kind: 'section', crew: summary, section: 'skills', details: empty });
     expect(skills.description).toBe('none');
-    expect(sectionItem(sections[3]).description).toBe("the cluster's model catalog");
-    expect(membersOf(sections[0])).toEqual([]);
+    expect(membersOf({ kind: 'section', crew: summary, section: 'agents', details: empty })).toEqual([]);
   });
 
   it('shows each member with its facts, and opens a live object on click', async () => {
@@ -85,7 +85,7 @@ describe('crew sections', () => {
     expect((prompts[3].iconPath as ThemeIcon).id).toBe('symbol-text');
 
     expect(leaves(2).map((i) => `${i.label}|${i.description}`)).toEqual(['runbook|undefined']);
-    const deployment = (membersOf(sections[9]) as Member[]).map((m) => m.view);
+    const deployment = (membersOf(sections.find((s) => s.section === 'deployment')!) as Member[]).map((m) => m.view);
     expect(deployment.map((v) => `${v.label}: ${v.description}`)).toEqual(['Channel: GitOps (Flux)', 'Chart: lab-crew 0.4.0', 'Flux HelmRelease: flux-system/lab']);
     expect(deployment[0].ref).toEqual({ kind: 'Crew', name: 'lab-ops', namespace: 'team-a' });
     expect(deployment[2].ref).toEqual({ kind: 'HelmRelease', name: 'lab', namespace: 'flux-system' });

@@ -117,7 +117,7 @@ describe('SourceFitness', () => {
     return { source: new SourceFitness({ batches, scenarioScripts, redeployTarget }), batches, scenarioScripts, redeployTarget };
   }
 
-  it('picks a batch from the Fitness node of a deployment, or from Fitness Scenarios through its Redeploy target', async () => {
+  it('picks a batch from the Fitness node of a deployment, or from Fitness through its Redeploy target', async () => {
     const { source, batches, scenarioScripts, redeployTarget } = make();
     await source.choose(fitnessNode());
     await source.choose({ kind: 'declSection', entry: entry('/w/test'), section: 'fitness', items: [] });
@@ -144,7 +144,7 @@ describe('SourceFitness', () => {
     await source.runSelected(fitnessNode(), undefined);
     expect(recorded.info).toEqual([
       "The selected scenarios belong to 2 crew sources. Select the scenarios of one source: CrewForge runs one crew's batch at a time.",
-      'No scenarios are selected. Select scenario rows under Fitness Scenarios, then choose Run Selected Scenarios.',
+      'No scenarios are selected. Select scenario rows under Fitness, then choose Run Selected Scenarios.',
     ]);
     expect(batches.runChosen).not.toHaveBeenCalled();
   });

@@ -76,8 +76,8 @@ describe('the definitions', () => {
 });
 
 describe('the commands and views in package.json', () => {
-  it('titles the activity bar container, its tooltip and side bar header, with the full product name', () => {
-    expect(manifest.contributes.viewsContainers.activitybar.map((c) => c.title)).toEqual(['CrewForge for Kubemoot']);
+  it('titles the activity bar container, its tooltip and side bar header, with the one product name every command category, status item and quick pick uses', () => {
+    expect(manifest.contributes.viewsContainers.activitybar.map((c) => c.title)).toEqual(['CrewForge']);
   });
 
   it('gives every command a title with a category', () => {
@@ -101,9 +101,27 @@ describe('the commands and views in package.json', () => {
 
   it('keeps every menu entry on a contributed command', () => {
     const known = new Set(manifest.contributes.commands.map((c) => c.command));
+    // VS Code makes a Focus command for each view and container; the palette hides them (below).
+    const made = new Set(['crewforge.crews.focus', 'crewforge.sources.focus', 'workbench.view.extension.kubemoot']);
     for (const [menu, entries] of Object.entries(manifest.contributes.menus)) {
-      for (const e of entries) expect(known.has(e.command), `${menu}: ${e.command}`).toBe(true);
+      for (const e of entries) expect(known.has(e.command) || (menu === 'commandPalette' && made.has(e.command)), `${menu}: ${e.command}`).toBe(true);
     }
+  });
+
+  it('hides the Focus commands VS Code makes for the views and the container from the palette', () => {
+    const hidden = manifest.contributes.menus.commandPalette.filter((e) => e.when === 'false').map((e) => e.command);
+    for (const id of ['crewforge.crews.focus', 'crewforge.sources.focus', 'workbench.view.extension.kubemoot']) expect(hidden).toContain(id);
+  });
+
+  it('shows welcome text for a loading, unreachable and empty Moots view and for Crew Sources, with the links that fix each', () => {
+    const welcome = (manifest.contributes as unknown as { viewsWelcome: { view: string; contents: string; when: string }[] }).viewsWelcome;
+    const text = (view: string, when: string) => welcome.find((w) => w.view === view && w.when === when)?.contents ?? '';
+    expect(text('crewforge.crews', "crewforge.crewsState == 'loading'")).toContain('Reading Moots');
+    for (const link of ['selectContext', 'selectKubeconfig', 'refreshCrews']) expect(text('crewforge.crews', "crewforge.crewsState == 'unreachable'")).toContain(`command:crewforge.${link}`);
+    expect(text('crewforge.crews', "crewforge.crewsState == 'empty'")).toContain('command:crewforge.newMoot');
+    expect(text('crewforge.sources', '!crewforge.sourcesLoaded')).toContain('Reading');
+    expect(text('crewforge.sources', 'crewforge.sourcesLoaded')).toContain('command:crewforge.addCrew');
+    expect(text('crewforge.sources', 'crewforge.sourcesLoaded')).toContain('command:crewforge.createCrew');
   });
 
   it('describes every view CrewForge adds', () => {

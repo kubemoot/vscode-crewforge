@@ -5,6 +5,7 @@ import type { Group } from '../crew/groups';
 import { readToolCatalog, type ToolCatalog } from '../crew/toolCatalog';
 import { scenariosDiffer } from '../fitness/deployed';
 import { titleOf } from '../crew/displayName';
+import { isConnectionProblem } from '../k8s/request';
 import { ALL_MOOTS, listCrewsEach, type CrewListing, type CrewSummary } from '../k8s/crews';
 import { listMoots, type MootSummary } from '../k8s/moot';
 import { canAnswer } from '../k8s/crewState';
@@ -22,6 +23,9 @@ export type CrewNode =
   | { kind: 'crew'; crew: CrewSummary }
   | DetailNode
   | MessageNode;
+
+/** What a read of the Moots found: a cluster that cannot be reached (with why), nothing in it, or something to list. */
+export type CrewsState = 'unreachable' | 'empty' | 'ready';
 
 export type LiveCrewNode = Extract<CrewNode, { kind: 'crew' }>;
 
@@ -51,8 +55,8 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   onMessage: (text: string | undefined) => void = () => undefined;
   /** Tells the view which namespaces its crews were read from. */
   onScope: (scope: string | undefined) => void = () => undefined;
-  /** Told when the first read of the cluster has ended, so the view stops saying it is loading and may say it has nothing. */
-  onLoaded: () => void = () => undefined;
+  /** Told when a read of the cluster has ended, and what it found, so the view's welcome text says the right thing: it is loading, cannot reach the cluster, or has nothing. */
+  onLoaded: (state: CrewsState, reason?: string) => void = () => undefined;
   /** How long a tool catalog read may take before it is reported unavailable. */
   catalogDeadlineMs = CATALOG_DEADLINE_MS;
   /** Says on the view when a read from the cluster takes a while. */
@@ -196,7 +200,12 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
       this.crews = [];
       this.moots = [];
       this.onScope(undefined);
-      this.onLoaded();
+      // A cluster that cannot be reached is said by the view's welcome text and once in a notification, not as rows.
+      if (isConnectionProblem(err)) {
+        this.onLoaded('unreachable', errorText(err));
+        return [];
+      }
+      this.onLoaded('ready');
       return errorItems(err);
     }
     const unread = failed.map(({ namespace, error }): CrewNode => ({ kind: 'message', text: `Cannot read ${namespace}: ${errorLabel(errorText(error))}`, detail: errorDetail(error) }));
@@ -204,7 +213,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     const crews = this.grouped
       ? groupByNamespace(this.crews, this.moots).map((group): CrewNode => ({ kind: 'namespace', group }))
       : sortCrews(this.crews).map((crew): CrewNode => ({ kind: 'crew', crew }));
-    this.onLoaded();
+    this.onLoaded(crews.length === 0 && unread.length === 0 ? 'empty' : 'ready');
     return [...unread, ...crews];
   }
 }
@@ -233,6 +242,7 @@ function namespaceItem(group: NamespaceGroup): vscode.TreeItem {
 
 function messageItem(node: Extract<CrewNode, { kind: 'message' }>): vscode.TreeItem {
   const item = new vscode.TreeItem(node.text, vscode.TreeItemCollapsibleState.None);
+  item.id = `message:${node.text}`;
   item.tooltip = node.detail ?? node.text;
   item.iconPath = new vscode.ThemeIcon(node.icon ?? 'warning');
   item.command = node.command;

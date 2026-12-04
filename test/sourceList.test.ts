@@ -121,6 +121,30 @@ describe('Add Existing Crew', () => {
     expect(find).toHaveBeenCalledWith('/w/other');
   });
 
+  it('shows each crew by the name people read, its kind, and its path', async () => {
+    const { commands: c } = commands([{ kind: 'helm', root: '/w/crews/alpha', label: 'alpha', title: 'Alpha Crew' }]);
+    recorded.openDialog = [Uri.file('/w/crews') as never];
+    let shown: unknown[] = [];
+    recorded.quickPicks.push((items: unknown[]) => ((shown = items), []));
+    await c.addExisting();
+    expect(shown).toMatchObject([{ label: 'Alpha Crew', description: 'Helm chart', detail: '/w/crews/alpha' }]);
+  });
+
+  it('Add Crew asks once whether to create a crew or add an existing one, and does that', async () => {
+    const { commands: c } = commands();
+    const create = vi.fn(async () => undefined);
+    recorded.quickPicks.push((items: { pick: string }[]) => items.find((i) => i.pick === 'created'));
+    expect(await c.addCrew(create)).toBe('created');
+    expect(create).toHaveBeenCalledTimes(1);
+    recorded.openDialog = [Uri.file('/w/crews') as never];
+    recorded.quickPicks.push((items: { pick: string }[]) => items.find((i) => i.pick === 'added'), (items: { label: string; source: CrewSource }[]) => [items[0]]);
+    expect(await c.addCrew(create)).toBe('added');
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(list.roots()).toEqual(['/w/crews/alpha']);
+    recorded.quickPicks.push(undefined);
+    expect(await c.addCrew(create)).toBeUndefined();
+  });
+
   it('offers a lone crew ticked, and says so when the folder holds none', async () => {
     const { commands: c } = commands([found[0]]);
     recorded.openDialog = [Uri.file('/w/crews') as never];
