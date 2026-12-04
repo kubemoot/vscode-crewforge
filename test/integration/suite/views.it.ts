@@ -61,8 +61,11 @@ describe('CrewForge views and commands in a real VS Code', () => {
       return items.length === 2 ? items : undefined;
     }, () => api.crews.known);
     assert.deepEqual(rows.map((i) => i.label), ['Demo Crew', 'lab-ops']);
-    assert.match(String(rows[0].description), /^somewhere\/demo · Ready, 0 agents/);
-    assert.match(String(rows[1].description), /^team-a · Ready, 2 agents/);
+    // A row is the Moot and a short status; the agent counts live on the crew's page.
+    assert.deepEqual(rows.map((i) => i.description), ['somewhere · Ready', 'team-a · Ready']);
+    assert.deepEqual(rows.map((i) => String(i.tooltip)), ['Demo Crew: Ready', 'lab-ops: Ready']);
+    await vscode.commands.executeCommand('crewforge.openCrewDashboard', await liveCrew(api, 'team-a', 'lab-ops'));
+    await pageShows(api, 'crew:team-a/lab-ops', ['2 agents']);
     await vscode.commands.executeCommand('crewforge.groupByNamespace');
     try {
       const namespaces = await until('the crews grouped under Moots', async () => {
@@ -82,7 +85,11 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const crew = await liveCrew(api, 'somewhere', 'demo');
     const fitness = (await api.crews.getChildren(crew)).find((n) => n.kind === 'section' && n.section === 'fitness');
     assert.ok(fitness, 'the crew has a Fitness group');
-    assert.match(String(api.crews.getTreeItem(fitness).description), /^1 scenario · 1 run/);
+    // The group's row carries no counts; the scenarios and runs are its children.
+    assert.equal(api.crews.getTreeItem(fitness).description, undefined);
+    const rowsUnder = (await api.crews.getChildren(fitness)).map((n) => api.crews.getTreeItem(n));
+    assert.equal(rowsUnder.filter((i) => i.contextValue === 'liveScenario').length, 1);
+    assert.equal(rowsUnder.filter((i) => String(i.contextValue).startsWith('liveObject')).length, 1);
     const members = await api.crews.getChildren(fitness);
     const greeting = members.find((n) => api.crews.getTreeItem(n).label === 'greeting');
     assert.ok(greeting, members.map((n) => api.crews.getTreeItem(n).label).join(', '));
@@ -123,26 +130,38 @@ describe('CrewForge views and commands in a real VS Code', () => {
   it('Moots lists the crews, and a crew expands to what it is made of', async () => {
     const crew = await liveCrew(api, 'team-a', 'lab-ops');
     assert.equal(api.crews.getTreeItem(crew).label, 'lab-ops');
-    await until('lab-ops to say it has no local source', () => /no local source$/.test(String(api.crews.getTreeItem(crew).description)) || undefined, () => api.crews.getTreeItem(crew).description);
+    assert.equal(api.crews.getTreeItem(crew).description, 'Ready');
+    // Where the crew's source stands is on its page, not on the row.
+    await vscode.commands.executeCommand('crewforge.openCrewDashboard', crew);
+    await pageShows(api, 'crew:team-a/lab-ops', ['No workspace source renders this crew']);
     const sections = (await api.crews.getChildren(crew)).map((n) => String(api.crews.getTreeItem(n).label));
     assert.ok(sections.some((l) => l.startsWith('Agents')), sections.join(', '));
     const demo = api.crews.getTreeItem(await liveCrew(api, 'somewhere', 'demo'));
-    assert.match(String(demo.description), /source open$/);
+    assert.equal(demo.description, 'Ready');
+    const demoNode = await liveCrew(api, 'somewhere', 'demo');
+    await vscode.commands.executeCommand('crewforge.openCrewDashboard', demoNode);
+    await pageShows(api, 'crew:somewhere/demo', ['Source']);
   });
 
   it('a live crew shows every group in order, a shared Model marked so, and where a tool comes from', async () => {
     const crew = await liveCrew(api, 'team-a', 'lab-ops');
     const sections = await api.crews.getChildren(crew);
     const labels = sections.map((n) => String(api.crews.getTreeItem(n).label));
-    assert.deepEqual(labels, ['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'MCP Servers', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Deployment']);
+    assert.deepEqual(labels, ['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Deployment']);
     const models = await api.crews.getChildren(sections[3]);
     const shared = models.map((n) => api.crews.getTreeItem(n)).find((i) => i.label === 'big');
-    assert.match(String(shared?.description), /^Model · shared · qwen3:32b/);
+    // The row is a name and a short status; the kind and model facts are on the object's page.
+    assert.equal(shared?.description, 'Shared');
+    assert.match(String(shared?.tooltip), /Shared: owned by crew/);
     assert.equal(shared?.contextValue, 'liveObject-shared');
-    const tools = await api.crews.getChildren(sections[6]);
+    // Tools lists the MCP servers; each expands to the tools the crew's agents use from it.
+    const servers = await api.crews.getChildren(sections[5]);
+    const server = servers.find((n) => api.crews.getTreeItem(n).label === 'kubernetes');
+    assert.ok(server, servers.map((n) => String(api.crews.getTreeItem(n).label)).join(', '));
+    const tools = await api.crews.getChildren(server);
     const pods = tools.find((n) => api.crews.getTreeItem(n).label === 'pods_list');
-    assert.ok(pods, 'pods_list is listed');
-    assert.equal(api.crews.getTreeItem(pods).description, 'from kubernetes · k8s');
+    assert.ok(pods, 'pods_list is listed under its server');
+    assert.equal(api.crews.getTreeItem(pods).description, undefined);
     await vscode.commands.executeCommand('crewforge.showToolDetails', pods);
     await editorShowing('crewforge-live', ['# Tool pods_list', 'List pods', '"namespace"']);
   });
