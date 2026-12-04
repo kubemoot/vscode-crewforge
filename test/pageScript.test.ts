@@ -44,6 +44,14 @@ describe('the dashboard page script', () => {
     ]);
   });
 
+  it('reports a dropdown choice as the argument of its action', () => {
+    deliver({ type: 'render', html: '<select data-action="format" id="f"><option value="yaml">YAML</option><option value="json:raw" selected>JSON</option></select><select id="plain"><option>x</option></select>' });
+    document.getElementById('f')!.dispatchEvent(new Event('change', { bubbles: true }));
+    document.getElementById('plain')!.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(sent.at(-1)).toEqual({ type: 'action', action: 'format', arg: 'json:raw' });
+    expect(sent.filter((m) => m.type === 'action' && (m as { action: string }).action === 'format')).toHaveLength(1);
+  });
+
   it('closes a menu when an entry is chosen, when the page is clicked elsewhere, and on Escape, and reports the entry', () => {
     deliver({ type: 'render', html: '<details class="menu" id="m" open><summary id="s">More</summary><div><button class="menu-item" data-action="lint" id="item"><span id="itemInner">Lint</span></button><p id="gap">x</p></div></details><p id="away">away</p>' });
     const menu = document.getElementById('m') as HTMLDetailsElement;

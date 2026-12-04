@@ -2,7 +2,7 @@ import type { CrewVitals } from './crewVitals';
 import type { ResourceDrift } from '../source/drift';
 import { lineDiff, type DiffLine } from '../source/lineDiff';
 import type { Located } from '../source/locate';
-import { dumpAs, SHOWN_FORMATS, type Manifest, type ShownFormat } from '../source/manifests';
+import { dumpAs, isShownFormat, joinDocuments, SHOWN_FORMATS, type Manifest, type ShownFormat } from '../source/manifests';
 import { normalizedYaml, normalizeForDiff } from '../source/normalize';
 import { renderRuntime, runtimeOrError, type RuntimeTarget } from './runtime';
 import type { KubeTransport } from '../k8s/request';
@@ -61,17 +61,39 @@ function sourceRow(l: Located, index: number): string {
   return `<li>${name} <span class="muted">${escape(where)}</span></li>`;
 }
 
-/** The format choice of a Live tab: YAML, JSON or KYAML, the shown one marked; each reports the `format` action. */
-export function formatBar(format: ShownFormat): string {
-  const buttons = SHOWN_FORMATS.map((f) => `<button type="button" class="tab${f.format === format ? ' selected' : ''}" aria-pressed="${f.format === format}" data-action="format" data-arg="${f.format}" title="${escape(ACTIONS.format)}">${escape(f.label)}</button>`);
-  return `<nav class="tabs formats" aria-label="Format">${buttons.join('')}</nav>`;
+/** The value of a format choice: a format, with ":raw" when the object is shown as the API server holds it. */
+export function formatChoice(format: ShownFormat, raw: boolean): string {
+  return raw ? `${format}:raw` : format;
 }
 
-/** The Live tab: each live object in the chosen format, normalized unless raw is asked for, with the choices. */
+/** What a format choice names: its format, and whether it is the raw object; undefined when it names neither. */
+export function parseFormatChoice(value: string | undefined): { format: ShownFormat; raw: boolean } | undefined {
+  const [format, rest, ...more] = (value ?? '').split(':');
+  if (!isShownFormat(format) || more.length > 0 || (rest !== undefined && rest !== 'raw')) return undefined;
+  return { format, raw: rest === 'raw' };
+}
+
+/** The Live tab's one format dropdown: YAML, JSON or KYAML, normalized or raw, the shown one selected; choosing reports the `format` action. */
+export function formatMenu(format: ShownFormat, raw: boolean): string {
+  const selected = formatChoice(format, raw);
+  const options = (suffix: string) => SHOWN_FORMATS.map((f) => {
+    const value = suffix ? `${f.format}:${suffix}` : f.format;
+    return `<option value="${value}"${value === selected ? ' selected' : ''}>${escape(f.label)}</option>`;
+  }).join('');
+  return `<label class="format-choice">Format <select data-action="format" aria-label="Format" title="${escape(ACTIONS.format)}"><optgroup label="Normalized: status and added metadata left out">${options('')}</optgroup><optgroup label="Raw: everything the API server holds">${options('raw')}</optgroup></select></label>`;
+}
+
+/** The text the Live tab shows for objects, which Open in Editor puts in a read-only document: each object in the chosen format, normalized unless raw. */
+export function liveText(objects: Manifest[], raw: boolean, format: ShownFormat): string {
+  const shown = objects.map((m) => (raw ? m : normalizeForDiff(m)));
+  if (format === 'json') return dumpAs(shown.length === 1 ? shown[0] : shown, 'json');
+  return joinDocuments(shown.map((m) => dumpAs(m, format)), format);
+}
+
+/** The Live tab: each live object in the chosen format, normalized unless raw is asked for, with the format dropdown and Open in Editor. */
 export function renderLiveTab(objects: Manifest[] | Missing, raw: boolean, format: ShownFormat = 'yaml'): string {
   if (!Array.isArray(objects)) return missing(objects);
-  const toggle = buttons([{ action: 'raw', label: raw ? 'Show Normalized' : 'Show Raw', title: raw ? ACTIONS.rawOn : ACTIONS.rawOff }]);
-  const choices = `${formatBar(format)}${toggle}`;
+  const choices = `${formatMenu(format, raw)}${buttons([{ action: 'openEditor', label: 'Open in Editor', title: ACTIONS.openEditor }])}`;
   if (objects.length === 0) return `${choices}${note('No live objects of this crew.')}`;
   const what = raw ? 'Raw: everything the API server holds.' : 'Normalized: status and the metadata the cluster, Helm, Flux, the operator, and CrewForge add are left out; keys are sorted.';
   const body = groupBy(objects, (m) => m.kind).map(([kind, items]) => section(`${kind} (${items.length})`, items.map((m) => liveObject(m, raw, format)).join(''), kindTerm(kind)));
@@ -128,6 +150,8 @@ export interface TabReads {
   crewObjects(namespace: string, crew: string): Promise<Manifest[]>;
   /** The client the Runtime tab reads pods and events through. */
   client(): KubeTransport;
+  /** Told which objects the Live tab shows, so Open in Editor can open the same. */
+  liveShown?(objects: Manifest[]): void;
 }
 
 /** Why there is no deployment to show: it could not be read, or there is none. */
@@ -141,9 +165,16 @@ const NO_SOURCE: Missing = { why: 'No local source is open for this crew, so the
 /** The body of a tab other than the overview, read for the crew as the vitals found it. */
 export async function tabBody(tab: Exclude<CrewTab, 'overview'>, v: CrewVitals, reads: TabReads, raw: boolean, format: ShownFormat = 'yaml'): Promise<string> {
   if (tab === 'source') return renderSourceTab(v.source?.crewName ? await reads.located(v.source) : NO_SOURCE);
-  if (tab === 'live') return renderLiveTab(v.deployment ? await liveObjectsOf(v, v.deployment, reads) : notDeployed(v), raw, format);
+  if (tab === 'live') return liveBody(v, reads, raw, format);
   if (tab === 'runtime') return v.deployment ? runtimeBody({ kind: 'Crew', name: v.deployment.crew.name, namespace: v.deployment.namespace }, reads) : missing(notDeployed(v));
   return renderDiffTab(diffOf(v));
+}
+
+async function liveBody(v: CrewVitals, reads: TabReads, raw: boolean, format: ShownFormat): Promise<string> {
+  if (!v.deployment) return renderLiveTab(notDeployed(v), raw, format);
+  const objects = await liveObjectsOf(v, v.deployment, reads);
+  reads.liveShown?.(objects);
+  return renderLiveTab(objects, raw, format);
 }
 
 async function runtimeBody(target: RuntimeTarget, reads: TabReads): Promise<string> {

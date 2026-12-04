@@ -173,8 +173,10 @@ describe('the crew dashboard tabs', () => {
     expect(recorded.executed.at(-1)).toMatchObject({ id: 'vscode.open', args: [{ fsPath: '/w/demo/templates/crew.yaml' }, { selection: { startLine: 3 } }] });
     await press(panel, 'tab', 'live');
     expect(shown()).toContain('Normalized:');
-    await press(panel, 'raw');
+    await press(panel, 'format', 'yaml:raw');
     expect(shown()).toContain('Raw:');
+    await press(panel, 'openEditor');
+    expect(recorded.executed.at(-1)).toMatchObject({ id: 'crewforge.openText', args: [{ language: 'yaml' }] });
     await press(panel, 'tab', 'diff');
     expect(shown()).toContain('1 of 1 objects differ');
     await press(panel, 'openDiff', 'Crew/demo');
@@ -378,7 +380,11 @@ describe("a Moot's page", () => {
     expect(shown()).toContain('&quot;kind&quot;');
     await press(panel, 'format', 'nope');
     expect(shown()).toContain('&quot;kind&quot;');
-    await press(panel, 'raw');
+    await press(panel, 'format', 'json:raw');
+    await press(panel, 'format', 'json:raw:x');
+    await press(panel, 'format', 'json:cooked');
+    await press(panel, 'openEditor');
+    expect(recorded.executed.at(-1)).toMatchObject({ id: 'crewforge.openText', args: [{ path: '/moots/moot-demo.live.json', language: 'json' }] });
     await press(panel, 'tab', 'runtime');
     expect(shown()).toMatch(/Cannot read what moot-demo runs/);
     await press(panel, 'tab', 'diff');
@@ -441,7 +447,7 @@ describe('the crew page buttons of the one action set', () => {
     const shown = () => (panel.webview.posted.filter((m) => (m as { type: string }).type === 'render').at(-1) as { html: string }).html;
     await press(panel, 'tab', 'live');
     await press(panel, 'format', 'kyaml');
-    expect(shown()).toContain('data-arg="kyaml"');
+    expect(shown()).toContain('<option value="kyaml" selected>');
     await press(panel, 'format', 'toml');
     await press(panel, 'tab', 'runtime');
     expect(shown()).toMatch(/Read-only|Cannot read what/);

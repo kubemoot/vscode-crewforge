@@ -586,6 +586,11 @@
         "title": "Collapse All",
         "category": "CrewForge",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "crewforge.openText",
+        "title": "Open Text in a Read-Only Editor",
+        "category": "CrewForge"
       }
     ],
     "menus": {
@@ -1338,6 +1343,10 @@
         },
         {
           "command": "crewforge.addExistingCrew",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.openText",
           "when": "false"
         }
       ],

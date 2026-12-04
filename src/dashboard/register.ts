@@ -30,7 +30,7 @@ import { renderCrewPage } from './crewPage';
 import { tabBody, type TabReads } from './crewTabs';
 import { listMoots, readMootByName, type MootSummary } from '../k8s/moot';
 import { readEvents, type EventRow } from './describe';
-import { MOOT_TABS, mootLiveBody, mootRuntimeBody, renderMootPage, type MootView } from './mootPage';
+import { MOOT_TABS, mootLiveBody, mootLiveObjects, mootRuntimeBody, renderMootPage, type MootView } from './mootPage';
 import { gatherVitals, parseHelmStatus, type CrewTarget, type CrewVitals, type VitalsDeps } from './crewVitals';
 import { renderFitnessPage, type FitnessView } from './fitnessPage';
 import { agentCounts, lastDeployOf, OVERVIEW_TABS, renderOverview, type OverviewRow } from './overview';
@@ -308,7 +308,7 @@ export class Dashboards implements vscode.Disposable {
 /** The crew dashboard: vitals and the lifecycle buttons, read again every few seconds while visible. */
 class CrewDashboard implements PageModel {
   private vitals?: CrewVitals;
-  private readonly state = new TabbedPageState();
+  private readonly state = new TabbedPageState(undefined, () => `/${this.vitals?.deployment?.namespace ?? 'cluster'}/${this.vitals?.name ?? 'crew'}`);
   /** The objects the Source tab last listed, which its links open by index. */
   private located: Located[] = [];
 
@@ -341,6 +341,7 @@ class CrewDashboard implements PageModel {
     },
     crewObjects: (namespace, crew) => this.dashboards.crewObjects(namespace, crew),
     client: () => this.dashboards.client,
+    liveShown: (objects) => (this.state.liveObjects = objects),
   };
 
   /** Shows a tab from the next render on; anything but a tab's name is ignored. */
@@ -423,7 +424,7 @@ class ObjectDashboard implements PageModel {
     private readonly at: { target: ObjectTarget; entry?: SourceEntry; crew?: CrewSummary },
     private readonly dashboards: Dashboards,
   ) {
-    this.state = new TabbedPageState(objectTabs(at.target.kind));
+    this.state = new TabbedPageState(objectTabs(at.target.kind), () => `/${at.target.namespace || 'cluster'}/${at.target.kind}/${at.target.name}`);
     this.actions = { ...this.state.actions, ...this.actions };
   }
 
@@ -436,6 +437,7 @@ class ObjectDashboard implements PageModel {
     this.view = view;
     const { tab, raw, format } = this.state;
     if (tab === 'overview') return renderObjectPage(view);
+    this.state.liveObjects = view.live ? [view.live] : [];
     return renderObjectPage(view, tab, await this.body(view, tab, raw, format));
   }
 
@@ -475,7 +477,7 @@ class ObjectDashboard implements PageModel {
 /** The Moot's page: its crews, its door and conditions, its manifest in the chosen format, and what it runs. */
 class MootDashboard implements PageModel {
   private view?: MootView;
-  private readonly state = new TabbedPageState(MOOT_TABS);
+  private readonly state = new TabbedPageState(MOOT_TABS, () => `/moots/${this.name}`);
 
   constructor(
     private readonly name: string,
@@ -491,6 +493,7 @@ class MootDashboard implements PageModel {
     this.view = view;
     const { tab, raw, format } = this.state;
     if (tab === 'overview') return renderMootPage(view);
+    this.state.liveObjects = mootLiveObjects(view);
     const body = tab === 'live' ? mootLiveBody(view, raw, format) : await mootRuntimeBody(view, this.dashboards.client);
     return renderMootPage(view, tab, body);
   }

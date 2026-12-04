@@ -409,6 +409,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.workspace.registerTextDocumentContentProvider(LIVE_SCHEME, liveDocuments),
     vscode.commands.registerCommand('crewforge.showLiveYaml', (target?: YamlTarget) => guard(() => yaml.showLive(target))),
     vscode.commands.registerCommand('crewforge.showCrewBundleYaml', (node?: CrewNode) => guard(() => showCrewBundleYaml(liveDocuments, node))),
+    vscode.commands.registerCommand('crewforge.openText', (text?: { path: string; text: string; language: string }) => guard(async () => {
+        if (text) await liveDocuments.show({ kind: 'text', ...text });
+      })),
     vscode.commands.registerCommand('crewforge.showToolDetails', (node?: CrewNode) => guard(() => showToolDetails(liveDocuments, node, (crew) => tree.catalogFor(crew)))),
     ...Object.keys(DEFINITIONS).map((kind) =>
       vscode.commands.registerCommand(`crewforge.add${kind}`, (node?: SourceNode, answers?: Answers) =>

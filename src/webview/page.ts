@@ -86,5 +86,11 @@ document.addEventListener('click', (event) => {
   vscode.postMessage({ type: 'action', action: target.dataset.action ?? '', arg: target.dataset.arg });
 });
 
+// A dropdown reports its choice as the action's argument when it changes.
+document.addEventListener('change', (event) => {
+  const target = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-action]');
+  if (target) vscode.postMessage({ type: 'action', action: target.dataset.action ?? '', arg: target.value });
+});
+
 enableFocusTooltips(document);
 vscode.postMessage({ type: 'ready' });

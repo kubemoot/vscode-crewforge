@@ -249,8 +249,8 @@ export const ACTIONS = {
   xlsx: 'Download the results workbook from the Kubemoot dashboard',
   openRunInDashboard: "Open the Kubemoot dashboard's Fitness page in your browser, where this run's transcripts are",
   format: 'Show the objects in this format',
-  rawOn: 'Leave out status and the metadata the cluster and tools add',
-  rawOff: 'Everything the API server holds, status and all',
+  openEditor: 'Open what this tab shows in a read-only editor, in the format chosen',
+
   openDiff: 'Compare live with source in the diff editor',
   refreshMemory: 'Read the crew memory again',
   exportMemory: 'Save the OMPI export as a zip in a folder you pick',

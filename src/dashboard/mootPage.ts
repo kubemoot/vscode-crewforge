@@ -84,11 +84,16 @@ export function renderMootPage(v: MootView, tab: CrewTab = 'overview', body?: st
   return [title, where, actionBar(mootButtons(v)), tabBar(tab, MOOT_TABS), body ?? renderMootOverview(v)].join('');
 }
 
+/** The manifest of the Moot's one object, as the Live tab shows it; none until the operator has made it. */
+export function mootLiveObjects(v: MootView): Manifest[] {
+  if (!v.object) return [];
+  return [{ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: v.name, ...(v.object.metadata ?? {}) }, spec: v.object.spec, status: v.object.status } as unknown as Manifest];
+}
+
 /** The manifest the Live tab shows for a Moot, which has the one object. */
 export function mootLiveBody(v: MootView, raw: boolean, format: ShownFormat): string {
   if (!v.object) return note('The operator has not made this Moot object yet.');
-  const manifest = { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: v.name, ...(v.object.metadata ?? {}) }, spec: v.object.spec, status: v.object.status } as unknown as Manifest;
-  return renderLiveTab([manifest], raw, format);
+  return renderLiveTab(mootLiveObjects(v), raw, format);
 }
 
 /** The Runtime tab of a Moot: the pods of its own namespace, read-only. */
