@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { CrewForgeApi } from '../../../src/extension';
 import type { CrewNode } from '../../../src/views/crewTree';
@@ -53,4 +54,28 @@ export async function sourceNode(api: CrewForgeApi, folder: string): Promise<Ext
 /** Closes every editor, so each test starts from an empty window. */
 export async function closeAll(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+}
+
+/**
+ * Puts the fixture crew into Crew Sources the way a person does: Add Existing Crew, with the
+ * folder dialog answered by the fixture folder and the pick accepted as Enter would. Crew
+ * Sources starts empty, so each suite that reads it calls this once; a second call adds nothing.
+ */
+export async function addFixtureSource(api: CrewForgeApi, workspace: string): Promise<void> {
+  if ((await api.sources.getChildren()).some((n) => n.kind === 'source')) return;
+  api.pickers.folder = async () => [vscode.Uri.file(path.join(workspace, 'demo'))];
+  try {
+    const added = vscode.commands.executeCommand('crewforge.addExistingCrew');
+    await until(
+      'the fixture crew in Crew Sources',
+      async () => {
+        await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+        return (await api.sources.getChildren()).some((n) => n.kind === 'source') || undefined;
+      },
+      () => api.sources.known.map((e) => e.source.root),
+    );
+    await added;
+  } finally {
+    api.pickers.folder = undefined;
+  }
 }

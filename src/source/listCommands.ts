@@ -13,6 +13,8 @@ export interface ListDeps {
   reload: () => Promise<unknown>;
   /** The folder the search starts in: the workspace's first folder, when there is one. */
   startFolder?: () => string | undefined;
+  /** Where the folder comes from instead of the Open dialog, which no automated test can answer. */
+  pickFolder?: () => Promise<vscode.Uri[] | undefined> | undefined;
 }
 
 /** What Add Existing Crew offers for each crew source it found. */
@@ -22,17 +24,25 @@ type Found = vscode.QuickPickItem & { source: CrewSource };
 export class SourceListCommands {
   constructor(private readonly deps: ListDeps) {}
 
+  /** The folder to search: the host's picker when it sets one, else the Open dialog starting in the workspace. */
+  private pickFolder(): Thenable<vscode.Uri[] | undefined> | Promise<vscode.Uri[] | undefined> {
+    const start = this.deps.startFolder?.();
+    return (
+      this.deps.pickFolder?.() ??
+      vscode.window.showOpenDialog({
+        canSelectFolders: true,
+        canSelectFiles: false,
+        canSelectMany: false,
+        openLabel: 'Search This Folder',
+        title: 'Add Existing Crew: the folder to search',
+        ...(start ? { defaultUri: vscode.Uri.file(start) } : {}),
+      })
+    );
+  }
+
   /** Asks for a folder, finds the crews in it, and adds those the person ticks; nothing is added that was not ticked. */
   async addExisting(): Promise<string[]> {
-    const start = this.deps.startFolder?.();
-    const picked = await vscode.window.showOpenDialog({
-      canSelectFolders: true,
-      canSelectFiles: false,
-      canSelectMany: false,
-      openLabel: 'Search This Folder',
-      title: 'Add Existing Crew: the folder to search',
-      ...(start ? { defaultUri: vscode.Uri.file(start) } : {}),
-    });
+    const picked = await this.pickFolder();
     const folder = picked?.[0]?.fsPath;
     if (!folder) return [];
     const found = await this.deps.find(folder);
