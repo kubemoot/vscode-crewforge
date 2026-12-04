@@ -6,7 +6,7 @@ export function exportAsMarkdown(c: Conversation): string {
   const lines: string[] = [
     `# ${c.title}`,
     '',
-    `**Crew:** ${c.crewName} (namespace ${c.namespace}, context ${c.context})`,
+    `**Crew:** ${c.crewName} (Moot ${c.namespace}, context ${c.context})`,
     `**Started:** ${c.startedAt}`,
   ];
   if (c.conversationId) lines.push(`**Conversation:** \`${c.conversationId}\``);

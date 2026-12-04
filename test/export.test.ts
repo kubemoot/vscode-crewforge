@@ -18,7 +18,7 @@ describe('exportAsMarkdown', () => {
   it('writes the header, the messages, and the signals', () => {
     const md = exportAsMarkdown(sample());
     expect(md).toContain('# Which nodes have a GPU?');
-    expect(md).toContain('**Crew:** lab-ops (namespace team-1, context ctx)');
+    expect(md).toContain('**Crew:** lab-ops (Moot team-1, context ctx)');
     expect(md).toContain('**Conversation:** `conv-1`');
     expect(md).toContain('### You (2026-09-27T01:00:01Z)\n\nWhich nodes have a GPU?');
     expect(md).toContain('### Crew (2026-09-27T01:00:40Z)\n\nTwo: **rig0** and rig1.');

@@ -103,9 +103,9 @@ describe('patternProblem', () => {
   });
 
   it('refuses a pattern whose result is not a namespace name', () => {
-    expect(patternProblem('-*', 'pilot')).toMatch(/not a valid namespace name/);
+    expect(patternProblem('-*', 'pilot')).toMatch(/not a valid name for a Moot/);
     expect(patternProblem('*', 'a'.repeat(63))).toBeUndefined();
-    expect(patternProblem('x*', 'a'.repeat(63))).toMatch(/not a valid namespace name/);
+    expect(patternProblem('x*', 'a'.repeat(63))).toMatch(/not a valid name for a Moot/);
   });
 });
 
@@ -126,14 +126,14 @@ describe('waitForNamespace', () => {
 
   it('gives up after its reads as a safety net, saying the operator has not made the namespace', async () => {
     const api = new Scripted({ [`GET ${ONE}`]: 404 });
-    await expect(waitForNamespace(api, 'team-a', { ...noPause, reads: 3 })).rejects.toThrow(/no namespace yet.*nothing was deployed/);
+    await expect(waitForNamespace(api, 'team-a', { ...noPause, reads: 3 })).rejects.toThrow(/not set up yet.*nothing was deployed/);
     expect(api.calls).toHaveLength(3);
   });
 
   it('names a refusal that carries no reason, and waits on the clock by default', async () => {
     const refused = new Scripted();
     refused.bodies[`GET ${ONE}`] = [made(undefined, [{ type: 'NamespaceAvailable', status: 'False' }])];
-    await expect(waitForNamespace(refused, 'team-a', noPause)).rejects.toThrow('cannot have its namespace: refused. Nothing');
+    await expect(waitForNamespace(refused, 'team-a', noPause)).rejects.toThrow('cannot be set up: refused. Nothing');
     const slow = new Scripted();
     slow.bodies[`GET ${ONE}`] = [made(), made('pilot')];
     expect(await waitForNamespace(slow, 'team-a', { intervalMs: 1 })).toBe('pilot');

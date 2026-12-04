@@ -76,7 +76,7 @@ export async function readMootByName(api: KubeTransport, name: string): Promise<
 /** What a person is told when the namespace's Moot is not there yet: nothing was sent anywhere. */
 export function mootBeingCreated(namespace: string): MootBeingCreatedError {
   return new MootBeingCreatedError(
-    `The Moot of namespace ${namespace} is being created, so CrewForge sent nothing. The operator makes it when a crew appears; try again in a moment.`,
+    `The Moot ${namespace} is being created, so CrewForge sent nothing. The operator makes it when a crew appears; try again in a moment.`,
   );
 }
 

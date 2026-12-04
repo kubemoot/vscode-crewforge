@@ -45,7 +45,7 @@ describe('who owns an object', () => {
   it('names the owner of a shared object: its crew, its release, its namespace, or the cluster', () => {
     expect(ownerOf(obj('Model', 'a', NS, {}, { 'kubemoot.ai/crew': 'other' }))).toBe('crew other');
     expect(ownerOf(obj('Model', 'a', NS, {}, { 'app.kubernetes.io/instance': 'x' }))).toBe('release x');
-    expect(ownerOf(obj('ModelServer', 'p', 'kubemoot'))).toBe('namespace kubemoot');
+    expect(ownerOf(obj('ModelServer', 'p', 'kubemoot'))).toBe('kubemoot');
     expect(ownerOf({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'consent-3' } })).toBe('the cluster');
   });
 
@@ -71,9 +71,9 @@ describe('Models', () => {
     expect(summary(items)).toEqual([
       'Model/bare|own|declared for this crew|found',
       'Model/mine|own|declared for this crew|found',
-      'Model/theirs|crew other|in the namespace, so the scheduler may bind it|found',
+      'Model/theirs|crew other|in the Moot, so the scheduler may bind it|found',
       'ModelServer/local|own|a Model runs on it|found',
-      'ModelServer/ollama|namespace kubemoot|a Model runs on it|found',
+      'ModelServer/ollama|kubemoot|a Model runs on it|found',
     ]);
   });
 
@@ -89,14 +89,14 @@ describe('Models', () => {
     );
     expect(summary(items)).toEqual([
       `ModelServer/local|own|${CATALOG_REASON}|found`,
-      `ModelServer/ollama-gpu|namespace kubemoot|${CATALOG_REASON}|found`,
-      `ModelServer/vllm-gpu|namespace kubemoot|${CATALOG_REASON}|found`,
+      `ModelServer/ollama-gpu|kubemoot|${CATALOG_REASON}|found`,
+      `ModelServer/vllm-gpu|kubemoot|${CATALOG_REASON}|found`,
     ]);
   });
 
   it('lists each catalog model server once for a crew in the system namespace, and nothing when none was read', () => {
     const servers = [obj('ModelServer', 'ollama-gpu', 'kubemoot')];
-    expect(summary(modelsOf(input(servers, { namespace: 'kubemoot' })))).toEqual([`ModelServer/ollama-gpu|namespace kubemoot|${CATALOG_REASON}|found`]);
+    expect(summary(modelsOf(input(servers, { namespace: 'kubemoot' })))).toEqual([`ModelServer/ollama-gpu|kubemoot|${CATALOG_REASON}|found`]);
     expect(modelsOf(input([]))).toEqual([]);
   });
 
@@ -125,7 +125,7 @@ describe('RAG sources', () => {
       ),
     );
     expect(summary(items)).toEqual([
-      'RAGSource/auto|namespace team-a|matched to k8s by its keywords|found',
+      'RAGSource/auto|team-a|matched to k8s by its keywords|found',
       'RAGSource/docs|own|named by k8s|found',
       'RAGSource/own-only|own|declared for this crew|found',
       'RAGSource/skill-docs|own|named by skill runbook; not found|missing',
@@ -153,11 +153,11 @@ describe('MCP infrastructure', () => {
     );
     expect(summary(items)).toEqual([
       "MCPGateway/a-gw|own|the agents' gateway|found",
-      'MCPGateway/b-gw|namespace team-a|another gateway in the namespace|found',
+      'MCPGateway/b-gw|team-a|another gateway in the Moot|found',
       'MCPQualityPolicy/cat-q|own|a gateway or catalog applies it; not found|missing',
       'MCPQualityPolicy/q|own|a gateway or catalog applies it|found',
-      'MCPCatalog/cat|namespace team-a|a gateway reads it|found',
-      'MCPServerReport/r-kube|namespace team-a|reports on a server the crew uses|found',
+      'MCPCatalog/cat|team-a|a gateway reads it|found',
+      'MCPServerReport/r-kube|team-a|reports on a server the crew uses|found',
     ]);
   });
 
@@ -200,8 +200,8 @@ describe('policies, notifications, fitness, and the operator', () => {
       ),
     );
     expect(summary(items)).toEqual([
-      'NotificationSink/all|namespace team-a|fires for every agent in the namespace|found',
-      'NotificationSink/mine|namespace team-a|fires for agents of this crew|found',
+      'NotificationSink/all|team-a|fires for every agent in the Moot|found',
+      'NotificationSink/mine|team-a|fires for agents of this crew|found',
       'NotificationSink/own-filtered|own|declared for this crew; its filter names other agents|found',
     ]);
   });

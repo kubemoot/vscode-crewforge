@@ -11,7 +11,7 @@ export function patternProblem(value: string, name?: string): string | undefined
   if (!/^[a-z0-9*-]+$/.test(v) || v.split('*').length !== 2) return 'The pattern holds lowercase letters, digits and hyphens, and exactly one *, which stands for the Moot\'s name.';
   if (name) {
     const result = v.replaceAll('*', name);
-    if (result.length > 63 || !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(result)) return `The pattern gives "${result}", which is not a valid namespace name.`;
+    if (result.length > 63 || !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(result)) return `The pattern gives "${result}", which is not a valid name for a Moot's space.`;
   }
   return undefined;
 }
@@ -68,7 +68,7 @@ export async function waitForNamespace(client: KubeTransport, name: string, opti
     if (refused) throw new Error(refusal(name, refused));
     await pause(intervalMs);
   }
-  throw new Error(`The Moot ${name} has no namespace yet: the operator has not made it. Check the operator and try again; nothing was deployed. A Moot left without a namespace can be removed with kubectl delete moot ${name}.`);
+  throw new Error(`The Moot ${name} is not set up yet: the operator has not finished it. Check the operator and try again; nothing was deployed. A Moot left unfinished can be removed with kubectl delete moot ${name}.`);
 }
 
 /** What a read Moot says of its namespace: the one it owns, or the condition that refuses it one. */
@@ -82,7 +82,7 @@ const sleep = (ms: number): Promise<void> => new Promise<void>((r) => setTimeout
 /** What the operator said when it refused the Moot its namespace. */
 function refusal(name: string, condition: MootCondition): string {
   const why = [condition.reason ?? 'refused', condition.message].filter(Boolean).join(': ');
-  return `The Moot ${name} cannot have its namespace: ${why}. Nothing was deployed. Remove the Moot with kubectl delete moot ${name}, or fix the pattern and make it again.`;
+  return `The Moot ${name} cannot be set up: ${why}. Nothing was deployed. Remove the Moot with kubectl delete moot ${name}, or fix the pattern and make it again.`;
 }
 
 /** The delete a Moot's removal sends: the Moot resource only; the operator removes its crews, data and namespace. */

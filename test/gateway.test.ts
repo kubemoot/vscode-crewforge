@@ -118,10 +118,10 @@ describe('explainGateway', () => {
 
   it('names the Moot door, as kmctl does', () => {
     const moot = where();
-    expect((explainGateway(refused(403), moot) as KubeError).message).toBe('The Moot door of namespace team-a refused your identity. Using a crew needs get on the Crew demo in team-a.');
-    expect((explainGateway(refused(401), moot) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept your Kubernetes token/);
-    expect((explainGateway(refused(401), where({ signedInAt: 'https://idp.test/dex' })) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept your sign-in at https:\/\/idp\.test\/dex/);
-    expect((explainGateway(refused(401), where({ serviceAccount: 'ops/op' })) as KubeError).message).toMatch(/^The Moot door of namespace team-a did not accept the token minted/);
+    expect((explainGateway(refused(403), moot) as KubeError).message).toBe('The Moot door of team-a refused your identity. Using a crew needs get on the Crew demo in team-a.');
+    expect((explainGateway(refused(401), moot) as KubeError).message).toMatch(/^The Moot door of team-a did not accept your Kubernetes token/);
+    expect((explainGateway(refused(401), where({ signedInAt: 'https://idp.test/dex' })) as KubeError).message).toMatch(/^The Moot door of team-a did not accept your sign-in at https:\/\/idp\.test\/dex/);
+    expect((explainGateway(refused(401), where({ serviceAccount: 'ops/op' })) as KubeError).message).toMatch(/^The Moot door of team-a did not accept the token minted/);
     expect((explainGateway(refused(404, '{"error":"conversation not found"}'), moot) as KubeError).message).toMatch(/^No conversation with that id that you may see on crew demo/);
   });
 
@@ -265,7 +265,7 @@ describe('GatewayClient', () => {
     open.push(() => gw.close());
     const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MootBeingCreatedError);
-    expect((err as Error).message).toMatch(/Moot of namespace team-a is being created, so CrewForge sent nothing/);
+    expect((err as Error).message).toMatch(/Moot team-a is being created, so CrewForge sent nothing/);
     expect(seen).toHaveLength(0);
     expect(tunnel.calls).toEqual([]);
     expect(api.calls.some((c) => c.includes('/services/') || c.includes('/pods'))).toBe(false);
@@ -310,7 +310,7 @@ describe('GatewayClient', () => {
     const err = await ask(gw, 'team-a', 'demo', 'hi').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(KubeError);
     expect((err as KubeError).message).not.toMatch(/port-forward/);
-    expect((err as KubeError).message).toMatch(/may not read the Moot of namespace team-a.*get on crews in team-a.*sent nothing|sent nothing.*get on crews in team-a/);
+    expect((err as KubeError).message).toMatch(/may not read the Moot team-a.*get on crews in team-a.*sent nothing|sent nothing.*get on crews in team-a/);
     expect(seen).toHaveLength(0);
     expect(tunnel.calls).toEqual([]);
     expect(api.calls.some((c) => c.includes('/services/') || c.includes('/pods'))).toBe(false);
@@ -388,7 +388,7 @@ describe('GatewayClient', () => {
     const gw = new GatewayClient(api, withToken(), 'team-a', 'demo', NONE, new Doors(api), { tunnel: () => new DirectTunnel(0) });
     await expect(gw.request('GET', '/x')).rejects.toThrow(/port-forward needs get on services, list on pods, and create on pods\/portforward in team-a/);
     api.responses.push(moot('http://moot-door.team-a.svc'), new KubeError('missing', 404));
-    await expect(gw.request('GET', '/x')).rejects.toThrow(/door Service moot-door is not in namespace team-a/);
+    await expect(gw.request('GET', '/x')).rejects.toThrow(/door Service moot-door is not in the Moot team-a/);
   });
 
   it('rejects a malformed service account setting before opening anything', async () => {

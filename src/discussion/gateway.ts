@@ -194,7 +194,7 @@ export function explainGateway(err: unknown, where: GatewayContext): unknown {
 
 /** The door as a noun phrase, as kmctl says it. */
 function doorName(where: GatewayContext): string {
-  return `The Moot door of namespace ${where.namespace}`;
+  return `The Moot door of ${where.namespace}`;
 }
 
 function refusalMessage(err: KubeError, where: GatewayContext): string | undefined {

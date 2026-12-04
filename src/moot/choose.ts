@@ -28,7 +28,7 @@ export async function askMootName(preset?: string): Promise<string | undefined> 
 export async function askNamespacePattern(name: string): Promise<string | undefined | null> {
   const value = await vscode.window.showInputBox({
     title: 'Namespace pattern (optional)',
-    prompt: `Names the Moot's namespace; the * stands for ${name}. Leave empty for the install's default, which is usually the Moot's name.`,
+    prompt: `Names the Moot's own space in the cluster (spec.namespacePattern); the * stands for ${name}. Leave empty for the install's default, which is usually the Moot's name.`,
     placeHolder: '*',
     validateInput: (v) => patternProblem(v, name),
   });
@@ -48,7 +48,7 @@ export async function promptNewMoot(connection: Connection, preset?: string): Pr
   const made = await createMoot(connection.client, name, pattern);
   const said = made.mootCreated ? `Created the Moot ${name}.` : `The Moot ${name} already exists; CrewForge left it as it is.`;
   void vscode.window.showInformationMessage(said);
-  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Waiting for the operator to make the namespace of ${name}...` }, () => waitForNamespace(connection.client, name));
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Waiting for the operator to set up the Moot ${name}...` }, () => waitForNamespace(connection.client, name));
 }
 
 /**
