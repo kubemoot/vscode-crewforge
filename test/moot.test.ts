@@ -198,6 +198,16 @@ describe('MootCommands', () => {
       expect(applied()).toEqual([]);
     });
 
+    it('accepts an edited manifest with no spec, a non-text pattern, or a sign-in with non-text fields only to refuse the last', async () => {
+      recorded.inputs.push('pilot', 'pilot');
+      recorded.infoAnswers.push('Apply', 'Apply');
+      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\n';
+      expect(await commands.newMoot()).toBe('pilot');
+      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\nspec:\n  namespacePattern: 5\n  door:\n    access:\n      oidc:\n        issuerURL: 7\n';
+      expect(await commands.newMoot()).toBeUndefined();
+      expect(recorded.errors.at(-1)).toMatch(/issuer|Enter/i);
+    });
+
     it('accepts an edited manifest that sets a valid sign-in', async () => {
       recorded.inputs.push('pilot');
       recorded.infoAnswers.push('Apply');

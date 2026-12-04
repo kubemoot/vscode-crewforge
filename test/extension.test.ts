@@ -432,6 +432,13 @@ describe('the inner loop in the extension', () => {
     expect(recorded.errors).toEqual([]);
   });
 
+  it('opens text as a read-only document, and ignores a call without text', async () => {
+    await run('crewforge.openText', { path: '/a/b.md', text: 'hello', language: 'markdown' });
+    expect(recorded.shownDocuments).toEqual(['crewforge-live:/a/b.md (markdown)']);
+    await run('crewforge.openText');
+    expect(recorded.shownDocuments).toHaveLength(1);
+  });
+
   it('Copy Name puts the name of a leaf row on the clipboard, and does nothing for a row without one', async () => {
     await run('crewforge.copyName', { kind: 'member', crew: {}, view: { label: 'demo-coordinator' } });
     expect(recorded.clipboard).toEqual(['demo-coordinator']);
