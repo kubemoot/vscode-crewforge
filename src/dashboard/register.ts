@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ObjectRef } from '../views/crewDetailsTree';
 import { dashboardBase, namespaceScope, type Connection } from '../connection';
 import { checkName } from '../k8s/paths';
 import { ConnectionStatus, showConnectionInfo } from '../connectionInfo';
@@ -99,8 +100,9 @@ export class Dashboards implements vscode.Disposable {
 
   /** The object a row stands for, with the crew's source when one is open. */
   private objectAt(node?: SourceNode | CrewNode): { target: ObjectTarget; entry?: SourceEntry; crew?: CrewSummary } | undefined {
-    if (node?.kind === 'member' && node.view.ref) {
-      const { ref, status, description, tooltip } = node.view;
+    if (node?.kind === 'member' && (node.view.ref ?? node.view.missing)) {
+      const { status, description, tooltip } = node.view;
+      const ref = (node.view.ref ?? node.view.missing) as ObjectRef;
       return { target: { kind: ref.kind, name: ref.name, namespace: ref.namespace, status, description, detail: tooltip }, crew: node.crew, entry: sourceForCrew(node.crew, this.parts.sources.known) };
     }
     if (node?.kind === 'declared' && node.item.object) {
@@ -429,7 +431,7 @@ class ObjectDashboard implements PageModel {
   }
 
   title(): string {
-    return this.at.target.name;
+    return `${this.at.target.kind}: ${this.at.target.name}`;
   }
 
   async render(): Promise<string> {

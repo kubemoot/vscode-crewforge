@@ -242,7 +242,6 @@ export class ChatPanel {
     export: () => this.export(),
     rename: () => this.rename(),
     delete: () => this.deleteConversation(),
-    openDashboard: () => openDashboard(),
     openAgentSource: (m) => this.openAgentSource(m.agent),
     openTurnInDashboard: (m) => this.openTurnInDashboard(m.index),
   };
@@ -452,7 +451,8 @@ export class ChatPanel {
   /** The event stream ended for good. A gateway without it (404) is an older one and stays quiet; anything else is said once. */
   private eventsEnded(err: unknown): void {
     if (err instanceof KubeError && err.status === 404) return;
-    void vscode.window.showWarningMessage(`CrewForge stopped listening for new activity in ${this.crew.name}: ${errorText(err)} Reopen the chat to listen again.`);
+    this.stoppedListening = errorText(err);
+    void this.post(this.session.view);
   }
 
   private async copyMessage(index: number): Promise<void> {
@@ -509,6 +509,8 @@ export class ChatPanel {
   private crewsOf = new Map<string, string[]>();
   /** The crew's availability, once read; undefined when there is no way to read it. */
   private availability?: CrewAvailability;
+  /** Why the event stream ended for good, said in the page instead of a notification. */
+  private stoppedListening?: string;
   private readAvailability?: () => Promise<void>;
   private availabilityTimer?: ReturnType<typeof setInterval>;
   /** Whether the last posted view had a turn running, to read the availability again when it ends. */
@@ -610,6 +612,7 @@ export class ChatPanel {
       links,
       availability: this.availability,
       identity: this.identityView,
+      stoppedListening: this.stoppedListening,
       fresh: [...this.fresh],
       states: Object.fromEntries(this.states),
       queued: Object.fromEntries(this.queued),
@@ -651,7 +654,7 @@ export class ChatPanel {
   <aside class="discussion-sidebar" id="sidebar">
     <div class="sidebar-header"><h2${tipAttrs(CHAT_TEXT.conversationsHeading)}>Conversations</h2>${iconButton('new-chat-btn', 'new', CHAT.newConversation, '+')}</div>
     <div class="discussion-list" id="history"></div>
-    <footer class="sidebar-footer"><p class="powered-by"${tipAttrs(CHAT_TEXT.powered)}>Powered by <a href="#" id="dashboard" ${iconAttrs(CHAT.openDashboard)}>Kubemoot</a></p></footer>
+
   </aside>
   <div class="sidebar-resizer" id="resizer" role="separator" aria-orientation="vertical" tabindex="0"${iconAttrs(CHAT.resizer)}></div>
   <div class="chat-container">
@@ -714,14 +717,4 @@ function panelKey(context: string, crew: Pick<CrewSummary, 'namespace' | 'name'>
 export function dashboardThreadUrl(base: string, crew: Pick<CrewSummary, 'namespace' | 'name'>, threadId: string): string {
   const query = new URLSearchParams({ thread: threadId, namespace: crew.namespace, crew: crew.name });
   return `${trimEnd(base, '/')}/discussions?${query.toString()}`;
-}
-
-/** Opens the Kubemoot dashboard in the default browser, or the setting that names it when unset. */
-async function openDashboard(): Promise<void> {
-  const url = dashboardUrl();
-  if (url) {
-    await vscode.env.openExternal(vscode.Uri.parse(url));
-    return;
-  }
-  await vscode.commands.executeCommand('workbench.action.openSettings', 'crewforge.dashboardUrl');
 }

@@ -311,13 +311,21 @@ describe("a leaf object's page", () => {
   const member = (): never => ({ kind: 'member', crew: liveCrew(), view: { label: 'demo-coordinator', status: 'Ready', description: 'coordinator · reasoning', tooltip: 'Agent demo-coordinator\nRole: coordinator', icon: 'x', ref: { kind: 'Agent', name: 'demo-coordinator', namespace: NS } } }) as never;
   const shown = (panel: FakePanel) => (panel.webview.posted.filter((m) => (m as { type: string }).type === 'render').at(-1) as { html: string }).html;
 
+  it('opens a page that says a listed object is missing', async () => {
+    const missing = { kind: 'member', crew: liveCrew(), view: { label: 'gone', status: 'Missing', description: 'PromptModule', tooltip: 'PromptModule gone\nWhy it is listed: an agent names it', icon: 'warning', missing: { kind: 'PromptModule', name: 'gone', namespace: 'crew-demo' } } } as never;
+    new Dashboards(parts).openObject(missing);
+    const [panel] = recorded.panels;
+    expect(panel.title).toBe('PromptModule: gone');
+    expect(await body(panel)).toContain('PromptModule gone is missing');
+  });
+
   it('opens from a member row, shows the dropped facts, and its tabs and actions work', async () => {
     const dashboards = new Dashboards(parts);
     expect(dashboards.openObject()).toBeUndefined();
     expect(dashboards.openObject({ kind: 'crew', crew: liveCrew() } as never)).toBeUndefined();
     dashboards.openObject(member());
     dashboards.openObject(member());
-    expect(recorded.panels.filter((p) => p.title === 'demo-coordinator')).toHaveLength(1);
+    expect(recorded.panels.filter((p) => p.title === 'Agent: demo-coordinator')).toHaveLength(1);
     const [panel] = recorded.panels;
     expect(await body(panel)).toContain('coordinator · reasoning');
     for (const tab of ['source', 'live', 'runtime', 'diff']) {

@@ -36,6 +36,8 @@ export interface MemberView {
   tool?: { info: ToolInfo; catalog?: ToolCatalog };
   /** Set when the object is not the crew's own. */
   shared?: boolean;
+  /** Set on a listed object the cluster does not have; its page says it is missing. */
+  missing?: ObjectRef;
   /** Set on a deployed fitness scenario; it can be run. */
   scenario?: DeployedScenario;
   /** Set on a fitness run; it can be paused, resumed, or stopped while it runs. */
@@ -202,7 +204,7 @@ export function memberItem(node: Extract<DetailNode, { kind: 'member' }>): vscod
   item.contextValue = memberContext(view);
   if (view.tool) item.command = { command: 'crewforge.showToolDetails', title: 'Show Tool Details', arguments: [node] };
   else if (view.scenario) item.command = { command: 'crewforge.showDeployedScenario', title: 'Show Scenario', arguments: [node] };
-  else if (view.ref) item.command = { command: 'crewforge.openObjectPage', title: 'Open', arguments: [node] };
+  else if (view.ref ?? view.missing) item.command = { command: 'crewforge.openObjectPage', title: 'Open', arguments: [node] };
   return item;
 }
 
@@ -230,6 +232,7 @@ export function relatedView(r: Related): MemberView {
     tooltip: lines(`${r.kind} ${r.namespace ? r.namespace + '/' : ''}${r.name}`, `Why it is listed: ${r.reason}`, ...facts.lines, shared && sharedLine(r.sharedBy as string)),
     ...icon,
     ref: r.object ? { kind: r.kind, name: r.name, namespace: r.namespace ?? '' } : undefined,
+    missing: r.object ? undefined : { kind: r.kind, name: r.name, namespace: r.namespace ?? '' },
     shared,
   };
 }
@@ -284,7 +287,7 @@ function readyWord(ready: boolean | undefined): string | undefined {
 }
 
 export function serverView(crew: CrewSummary, s: McpServerInfo): MemberView {
-  if (!s.object) return { label: s.name, status: 'Missing', description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground' };
+  if (!s.object) return { label: s.name, status: 'Missing', description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'MCPServer', s.name) };
   const tools = s.toolCount === undefined ? undefined : `${s.toolCount} tools`;
   const state = readyWord(s.ready);
   return {

@@ -204,7 +204,8 @@ describe('LiveFitness', () => {
     const { live } = make();
     await live.show(member(scenarioView(scenario)));
     await live.show(undefined);
-    expect(recorded.shownDocuments).toEqual(['DESCRIPTION pods']);
+    expect(recorded.shownDocuments).toEqual([]);
+    expect(recorded.executed).toEqual([{ id: 'crewforge.openText', args: [{ path: `/${crew.namespace}/${crew.name}/scenarios/${scenario.name}.md`, text: 'DESCRIPTION pods', language: 'markdown' }] }]);
   });
 
   it('pauses, resumes, and stops a run, then refreshes; ignores a leaf without one', async () => {

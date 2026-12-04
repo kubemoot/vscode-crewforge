@@ -82,8 +82,8 @@ export class FitnessCommands {
 
   async showRun(node?: SourceNode): Promise<void> {
     if (node?.kind !== 'run') return;
-    const document = await vscode.workspace.openTextDocument({ content: runReport(node.run), language: 'markdown' });
-    await vscode.window.showTextDocument(document, { preview: true });
+    const { run } = node;
+    await vscode.commands.executeCommand('crewforge.openText', { path: `/${run.namespace}/${run.crew}/runs/${run.name}.md`, text: runReport(run), language: 'markdown' });
   }
 
   private async confirmBusy(runs: string[]): Promise<boolean> {

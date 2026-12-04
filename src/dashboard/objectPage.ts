@@ -65,7 +65,8 @@ export function renderObjectOverview(v: ObjectView): string {
     ['Summary', t.description],
   ];
   const account = t.detail.split('\n').filter(Boolean).map((line) => `<p>${escape(line)}</p>`).join('');
-  return `${section('Details', facts(rows))}${section('About', account || note('Nothing more is known about this object.'))}`;
+  const gone = t.status === 'Missing' ? note(`${t.kind} ${t.name} is missing: the crew refers to it, and the cluster does not have it.`) : '';
+  return `${gone}${section('Details', facts(rows))}${section('About', account || note('Nothing more is known about this object.'))}`;
 }
 
 /** The Source tab: the objects the source renders under this kind and name, each opening its file. */

@@ -127,10 +127,6 @@ els.exportBtn.addEventListener('click', () => vscode.postMessage({ type: 'export
 els.rename.addEventListener('click', () => vscode.postMessage({ type: 'rename' }));
 els.deleteBtn.addEventListener('click', () => vscode.postMessage({ type: 'delete' }));
 for (const { action, el } of els.convButtons) el.addEventListener('click', () => vscode.postMessage({ type: 'conversationAction', action }));
-$('dashboard').addEventListener('click', (e) => {
-  e.preventDefault();
-  vscode.postMessage({ type: 'openDashboard' });
-});
 // A menu closes when an entry is chosen, when the page is clicked elsewhere, and on Escape.
 document.addEventListener('click', (e) => {
   const target = e.target as HTMLElement;
@@ -210,13 +206,18 @@ function inputState(): { stop: boolean; canSend: boolean; note?: string } {
   const availability = state?.availability;
   if (availability && availability.state !== 'ready') return { stop: false, canSend: false, note: availability.reason };
   const ahead = queuedAhead();
-  return { stop: false, canSend: els.input.value.trim() !== '', note: ahead === undefined ? freshNote() : queueNote(ahead) };
+  return { stop: false, canSend: els.input.value.trim() !== '', note: ahead === undefined ? (freshNote() ?? stoppedNote()) : queueNote(ahead) };
 }
 
 /** Says why a question cannot be sent yet when the crew checks who is asking and this person has not signed in. */
 function signInNote(): string | undefined {
   const identity = state?.identity;
   return identity?.mode === 'oidc' && !identity.signedIn ? 'This crew checks who is asking. Sign in to ask it.' : undefined;
+}
+
+/** Says so when the page stopped listening for new activity, which the crew's conversations would otherwise show by themselves. */
+function stoppedNote(): string | undefined {
+  return state?.stoppedListening ? `Stopped listening for new activity: ${state.stoppedListening} Reopen the chat to listen again.` : undefined;
 }
 
 /** How many questions wait ahead of the question of the conversation shown, when the crew says it waits in its queue. */
