@@ -2,7 +2,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Connection } from '../src/connection';
-import { connectionLines, ConnectionStatus, findKubemoot, imageTag, readConnectionInfo, showConnectionInfo, statusText, type ConnectionInfo } from '../src/connectionInfo';
+import { connectionLines, ConnectionStatus, KubeconfigWatch, findKubemoot, imageTag, readConnectionInfo, showConnectionInfo, statusText, type ConnectionInfo } from '../src/connectionInfo';
 import { ConnectionError, KubeError, type KubeTransport } from '../src/k8s/request';
 import { recorded, resetFake } from './vscodeFake';
 
@@ -130,6 +130,41 @@ describe('the connection status bar item', () => {
     expect(item.tooltip).toContain('Kubemoot 0.46.0-rc.3');
     status.dispose();
     expect(item.visible).toBe(false);
+  });
+
+  it('follows the context and reachability: a switched context shows its name, an unreachable one a warning state', async () => {
+    let now = connection();
+    const status = new ConnectionStatus(() => now, '0.14.0');
+    const [item] = recorded.statusBarItems;
+    await status.update();
+    expect(item.text).toBe('$(plug) lab (lab.yaml)');
+    expect((item as { backgroundColor?: unknown }).backgroundColor).toBeUndefined();
+    now = { ...connection(), context: 'other' };
+    await status.update();
+    expect(item.text).toContain('other');
+    cluster.failures.set('/version', new KubeError('connect ECONNREFUSED', 0));
+    await status.update();
+    expect(item.text).toContain('no connection');
+    expect((item as { backgroundColor?: { id: string } }).backgroundColor).toMatchObject({ id: 'statusBarItem.warningBackground' });
+    status.dispose();
+  });
+
+  it('redraws when a kubeconfig file is created, changed or deleted, watches each file, and starts over on watch', () => {
+    let changes = 0;
+    const watch = new KubeconfigWatch(() => changes++);
+    const before = recorded.watchers.length;
+    watch.watch(['/h/.kube/a', '/h/.kube/b'].join(path.delimiter));
+    const mine = recorded.watchers.slice(before);
+    expect(mine).toHaveLength(2);
+    mine[0].created.fire({} as never);
+    mine[0].changed.fire({} as never);
+    mine[1].deleted.fire({} as never);
+    expect(changes).toBe(3);
+    watch.watch('/h/.kube/c');
+    expect(mine.every((w) => w.disposed)).toBe(true);
+    expect(recorded.watchers.slice(before)).toHaveLength(3);
+    watch.dispose();
+    expect(recorded.watchers.at(-1)!.disposed).toBe(true);
   });
 
   it('shows the details in a quick pick, and copies them for a bug report', async () => {

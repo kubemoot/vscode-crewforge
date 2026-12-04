@@ -128,7 +128,7 @@ describe('MemoryDashboard', () => {
     await page.actions.exportZip();
     const target = path.join(dir, exportFileName('demo'));
     expect(fs.readFileSync(target).equals(zip)).toBe(true);
-    expect(recorded.info.at(-1)).toContain(target);
+    expect(recorded.said.at(-1)).toContain(target);
     await page.actions.exportZip();
     expect(recorded.errors.at(-1)).toMatch(/already exists/);
   });

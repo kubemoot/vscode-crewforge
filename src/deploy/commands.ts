@@ -17,6 +17,7 @@ import { Deployer, isDeployable, KubeTools, type DeployChannel, type DeployReque
 import { channelOptions, ownershipWarnings, releaseOf, type ChannelOption } from './plan';
 import { pickSource } from '../views/pickSource';
 import { readTarget } from './target';
+import { said } from '../views/said';
 
 const CHANNEL_LABELS: Record<Channel, string> = {
   helm: 'Helm: helm upgrade --install',
@@ -58,7 +59,7 @@ export class DeployCommands {
     if (!deployment.linked && !(await confirm([notLinked(deployment)], 'Update anyway'))) return;
     const only = deployment.channel === 'bundle' && node.drift ? new Set(node.drift.filter((d) => d.state === 'changed' || d.state === 'missing').map((d) => keyOf(d.kind, d.name))) : undefined;
     if (only?.size === 0) {
-      void vscode.window.showInformationMessage(`${deployment.crew.name} in ${deployment.namespace} already matches its source.`);
+      said(`${deployment.crew.name} in ${deployment.namespace} already matches its source.`);
       return;
     }
     const identity = await identify(entry.source, this.deps.exec);
@@ -149,7 +150,7 @@ export class DeployCommands {
     try {
       const text = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, action);
       if (text) this.output.appendLine(text);
-      if (announce) void vscode.window.showInformationMessage(`${title}: done. The operator reconciles it now.`);
+      if (announce) said(`${title}: done. The operator reconciles it now.`);
     } catch (err) {
       this.output.appendLine(errorText(err));
       this.output.show(true);

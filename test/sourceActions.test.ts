@@ -244,7 +244,7 @@ describe('SourceActions.deleteSource', () => {
     expect(recorded.trashed).toEqual([`${root} (trash)`]);
     expect(fs.existsSync(root)).toBe(false);
     expect(sources.reload).toHaveBeenCalledTimes(1);
-    expect(recorded.info).toEqual([`Moved ${root} to the trash.`]);
+    expect(recorded.said).toEqual([`Moved ${root} to the trash.`]);
   });
 
   it('keeps the folder when the confirmation is dismissed, and does nothing for a message row', async () => {
@@ -289,7 +289,7 @@ describe('SourceActions.deleteSource', () => {
     recorded.warningAnswers.push('Move to Trash', 'Delete Permanently');
     await actions.deleteSource({ kind: 'source', entry: entryAt(root) });
     expect(fs.existsSync(root)).toBe(false);
-    expect(recorded.info.at(-1)).toBe(`Deleted ${root} permanently.`);
+    expect(recorded.said.at(-1)).toBe(`Deleted ${root} permanently.`);
   });
 
   it('refuses a workspace folder or a folder that holds another source', async () => {
@@ -359,7 +359,7 @@ describe('SourceActions.rename', () => {
     expect(fs.existsSync(moved)).toBe(true);
     expect(crewOf(objectsIn(moved))?.metadata.name).toBe('lab');
     expect(sources.reload).toHaveBeenCalledTimes(1);
-    expect(recorded.info).toEqual([`Renamed crew test to lab in 8 files and its folder to ${moved}. Redeploy to deploy it as lab.`]);
+    expect(recorded.said).toEqual([`Renamed crew test to lab in 8 files and its folder to ${moved}. Redeploy to deploy it as lab.`]);
   });
 
   it('keeps the folder when its name is not the crew name or the new name is taken', async () => {
@@ -369,7 +369,7 @@ describe('SourceActions.rename', () => {
     recorded.inputs.push(' lab ');
     await renameKubernetesName(actions, entryAt(root));
     expect(fs.existsSync(root)).toBe(true);
-    expect(recorded.info[0]).toBe('Renamed crew test to lab in 8 files. Redeploy to deploy it as lab.');
+    expect(recorded.said[0]).toBe('Renamed crew test to lab in 8 files. Redeploy to deploy it as lab.');
   });
 
   it('renames a bundle and the fitness folder beside it', async () => {
@@ -382,13 +382,13 @@ describe('SourceActions.rename', () => {
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(bundle, 'bundle'));
     expect(fs.readFileSync(path.join(work, 'demo', 'fitness', 'suite.yaml'), 'utf8')).toBe('spec:\n  crewRef: lab\n');
-    expect(recorded.info[0]).toBe('Renamed crew test to lab in 2 files. Redeploy to deploy it as lab.');
+    expect(recorded.said[0]).toBe('Renamed crew test to lab in 2 files. Redeploy to deploy it as lab.');
     const lonely = path.join(work, 'solo');
     fs.mkdirSync(lonely);
     fs.writeFileSync(path.join(lonely, 'crew.yaml'), 'name: test\n');
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(lonely, 'bundle'));
-    expect(recorded.info[1]).toBe('Renamed crew test to lab in 1 file. Redeploy to deploy it as lab.');
+    expect(recorded.said[1]).toBe('Renamed crew test to lab in 1 file. Redeploy to deploy it as lab.');
   });
 
   it('refuses while a file of the crew is unsaved, and keeps a workspace folder in place', async () => {
@@ -409,7 +409,7 @@ describe('SourceActions.rename', () => {
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
     expect(fs.existsSync(root)).toBe(true);
-    expect(recorded.info[0]).toBe('Renamed crew test to lab in 8 files. Redeploy to deploy it as lab.');
+    expect(recorded.said[0]).toBe('Renamed crew test to lab in 8 files. Redeploy to deploy it as lab.');
   });
 
   it('says what it renamed when the folder cannot move, and reloads anyway', async () => {
@@ -493,7 +493,7 @@ describe('SourceActions.rename, the display name', () => {
     expect(crew.metadata.annotations).toEqual({ 'kubemoot.ai/manage-namespace': 'true', 'kubemoot.ai/display-name': 'Help Desk Guide' });
     expect(fs.readFileSync(path.join(root, 'Chart.yaml'), 'utf8')).toContain('  kubemoot.ai/display-name: "Help Desk Guide"\n');
     expect(annotated).toEqual(['crew-test/test {"kubemoot.ai/display-name":"Help Desk Guide"}']);
-    expect(recorded.info).toEqual([
+    expect(recorded.said).toEqual([
       'Changed the display name of test to "Help Desk Guide" in crew.yaml and Chart.yaml. The deployed crew in crew-test shows it now, without a redeploy. Flux deploys team-b from git: commit and push the change.',
     ]);
     expect(sources.reload).toHaveBeenCalledTimes(1);
@@ -515,7 +515,7 @@ describe('SourceActions.rename, the display name', () => {
     recorded.inputs.push('Bundle {{ Crew }}');
     await renameDisplayName(actions, entry);
     expect(fs.readFileSync(file, 'utf8')).toBe('apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: test\n  annotations:\n    kubemoot.ai/display-name: "Bundle {{ Crew }}"\n');
-    expect(recorded.info).toEqual(['Changed the display name of test to "Bundle {{ Crew }}" in crew.yaml.']);
+    expect(recorded.said).toEqual(['Changed the display name of test to "Bundle {{ Crew }}" in crew.yaml.']);
     expect(annotated).toEqual([]);
   });
 
@@ -546,7 +546,7 @@ describe('SourceActions.rename, the display name', () => {
     const crew = crewOf(objectsIn(moved))!;
     expect(crew.metadata.name).toBe('lab');
     expect(crew.metadata.annotations?.['kubemoot.ai/display-name']).toBe('lab');
-    expect(recorded.info[0]).toBe(`Renamed crew test to lab in 8 files and its folder to ${moved}. Redeploy to deploy it as lab.`);
+    expect(recorded.said[0]).toBe(`Renamed crew test to lab in 8 files and its folder to ${moved}. Redeploy to deploy it as lab.`);
     const kept = copyScaffold();
     const keptCrew = path.join(kept, 'templates', 'crew.yaml');
     fs.writeFileSync(keptCrew, fs.readFileSync(keptCrew, 'utf8').replace('display-name: "test"', 'display-name: "Test Crew"'));

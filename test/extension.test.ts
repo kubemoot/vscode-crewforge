@@ -390,7 +390,7 @@ describe('the inner loop in the extension', () => {
   it('lints a bundle source from its node, without helm', async () => {
     const source = await loadBundle();
     await run('crewforge.lintCrew', source);
-    expect(recorded.info.at(-1)).toMatch(/^Lint: demo has /);
+    expect(recorded.said.at(-1)).toMatch(/^Lint: demo has /);
   });
 
   it('asks for the Moot on the first deploy, and says when the crew is not deployed for Ask and Run Fitness', async () => {
@@ -515,7 +515,7 @@ describe('the Moot, Crew Sources and run commands of the rework', () => {
     expect(source.kind).toBe('source');
     await run('crewforge.removeFromList', source);
     expect(workspaceState.get('crewforge.crewSources')).toEqual([]);
-    expect(recorded.info.at(-1)).toContain('Its files are kept');
+    expect(recorded.said.at(-1)).toContain('Its files are kept');
     expect(recorded.trashed).toEqual([]);
   });
 

@@ -12,10 +12,10 @@ import { canAnswer } from '../k8s/crewState';
 import { channelOf } from '../source/deployments';
 import { discoverKinds, type KubemootKind } from '../source/live';
 import { mootContext } from '../actionModel';
-import { bucketTools, memberItem, membersOf, readyIcon, sectionItem, sectionsOf, toolBucketItem, toolServerItem, toolsOfServer, type DetailNode } from './crewDetailsTree';
+import { bucketTools, leafKind, memberItem, membersOf, readyIcon, sectionItem, sectionsOf, toolBucketItem, toolServerItem, toolsOfServer, type DetailNode } from './crewDetailsTree';
 import { errorDetail, errorItems, errorLabel, errorText, type MessageNode } from './errors';
 import { ReadingNotice } from './readingNotice';
-import { crewDescription, crewTooltip, groupByNamespace, mootDescription, mootTooltip, sortCrews, type NamespaceGroup } from './treeModel';
+import { finishRow, crewDescription, crewTooltip, groupByNamespace, mootDescription, mootTooltip, sortCrews, type NamespaceGroup } from './treeModel';
 import { withDeadline } from './deadline';
 
 export type CrewNode =
@@ -135,6 +135,10 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   }
 
   getTreeItem(node: CrewNode): vscode.TreeItem {
+    return finishRow(this.rowOf(node), crewKind(node));
+  }
+
+  private rowOf(node: CrewNode): vscode.TreeItem {
     switch (node.kind) {
       case 'namespace':
         return namespaceItem(node.group);
@@ -271,4 +275,12 @@ function crewItem(crew: CrewSummary, row: CrewRow): vscode.TreeItem {
   item.iconPath = new vscode.ThemeIcon(icon, color ? new vscode.ThemeColor(color) : undefined);
   item.command = { command: 'crewforge.openCrewDashboard', title: 'Open', arguments: [{ kind: 'crew', crew }] };
   return item;
+}
+
+const CREW_KINDS: Partial<Record<CrewNode['kind'], string>> = { namespace: 'Moot', crew: 'Crew', section: 'Group', toolServer: 'MCP server', toolBucket: 'Tools' };
+
+/** What a row of the Moots view is, in the word its hover carries; none for a message, which keeps its own text. */
+export function crewKind(node: CrewNode): string | undefined {
+  if (node.kind === 'member') return node.view.ref?.kind ?? node.view.missing?.kind ?? leafKind(node.view);
+  return CREW_KINDS[node.kind];
 }

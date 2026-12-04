@@ -157,6 +157,7 @@ export class ConnectionStatus implements vscode.Disposable {
     const info = await readConnectionInfo(this.connect, this.crewforge);
     this.latest = info;
     this.item.text = statusText(info);
+    this.item.backgroundColor = info.unreachable ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     this.item.name = 'CrewForge connection';
     this.item.tooltip = [STATUS_TIPS.connection, '', ...connectionLines(info), '', 'Click to select the Kubernetes context.'].join('\n');
     this.item.show();
@@ -165,6 +166,33 @@ export class ConnectionStatus implements vscode.Disposable {
 
   dispose(): void {
     this.item.dispose();
+  }
+}
+
+/**
+ * Calls `changed` when a kubeconfig file is created, changed or deleted, so the status bar and the views follow a
+ * context switched outside CrewForge (kubectx, kubectl config use-context). `watch` makes the watchers for the files again,
+ * as after the setting that names the kubeconfig changes.
+ */
+export class KubeconfigWatch implements vscode.Disposable {
+  private watchers: vscode.FileSystemWatcher[] = [];
+
+  constructor(private readonly changed: () => void) {}
+
+  watch(source: string): void {
+    this.dispose();
+    for (const file of source.split(path.delimiter).filter((f) => f.length > 0)) {
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.dirname(file)), path.basename(file)));
+      watcher.onDidCreate(this.changed);
+      watcher.onDidChange(this.changed);
+      watcher.onDidDelete(this.changed);
+      this.watchers.push(watcher);
+    }
+  }
+
+  dispose(): void {
+    for (const w of this.watchers) w.dispose();
+    this.watchers = [];
   }
 }
 

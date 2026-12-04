@@ -12,7 +12,7 @@ import { locationOf } from '../source/render';
 import { sourceOf, sourceTitle, type SourceEntry, type SourceService } from '../source/service';
 import { errorItems, errorText, type MessageNode } from './errors';
 import { ReadingNotice } from './readingNotice';
-import { rowTip } from './treeModel';
+import { finishRow, rowTip } from './treeModel';
 
 export type SourceNode =
   | { kind: 'source'; entry: SourceEntry }
@@ -168,6 +168,10 @@ export class SourceTreeProvider implements vscode.TreeDataProvider<SourceNode> {
   }
 
   getTreeItem(node: SourceNode): vscode.TreeItem {
+    return finishRow(this.rowOf(node), sourceKind(node));
+  }
+
+  private rowOf(node: SourceNode): vscode.TreeItem {
     switch (node.kind) {
       case 'source':
         return sourceItem(node, this.stateOf(node.entry.source.root), this.sourceBusy(node.entry));
@@ -432,4 +436,26 @@ function messageItem(node: Extract<SourceNode, { kind: 'message' }>): vscode.Tre
 /** A failure as tree items: see errorItems; the file and line it points at, if any, open on a click. */
 function errorNodes(err: unknown, at = locationOf(err)): SourceNode[] {
   return errorItems(err, at);
+}
+
+/** What a row of Crew Sources is, in the word its hover carries; none for a message, which keeps its own text. */
+export function sourceKind(node: SourceNode): string | undefined {
+  switch (node.kind) {
+    case 'source':
+      return 'Crew source';
+    case 'deployment':
+      return 'Deployment';
+    case 'resource':
+      return node.drift.kind;
+    case 'fitness':
+      return 'Fitness';
+    case 'run':
+      return 'Fitness run';
+    case 'declSection':
+      return 'Group';
+    case 'declared':
+      return node.item.object?.kind ?? 'Scenario';
+    default:
+      return undefined;
+  }
 }

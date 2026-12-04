@@ -202,6 +202,8 @@ export const recorded = {
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   executed: [] as { id: string; args: unknown[] }[],
   info: [] as string[],
+  /** What was said in the status bar instead of a notification. */
+  said: [] as string[],
   /** The detail text of each information message that had one. */
   infoDetails: [] as string[],
   /** The detail text of each warning that had one. */
@@ -283,6 +285,7 @@ export function resetFake(): void {
   recorded.commands.clear();
   recorded.executed = [];
   recorded.info = [];
+  recorded.said = [];
   recorded.infoDetails = [];
   recorded.warningDetails = [];
   recorded.inputTitles = [];
@@ -463,6 +466,10 @@ export const window = {
     const view = new FakeTreeView(id, options);
     recorded.treeViews.push(view);
     return view;
+  },
+  setStatusBarMessage(text: string) {
+    recorded.said.push(text);
+    return { dispose() {} };
   },
   showInformationMessage(message: string, ...actions: unknown[]) {
     recorded.info.push(message);
