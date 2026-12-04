@@ -282,6 +282,8 @@ describe('writing the changelog in each packaging path', () => {
       pack: 'Test and package at the final version',
       write: 'scripts/changelog.sh "${FINAL_TAG#v}" > CHANGELOG.md',
       lib: 'release-actions/setup',
+      // Publish Release reads the commit's Staging status before it publishes.
+      tokenHolders: ['Require a green Staging run on the candidate commit', 'Write the changelog'],
     },
   ];
   const writeStep = 'Write the changelog';
@@ -304,11 +306,11 @@ describe('writing the changelog in each packaging path', () => {
     expect(lastCheckout).toBeGreaterThanOrEqual(0);
   });
 
-  it.each(paths)('$workflow gives the GitHub token to the changelog step only', ({ workflow, job }) => {
+  it.each(paths)('$workflow gives the GitHub token only to the steps that need it', ({ workflow, job, tokenHolders }) => {
     const steps = stepsOf(workflow, job);
     expect(steps[indexOf(steps, writeStep)].env?.GH_TOKEN).toBe('${{ github.token }}');
     const holders = steps.filter((s) => JSON.stringify(s.env ?? {}).includes('GH_TOKEN')).map((s) => s.name);
-    expect(holders).toEqual([writeStep]);
+    expect(holders).toEqual(tokenHolders ?? [writeStep]);
     const permissions = (load(read(`.github/workflows/${workflow}`)) as { jobs: Record<string, { permissions?: Record<string, string> }> })
       .jobs[job].permissions;
     expect(['read', 'write']).toContain(permissions?.contents);
