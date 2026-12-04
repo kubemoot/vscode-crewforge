@@ -5,6 +5,13 @@ Kubemoot repositories, in the
 [Community section of kubemoot.org](https://kubemoot.org/docs/community/). To build, test,
 and run CrewForge from source, see the Develop section of the [README](README.md).
 
+## Verify before you push
+
+`npm run verify` runs what CI's short gate runs: the brand-copy check, the staging script
+tests, typecheck, lint and the unit tests with coverage thresholds (run `npm ci` once first). A pre-push hook runs it
+for you; enable it once per clone with `pre-commit install --hook-type pre-push` (install
+[pre-commit](https://pre-commit.com) with `pipx install pre-commit`). CI stays the authority.
+
 ## Sign your commits
 
 Every commit carries a Developer Certificate of Origin sign-off. Add it with
