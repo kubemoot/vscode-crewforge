@@ -57,7 +57,7 @@ describe('CrewForge webviews in a real VS Code', () => {
     await pageShows(api, key, ['Crew (1)', '02-crew.yaml']);
     await api.press(key, 'tab', 'live');
     await pageShows(api, key, ['Normalized:', 'demo']);
-    await api.press(key, 'raw');
+    await api.press(key, 'format', 'yaml:raw');
     await pageShows(api, key, ['Raw:']);
     await api.press(key, 'tab', 'diff');
     await pageShows(api, key, ['objects differ', 'Crew/demo', 'changed', 'A demo crew, changed in the cluster']);

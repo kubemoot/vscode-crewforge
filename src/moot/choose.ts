@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { nameProblem } from '../k8s/paths';
 import { listMoots, mootState, type MootSummary } from '../k8s/moot';
-import { patternProblem } from './newMoot';
 
 /** The pick that makes a new Moot instead of choosing one. */
 export const NEW_MOOT = 'New Moot...';
@@ -22,18 +21,6 @@ export async function askMootName(preset?: string): Promise<string | undefined> 
     validateInput: (v) => nameProblem('Moot name', v.trim()),
   });
   return value?.trim() || undefined;
-}
-
-/** Asks for the optional namespace pattern of a Moot: undefined for none (the install's default), null when cancelled. */
-export async function askNamespacePattern(name: string): Promise<string | undefined | null> {
-  const value = await vscode.window.showInputBox({
-    title: 'Namespace pattern (optional)',
-    prompt: `Names the Moot's own space in the cluster (spec.namespacePattern); the * stands for ${name}. Leave empty for the install's default, which is usually the Moot's name.`,
-    placeHolder: '*',
-    validateInput: (v) => patternProblem(v, name),
-  });
-  if (value === undefined) return null;
-  return value.trim() || undefined;
 }
 
 /**

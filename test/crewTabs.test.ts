@@ -83,7 +83,9 @@ describe('the crew dashboard tabs', () => {
     expect(normalized).toContain('Normalized:');
     expect(normalized).not.toContain('ready: true');
     expect(normalized).toMatch(/<h2[^>]*>Skill \(1\)<\/h2>/);
-    expect(normalized).toContain('data-action="raw"');
+    expect(normalized).toContain('<select data-action="format"');
+    expect(normalized).toContain('data-action="openEditor"');
+    expect(normalized).not.toContain('data-action="raw"');
     expect(r.calls).toEqual([]);
     const raw = await tabBody('live', { ...base, deployment }, r, true);
     expect(raw).toContain('Raw:');
@@ -92,10 +94,10 @@ describe('the crew dashboard tabs', () => {
     expect(renderLiveTab([], false)).toContain('No live objects of this crew.');
     const json = renderLiveTab([live], false, 'json');
     expect(json).toContain('<pre class="yaml">{\n');
-    expect(json).toContain('data-arg="json"');
-    expect(json).toMatch(/class="tab selected"[^>]*data-action="format" data-arg="json"/);
-    expect(renderLiveTab([live], false)).toMatch(/class="tab selected"[^>]*data-action="format" data-arg="yaml"/);
-    expect(renderLiveTab([live], false)).toContain('data-arg="kyaml"');
+    expect(json).toContain('<option value="json" selected>');
+    expect(renderLiveTab([live], false)).toContain('<option value="yaml" selected>');
+    expect(renderLiveTab([live], false)).toContain('<option value="kyaml">');
+    expect(renderLiveTab([live], true, 'kyaml')).toContain('<option value="kyaml:raw" selected>');
     const notDeployed = await tabBody('live', { ...base, source: entry }, r, false);
     expect(notDeployed).toContain('demo is not deployed in lab.');
     expect(notDeployed).toContain(`data-action="${DEPLOY_TO_NAMESPACE.action}"`);

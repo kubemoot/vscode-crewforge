@@ -3,14 +3,15 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { KubeError } from '../k8s/request';
-import { askMootName, askNamespacePattern } from './choose';
+import { askMootName } from './choose';
 import { listMoots, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
 import { deleteMoot } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
-import { audienceProblem, editableMootYaml, issuerProblem, mootProblem, mootYaml, type MootDraft } from './manifest';
+import { audienceProblem, editableMootYaml, issuerProblem, mootProblem, mootYaml } from './manifest';
+import { patternProblem } from './newMoot';
 
 /** The file name a Moot manifest is first offered under. */
 export const MOOT_FILE = 'moot.yaml';
@@ -19,8 +20,6 @@ const APPLY = 'Apply';
 const APPLY_AND_SAVE = 'Apply and Save a Copy...';
 const DELETE = 'Delete Moot and Its Data';
 const EXPORT_FIRST = 'Export Memory First...';
-const SIGN_IN = 'Sign people in at an identity provider';
-const NO_SIGN_IN = 'Use Kubernetes tokens (no identity provider)';
 
 export interface MootCommandDeps {
   connection: () => Connection;
@@ -41,6 +40,18 @@ const plural = (n: number, word: string): string => (n === 1 ? word : `${word}s`
 export function deleteDetail(name: string, crews: string[]): string {
   const crewLine = crews.length ? `Its ${plural(crews.length, 'crew')} will be deleted: ${crews.join(', ')}.` : 'It has no crews.';
   return `${crewLine} Everything the Moot stored (conversations, memory) is deleted with it, and so is everything in it. There is no way back: export the memory you want to keep first.\n\nThe operator carries the deletion out; CrewForge deletes only the Moot ${name}.`;
+}
+
+/** What is wrong with the namespace pattern or the sign-in an edited Moot sets, or undefined; the questions New Moot no longer asks are checked here. */
+function specProblem(moot: Manifest): string | undefined {
+  const spec = (moot.spec ?? {}) as { namespacePattern?: unknown; door?: { access?: { oidc?: { issuerURL?: unknown; audience?: unknown } } } };
+  if (typeof spec.namespacePattern === 'string') {
+    const bad = patternProblem(spec.namespacePattern, moot.metadata.name);
+    if (bad) return bad;
+  }
+  const oidc = spec.door?.access?.oidc;
+  if (!oidc) return undefined;
+  return issuerProblem(String(oidc.issuerURL ?? '')) ?? audienceProblem(String(oidc.audience ?? ''));
 }
 
 /** What kubectl said when it failed: its error, else its output, else its exit code. */
@@ -65,18 +76,14 @@ export class MootCommands {
   constructor(private readonly deps: MootCommandDeps) {}
 
   /**
-   * New Moot, one flow: asks for a name, optionally a pattern for its namespace, and a sign-in, shows the manifest in an
-   * editor (which the person may change), then applies it to the cluster; a copy of the manifest can be saved too.
-   * Returns the Moot's name; undefined when the person cancels.
+   * New Moot, one flow: asks for a name and nothing else, shows the manifest in an editor (where the namespace
+   * pattern and the sign-in are a later edit, checked when applied), then applies it to the cluster; a copy of the
+   * manifest can be saved too. Returns the Moot's name; undefined when the person cancels.
    */
   async newMoot(): Promise<string | undefined> {
     const name = await askMootName();
     if (!name) return undefined;
-    const pattern = await askNamespacePattern(name);
-    if (pattern === null) return undefined;
-    const draft = await this.askSignIn({ name, ...(pattern ? { namespacePattern: pattern } : {}) });
-    if (!draft) return undefined;
-    return this.review(mootYaml(draft, this.deps.yamlFormat()), `New Moot ${draft.name}`);
+    return this.review(mootYaml({ name }, this.deps.yamlFormat()), `New Moot ${name}`);
   }
 
   /** One Moot by name, or undefined when there is none; a refusal is said in words, not as the raw 403. */
@@ -120,6 +127,11 @@ export class MootCommands {
     }
     if (keepName !== undefined && read.moot.metadata.name !== keepName) {
       void vscode.window.showErrorMessage(`CrewForge: Edit changes the Moot ${keepName}, so metadata.name stays ${keepName}. Applying ${read.moot.metadata.name} would make a different Moot; use New Moot for that. Nothing was applied.`);
+      return undefined;
+    }
+    const wrong = specProblem(read.moot);
+    if (wrong) {
+      void vscode.window.showErrorMessage(`CrewForge: ${wrong}`);
       return undefined;
     }
     await this.applyMoot(read.moot);
@@ -189,17 +201,6 @@ export class MootCommands {
     if (result.code !== 0) throw new Error(`kubectl apply failed: ${failureText(result)} A field that another tool manages (Flux, for one) is not taken from it; the change belongs in git.`);
     this.deps.refresh();
     void vscode.window.showInformationMessage(`Applied the Moot ${name}. The operator reconciles it now.`);
-  }
-
-  /** Asks whether the door signs people in, and where; undefined when the person cancels. */
-  private async askSignIn(draft: MootDraft): Promise<MootDraft | undefined> {
-    const how = await vscode.window.showQuickPick([NO_SIGN_IN, SIGN_IN], { placeHolder: 'How do people prove who they are at this Moot\'s door?' });
-    if (!how) return undefined;
-    if (how === NO_SIGN_IN) return draft;
-    const issuerURL = await vscode.window.showInputBox({ title: 'Identity provider (issuer URL)', prompt: 'The OpenID Connect issuer people sign in at, such as https://dex.example.org.', validateInput: issuerProblem });
-    if (!issuerURL) return undefined;
-    const audience = await vscode.window.showInputBox({ title: 'Audience', prompt: "The client id the door checks tokens for: the door's own client at the provider.", validateInput: audienceProblem });
-    return audience ? { ...draft, issuerURL: issuerURL.trim(), audience: audience.trim() } : undefined;
   }
 
   /** Writes a copy of the manifest where the person chooses (the workspace folder is offered) and opens it. */
