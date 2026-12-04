@@ -55,7 +55,7 @@ describe('an undeployed kmctl scaffold in Crew Sources', () => {
     const [source] = await provider.getChildren();
     expect(provider.getTreeItem(source).contextValue).toBe('source-helm');
     const children = await provider.getChildren(source);
-    expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness Scenarios', 'Not deployed in dev']);
+    expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Not deployed in dev']);
     const agents = await provider.getChildren(children[1]);
     expect(labels(provider, agents)).toEqual(['test-coordinator', 'test-events', 'test-workloads']);
     const click = provider.getTreeItem(agents[1]).command!;

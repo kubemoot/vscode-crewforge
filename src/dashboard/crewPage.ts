@@ -207,6 +207,7 @@ function contentsSection(v: CrewVitals): string {
   const links = v.contents.map(({ group, count }) => {
     const label = GROUPS[group].label;
     const shown = group === 'deployment' && v.contentsFrom === 'live' ? label : `${label} ${count}`;
+    if (count === 0 && v.contentsFrom === 'live' && GROUPS[group].empty === undefined) return escape(shown);
     return `<button type="button" class="link" data-action="group" data-arg="${group}" title="Show the ${escape(label)} group in the tree">${escape(shown)}</button>`;
   });
   return section('Contents', `<p title="${escape(from)}; a group opens it in the tree">${links.join(META_SEPARATOR)}</p>`);

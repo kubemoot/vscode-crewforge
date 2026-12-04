@@ -254,15 +254,8 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const settings = vscode.workspace.getConfiguration('crewforge');
     await settings.update('context', 'down', vscode.ConfigurationTarget.Global);
     try {
-      const labels = await until(
-        'the tree to name the unreachable context',
-        async () => {
-          const items = (await api.crews.getChildren()).map((n) => String(api.crews.getTreeItem(n).label));
-          return items.some((l) => l.startsWith('No response from context down')) ? items : undefined;
-        },
-        () => api.crews.known,
-      );
-      assert.deepEqual(labels, ['No response from context down at http://127.0.0.1:1.', 'Select Kubernetes Context...']);
+      // The tree has no rows for a cluster it cannot reach: the view's welcome text says so, with the links that fix it.
+      await until('the tree to have no rows for the unreachable context', async () => ((await api.crews.getChildren()).length === 0 ? true : undefined), () => api.crews.known);
       await vscode.commands.executeCommand('crewforge.openCrewsOverview');
       await pageShows(api, 'overview', ['No response from context down at http://127.0.0.1:1. Is the cluster running?', 'Select Kubernetes Context', 'connect ECONNREFUSED']);
     } finally {

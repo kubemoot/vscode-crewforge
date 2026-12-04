@@ -82,8 +82,8 @@
       "activitybar": [
         {
           "id": "kubemoot",
-          "title": "CrewForge for Kubemoot",
-          "icon": "media/kubemoot.svg"
+          "title": "CrewForge",
+          "icon": "media/activity-bar.svg"
         }
       ]
     },
@@ -102,12 +102,28 @@
     "viewsWelcome": [
       {
         "view": "crewforge.crews",
-        "contents": "No Moots or crews found in this context.\n[Select kubeconfig](command:crewforge.selectKubeconfig)\n[Select context](command:crewforge.selectContext)",
-        "when": "crewforge.crewsLoaded"
+        "contents": "Reading Moots...",
+        "when": "crewforge.crewsState == 'loading'"
+      },
+      {
+        "view": "crewforge.crews",
+        "contents": "The cluster of this context cannot be reached.\n[Select Kubernetes Context](command:crewforge.selectContext)\n[Select Kubeconfig File](command:crewforge.selectKubeconfig)\n[Retry](command:crewforge.refreshCrews)",
+        "when": "crewforge.crewsState == 'unreachable'"
+      },
+      {
+        "view": "crewforge.crews",
+        "contents": "No Moots or crews found in this context.\n[New Moot](command:crewforge.newMoot)\n[Select Kubernetes Context](command:crewforge.selectContext)",
+        "when": "crewforge.crewsState == 'empty'"
       },
       {
         "view": "crewforge.sources",
-        "contents": "No crews in this list yet.\n[Add Existing Crew](command:crewforge.addExistingCrew)\n[Create Crew](command:crewforge.createCrew)\nOr right-click a folder in the Explorer and choose New Kubemoot Crew Here."
+        "contents": "Reading crew sources...",
+        "when": "!crewforge.sourcesLoaded"
+      },
+      {
+        "view": "crewforge.sources",
+        "contents": "No crews in this list yet.\n[Add Crew](command:crewforge.addCrew)\n[Create Crew](command:crewforge.createCrew)\nOr right-click a folder in the Explorer and choose New Kubemoot Crew Here.",
+        "when": "crewforge.sourcesLoaded"
       }
     ],
     "authentication": [
@@ -204,6 +220,12 @@
         "category": "CrewForge",
         "icon": "$(trash)",
         "enablement": "viewItem =~ /^crew(-running)?$/"
+      },
+      {
+        "command": "crewforge.addCrew",
+        "title": "Add Crew...",
+        "category": "CrewForge",
+        "icon": "$(add)"
       },
       {
         "command": "crewforge.createCrew",
@@ -344,7 +366,7 @@
       },
       {
         "command": "crewforge.openFitnessDashboard",
-        "title": "Fitness",
+        "title": "Show Fitness Results",
         "category": "CrewForge",
         "icon": "$(pulse)"
       },
@@ -552,6 +574,18 @@
         "icon": "$(go-to-file)",
         "category": "CrewForge",
         "enablement": "viewItem =~ /^declared-object$/"
+      },
+      {
+        "command": "crewforge.collapseCrews",
+        "title": "Collapse All",
+        "category": "CrewForge",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "crewforge.collapseSources",
+        "title": "Collapse All",
+        "category": "CrewForge",
+        "icon": "$(collapse-all)"
       }
     ],
     "menus": {
@@ -602,19 +636,24 @@
           "group": "3_view@1"
         },
         {
-          "command": "crewforge.createCrew",
+          "command": "crewforge.addCrew",
           "when": "view == crewforge.sources",
           "group": "navigation@0"
         },
         {
-          "command": "crewforge.addExistingCrew",
+          "command": "crewforge.refreshSources",
           "when": "view == crewforge.sources",
           "group": "navigation@1"
         },
         {
-          "command": "crewforge.refreshSources",
+          "command": "crewforge.collapseCrews",
+          "when": "view == crewforge.crews",
+          "group": "4_collapse@0"
+        },
+        {
+          "command": "crewforge.collapseSources",
           "when": "view == crewforge.sources",
-          "group": "navigation@2"
+          "group": "4_collapse@0"
         }
       ],
       "view/item/context": [
@@ -1271,6 +1310,34 @@
         },
         {
           "command": "crewforge.openObjectPage",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.crews.focus",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.sources.focus",
+          "when": "false"
+        },
+        {
+          "command": "workbench.view.extension.kubemoot",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.collapseCrews",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.collapseSources",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.createCrew",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.addExistingCrew",
           "when": "false"
         }
       ],

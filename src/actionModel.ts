@@ -36,7 +36,7 @@ export const DEPLOY_TO_MOOT = 'Deploy to Moot...';
 export const REDEPLOY = 'Redeploy';
 export const UNDEPLOY = 'Undeploy';
 export const RUN_FITNESS = 'Run Fitness';
-export const FITNESS = 'Fitness';
+export const FITNESS = 'Show Fitness Results';
 export const MEMORY = 'Memory';
 
 const DEPLOYED = '^source-(helm|bundle)-deployed';

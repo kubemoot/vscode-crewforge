@@ -299,6 +299,7 @@ const running = (busy: boolean) => (busy ? '-running' : '');
 
 function fitnessItem(node: Extract<SourceNode, { kind: 'fitness' }>, busy: boolean): vscode.TreeItem {
   const item = new vscode.TreeItem('Fitness', vscode.TreeItemCollapsibleState.Collapsed);
+  item.id = `fitness:${node.entry.source.root}:${node.deployment.namespace}`;
   item.iconPath = new vscode.ThemeIcon('beaker');
   item.description = busy ? 'run in progress' : undefined;
   item.tooltip = busy ? 'Fitness: a run is in progress' : 'Fitness: scenarios and runs';
@@ -319,6 +320,7 @@ const RUN_ICONS: Record<string, [string, string?]> = {
 function runItem(node: Extract<SourceNode, { kind: 'run' }>): vscode.TreeItem {
   const { run } = node;
   const item = new vscode.TreeItem(run.name, vscode.TreeItemCollapsibleState.None);
+  item.id = `run:${node.entry.source.root}:${node.deployment.namespace}:${run.name}`;
   item.description = runSummary(run);
   const error = run.error ? `\n${run.error}` : '';
   item.tooltip = rowTip(`${run.name}: ${runSummary(run)}${error}`);
@@ -331,7 +333,7 @@ function runItem(node: Extract<SourceNode, { kind: 'run' }>): vscode.TreeItem {
 
 /** A group's label and icon in Crew Sources; its fitness group holds scenarios, apart from the runs under each deployment. */
 function sectionInfo(section: DeclaredSection): GroupInfo {
-  return section === 'fitness' ? { ...GROUPS.fitness, label: 'Fitness Scenarios', rule: 'The fitness scenarios the source declares: its suites, and the scripts in its fitness folder.' } : GROUPS[section];
+  return section === 'fitness' ? { ...GROUPS.fitness, label: 'Fitness', rule: 'The fitness scenarios the source declares: its suites, and the scripts in its fitness folder.' } : GROUPS[section];
 }
 
 function declSectionItem(node: Extract<SourceNode, { kind: 'declSection' }>): vscode.TreeItem {
@@ -395,6 +397,7 @@ function sourceItem(node: Extract<SourceNode, { kind: 'source' }>, state: Source
 function deploymentItem(node: Extract<SourceNode, { kind: 'deployment' }>, busy: boolean): vscode.TreeItem {
   const { deployment } = node;
   const item = new vscode.TreeItem(deployment.namespace, vscode.TreeItemCollapsibleState.Collapsed);
+  item.id = `deployment:${node.entry.source.root}:${deployment.namespace}`;
   const drift = node.error ? 'cannot compare' : summarize(node.drift ?? []);
   item.description = drift === 'in sync' ? 'In sync' : drift;
   item.tooltip = rowTip(`${deployment.namespace}: ${drift}`);
@@ -407,6 +410,7 @@ function deploymentItem(node: Extract<SourceNode, { kind: 'deployment' }>, busy:
 function resourceItem(node: Extract<SourceNode, { kind: 'resource' }>): vscode.TreeItem {
   const { drift } = node;
   const item = new vscode.TreeItem(`${drift.kind}/${drift.name}`, vscode.TreeItemCollapsibleState.None);
+  item.id = `resource:${node.entry.source.root}:${node.deployment.namespace}:${drift.kind}/${drift.name}`;
   const { text, icon, color } = DRIFT_STATES[drift.state];
   item.description = text;
   item.tooltip = rowTip(`${drift.kind} ${drift.name}: ${text}`);
@@ -418,6 +422,7 @@ function resourceItem(node: Extract<SourceNode, { kind: 'resource' }>): vscode.T
 
 function messageItem(node: Extract<SourceNode, { kind: 'message' }>): vscode.TreeItem {
   const item = new vscode.TreeItem(node.text, vscode.TreeItemCollapsibleState.None);
+  item.id = `message:${node.text}`;
   item.tooltip = node.at ? `${node.detail ?? node.text}\n${node.at.file}:${node.at.line + 1}` : (node.detail ?? node.text);
   item.iconPath = new vscode.ThemeIcon(node.icon ?? 'warning');
   item.command = node.at ? openAt(node.at.file, node.at.line) : node.command;

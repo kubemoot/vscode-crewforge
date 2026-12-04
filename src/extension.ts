@@ -21,6 +21,7 @@ import { registerLoop } from './loop/register';
 import { agentSourceMap } from './source/declared';
 import { readAvailability } from './discussion/availability';
 import { Doors } from './discussion/door';
+import { CREWS_STATE, SOURCES_LOADED, UnreachableNotice } from './views/unreachable';
 import { LIVE_SCHEME, LiveDocuments, showToolDetails } from './views/liveDocuments';
 import { SourceDefinitions } from './source/defineCommands';
 import type { NeedsPreset } from './source/needsQuestions';
@@ -64,12 +65,6 @@ export function isSourceNode(node: CrewNode | SourceNode | undefined): node is S
   return node !== undefined && 'entry' in node;
 }
 
-/** What the Moots view says until its first read of the cluster has ended. */
-export const LOADING = 'Reading Moots...';
-
-/** The context key that is true once the Moots view has read the cluster, so its empty-state text shows only for a real answer. */
-export const CREWS_LOADED = 'crewforge.crewsLoaded';
-
 /** The context key and workspace memory of the Moots view's grouping: true shows each Moot with its crews. */
 export const GROUP_BY_NAMESPACE = 'crewforge.groupByNamespace';
 
@@ -103,8 +98,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   const store = new ConversationStore(path.join(context.globalStorageUri.fsPath, 'conversations'));
   const tree = new CrewTreeProvider();
   void guard(() => setGrouping(context, tree, context.workspaceState.get<boolean>(GROUP_BY_NAMESPACE, true)));
-  let loaded = false;
-  const view = vscode.window.createTreeView('crewforge.crews', { treeDataProvider: tree, showCollapseAll: true, canSelectMany: true });
+  const view = vscode.window.createTreeView('crewforge.crews', { treeDataProvider: tree, showCollapseAll: false, canSelectMany: true });
   const sourceList = new SourceList(context.workspaceState);
   const service = new SourceService({ exec: execProgram, readText, readYamlFiles, listFiles: listFilesUnder, listScripts, addedRoots: () => sourceList.roots() });
   const sources = new SourceTreeProvider(service);
@@ -125,20 +119,28 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   sources.fitnessBusy = busy;
   tree.fitnessBusy = busy;
   sources.onRuns = (namespace, crew, runs) => activity.record(namespace, crew, runs);
-  const sourcesView = vscode.window.createTreeView('crewforge.sources', { treeDataProvider: sources, showCollapseAll: true, canSelectMany: true });
+  const sourcesView = vscode.window.createTreeView('crewforge.sources', { treeDataProvider: sources, showCollapseAll: false, canSelectMany: true });
   tree.onMessage = (text) => (view.message = text);
-  // Until the cluster has answered, the view says it is loading: never "no Moots found" for a read that has not ended.
-  view.message = LOADING;
-  void vscode.commands.executeCommand('setContext', CREWS_LOADED, false);
-  tree.onLoaded = () => {
-    if (!loaded) view.message = undefined;
-    loaded = true;
-    void vscode.commands.executeCommand('setContext', CREWS_LOADED, true);
+  // Until the cluster has answered, the view's welcome text says it is reading: never "no Moots found" for a read that has not ended.
+  void vscode.commands.executeCommand('setContext', CREWS_STATE, 'loading');
+  const unreachable = new UnreachableNotice();
+  let reachable: boolean | undefined;
+  let followConnection: () => void = () => undefined;
+  tree.onLoaded = (state, reason) => {
+    void vscode.commands.executeCommand('setContext', CREWS_STATE, state);
+    unreachable.report(state === 'unreachable' ? reason : undefined);
     view.description = tree.connection?.context;
+    // The status bar follows what the reads found: it is redrawn when the cluster becomes reachable or stops being so.
+    if (reachable !== (state !== 'unreachable')) {
+      const first = reachable === undefined;
+      reachable = state !== 'unreachable';
+      if (!first) followConnection();
+    }
   };
   view.description = VIEW_DESCRIPTIONS.crews;
   sourcesView.description = VIEW_DESCRIPTIONS.sources;
   sources.onMessage = (text) => (sourcesView.message = text);
+  void vscode.commands.executeCommand('setContext', SOURCES_LOADED, false);
   const documents = new ManifestDocuments();
   const output = vscode.window.createOutputChannel('CrewForge');
   PagePanel.useHost({ log: (line) => output.appendLine(line), readingFrom: () => (tree.connection ?? connect()).context });
@@ -240,6 +242,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   });
   const updateStatus = () => void dashboards.status.update().then(() => tree.refresh());
   updateStatus();
+  followConnection = () => void dashboards.status.update();
   const explorer = new ExplorerCrews({
     sources,
     reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: node.kind === 'source' }),
@@ -279,6 +282,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       tree.refresh();
     }),
     sources.onDidLoadSources(() => {
+      void vscode.commands.executeCommand('setContext', SOURCES_LOADED, true);
       void explorer.update();
       tree.refresh();
     }),
@@ -348,6 +352,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         if (entry) await loop.deployToMoot({ kind: 'source', entry }, namespace);
       }),
     ),
+    vscode.commands.registerCommand('crewforge.addCrew', () => guard(async () => {
+        await listCommands.addCrew(() => createCrewCommand(execProgram, currentConnection(tree), created));
+      })),
+    vscode.commands.registerCommand('crewforge.collapseCrews', () => vscode.commands.executeCommand('workbench.actions.treeView.crewforge.crews.collapseAll')),
+    vscode.commands.registerCommand('crewforge.collapseSources', () => vscode.commands.executeCommand('workbench.actions.treeView.crewforge.sources.collapseAll')),
     vscode.commands.registerCommand('crewforge.addExistingCrew', () => guard(async () => {
         await listCommands.addExisting();
       })),

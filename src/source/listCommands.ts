@@ -1,4 +1,3 @@
-import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { CrewSource } from './discover';
 import type { SourceList } from './sourceList';
@@ -23,6 +22,20 @@ type Found = vscode.QuickPickItem & { source: CrewSource };
 /** The crew sources in the Crew Sources list: Add Existing Crew searches a folder the person picks, Remove from List forgets one. */
 export class SourceListCommands {
   constructor(private readonly deps: ListDeps) {}
+
+  /** One Add Crew: asks whether to create a new crew or add one that exists, then does it. Returns what it did, or nothing when the pick is dismissed. */
+  async addCrew(create: () => Promise<unknown>): Promise<'created' | 'added' | undefined> {
+    const choice = await vscode.window.showQuickPick(
+      [
+        { label: '$(new-folder) Create a new crew', description: 'Scaffold one in a folder you pick', pick: 'created' as const },
+        { label: '$(folder-opened) Add an existing crew', description: 'Find crews in a folder and add them', pick: 'added' as const },
+      ],
+      { placeHolder: 'Add a crew to Crew Sources' },
+    );
+    if (!choice) return undefined;
+    await (choice.pick === 'created' ? create() : this.addExisting());
+    return choice.pick;
+  }
 
   /** The folder to search: the host's picker when it sets one, else the Open dialog starting in the workspace. */
   private pickFolder(): Thenable<vscode.Uri[] | undefined> | Promise<vscode.Uri[] | undefined> {
@@ -50,7 +63,7 @@ export class SourceListCommands {
       void vscode.window.showInformationMessage(`No crew chart or bundle of manifests found in ${folder}. Create Crew makes a new one.`);
       return [];
     }
-    const items = found.map((source): Found => ({ label: source.label, description: path.relative(folder, source.root) || '.', detail: source.kind === 'helm' ? 'Helm chart' : 'bundle of manifests', source, picked: found.length === 1 }));
+    const items = found.map((source): Found => ({ label: source.title ?? source.label, description: source.kind === 'helm' ? 'Helm chart' : 'bundle of manifests', detail: source.root, source, picked: found.length === 1 }));
     const chosen = await vscode.window.showQuickPick(items, { canPickMany: true, placeHolder: 'Add which crews to Crew Sources?', matchOnDescription: true });
     const roots = (chosen ?? []).map((c) => c.source.root);
     if (roots.length === 0) return [];

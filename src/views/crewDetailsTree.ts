@@ -44,15 +44,15 @@ export interface MemberView {
 
 export type DetailNode =
   | { kind: 'section'; crew: CrewSummary; section: Section; details: CrewDetails; catalog?: ToolCatalog }
-  | { kind: 'member'; crew: CrewSummary; view: MemberView }
+  | { kind: 'member'; crew: CrewSummary; view: MemberView; /** Where the row sits under its crew (a group, or a server's tools), so its id is unique. */ scope?: string }
   /** An MCP server under Tools; it expands to the MCP tools the crew's agents use from it. */
   | { kind: 'toolServer'; crew: CrewSummary; details: CrewDetails; server: McpServerInfo }
   /** The tools no MCP server of the crew lists, found out lazily from the gateway's catalog. */
   | { kind: 'toolBucket'; crew: CrewSummary; details: CrewDetails };
 
-/** Every group under a crew, in order; a group with nothing in it says "none". */
+/** The groups under a crew, in order; a group with nothing in it is left out (the crew's page says how many each holds), unless its empty line says something, as Models does for the cluster's catalog. */
 export function sectionsOf(crew: CrewSummary, details: CrewDetails): DetailNode[] {
-  return LIVE_ORDER.map((section) => ({ kind: 'section', crew, section, details }));
+  return LIVE_ORDER.filter((section) => COUNTS[section](details) > 0 || GROUPS[section].empty !== undefined).map((section): DetailNode => ({ kind: 'section', crew, section, details }));
 }
 
 const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: ToolCatalog) => MemberView[]> = {
@@ -71,7 +71,7 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
 
 export function membersOf(node: Extract<DetailNode, { kind: 'section' }>): DetailNode[] {
   if (node.section === 'tools') return toolGroupNodes(node);
-  return MEMBERS[node.section](node.crew, node.details, node.catalog).map((view) => ({ kind: 'member', crew: node.crew, view }));
+  return MEMBERS[node.section](node.crew, node.details, node.catalog).map((view): DetailNode => ({ kind: 'member', crew: node.crew, view, scope: node.section }));
 }
 
 /** The nodes under Tools: each of the crew's MCP servers, then the bucket of tools no server of the crew lists. */
@@ -83,12 +83,12 @@ function toolGroupNodes(node: Extract<DetailNode, { kind: 'section' }>): DetailN
 
 /** The tools the crew's agents use from one MCP server, known from the server's own status, so nothing is read to show them. */
 export function toolsOfServer(node: Extract<DetailNode, { kind: 'toolServer' }>): DetailNode[] {
-  return node.details.tools.filter((t) => t.server === node.server.name).map((t): DetailNode => ({ kind: 'member', crew: node.crew, view: toolView(t) }));
+  return node.details.tools.filter((t) => t.server === node.server.name).map((t): DetailNode => ({ kind: 'member', crew: node.crew, view: toolView(t), scope: `server:${node.server.name}` }));
 }
 
 /** The tools no server of the crew lists, with where the gateway's catalog says each comes from; a catalog that cannot be read is said. */
 export function bucketTools(node: Extract<DetailNode, { kind: 'toolBucket' }>, catalog: ToolCatalog): DetailNode[] {
-  const tools = node.details.tools.filter((t) => !t.server).map((t): DetailNode => ({ kind: 'member', crew: node.crew, view: toolView(t, catalog) }));
+  const tools = node.details.tools.filter((t) => !t.server).map((t): DetailNode => ({ kind: 'member', crew: node.crew, view: toolView(t, catalog), scope: 'other-tools' }));
   if (!catalog.unreadable) return tools;
   return [{ kind: 'member', crew: node.crew, view: { label: 'Tool catalog unavailable', description: undefined, tooltip: shortLine(catalog.unreadable), icon: 'info' } }, ...tools];
 }
@@ -179,9 +179,23 @@ function memberContext(view: MemberView): string | undefined {
   return view.shared ? 'liveObject-shared' : 'liveObject';
 }
 
+/** What a leaf without an object is: a tool, a scenario, or a fact. */
+function leafKind(view: MemberView): string {
+  if (view.tool) return 'tool';
+  return view.scenario ? 'scenario' : 'fact';
+}
+
+/** A leaf's id: its crew, where it sits, what it is, and its name, so VS Code keeps the tree's expansion and selection across a refresh. */
+export function memberId(node: Extract<DetailNode, { kind: 'member' }>): string {
+  const { view, crew, scope } = node;
+  const what = view.ref?.kind ?? leafKind(view);
+  return `member:${crew.namespace}/${crew.name}:${scope ?? ''}:${what}:${view.label}`;
+}
+
 export function memberItem(node: Extract<DetailNode, { kind: 'member' }>): vscode.TreeItem {
   const { view } = node;
   const item = new vscode.TreeItem(view.label, vscode.TreeItemCollapsibleState.None);
+  item.id = memberId(node);
   item.description = view.status;
   item.tooltip = rowTip(view.tooltip);
   item.iconPath = new vscode.ThemeIcon(view.icon, view.color ? new vscode.ThemeColor(view.color) : undefined);
