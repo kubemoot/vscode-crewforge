@@ -27,7 +27,7 @@ describe('tree model', () => {
   });
 
   it('keeps versions, counts and namespaces off the row, and every tooltip to one short line', () => {
-    const c = crew('x', 'n', { agents: 22, labels: { 'helm.sh/chart': 'homelab-pilot-crew-0.45.1-rc.0', 'kubemoot.ai/crew-version': 'v1.2.3' }, message: 'm '.repeat(200) });
+    const c = crew('x', 'n', { agents: 22, labels: { 'helm.sh/chart': 'demo-crew-0.45.1-rc.0', 'kubemoot.ai/crew-version': 'v1.2.3' }, message: 'm '.repeat(200) });
     expect(crewDescription(c)).toBe('Ready');
     expect(crewDescription(c)).not.toMatch(/\d|agents/);
     const tip = crewTooltip(c);

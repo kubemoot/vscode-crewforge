@@ -222,14 +222,14 @@
         "title": "Delete...",
         "category": "CrewForge",
         "icon": "$(trash)",
-        "enablement": "viewItem =~ /^moot$/"
+        "enablement": "viewItem =~ /^moot(-empty)?$/"
       },
       {
         "command": "crewforge.editMoot",
         "title": "Edit...",
         "category": "CrewForge",
         "icon": "$(edit)",
-        "enablement": "viewItem =~ /^moot$/"
+        "enablement": "viewItem =~ /^moot(-empty)?$/"
       },
       {
         "command": "crewforge.newCrewHere",
@@ -453,7 +453,8 @@
       {
         "command": "crewforge.removeFromSource",
         "title": "Remove from Source...",
-        "category": "CrewForge"
+        "category": "CrewForge",
+        "enablement": "viewItem =~ /^declared-object$/"
       },
       {
         "command": "crewforge.showToolDetails",
@@ -517,6 +518,11 @@
         "category": "CrewForge"
       },
       {
+        "command": "crewforge.openObjectPage",
+        "title": "Open",
+        "category": "CrewForge"
+      },
+      {
         "command": "crewforge.createCrewHere",
         "title": "Create Crew Here...",
         "icon": "$(add)",
@@ -544,7 +550,8 @@
         "command": "crewforge.editSource",
         "title": "Edit Source",
         "icon": "$(go-to-file)",
-        "category": "CrewForge"
+        "category": "CrewForge",
+        "enablement": "viewItem =~ /^declared-object$/"
       }
     ],
     "menus": {
@@ -703,12 +710,12 @@
         },
         {
           "command": "crewforge.addMCPServer",
-          "when": "view == crewforge.sources && viewItem == declSection-mcp",
+          "when": "view == crewforge.sources && viewItem == declSection-tools",
           "group": "define@1"
         },
         {
           "command": "crewforge.addMCPServer",
-          "when": "view == crewforge.sources && viewItem == declSection-mcp",
+          "when": "view == crewforge.sources && viewItem == declSection-tools",
           "group": "inline"
         },
         {
@@ -778,17 +785,17 @@
         },
         {
           "command": "crewforge.createCrewHere",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "crewforge.deploySourceHere",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "crewforge.editMoot",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "1_actions@3"
         },
         {
@@ -798,7 +805,7 @@
         },
         {
           "command": "crewforge.deleteMoot",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "1_actions@5"
         },
         {
@@ -1260,6 +1267,10 @@
         },
         {
           "command": "crewforge.editSource",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.openObjectPage",
           "when": "false"
         }
       ],

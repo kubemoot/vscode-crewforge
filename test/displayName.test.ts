@@ -3,7 +3,7 @@ import { crewNameProblem, crewTitle, dnsLabel, deriveCrewName, DISPLAY_NAME_ANNO
 
 describe('deriveCrewName', () => {
   it.each([
-    ['Homelab Health Guide', 'homelab-health-guide'],
+    ['Help Desk Guide', 'help-desk-guide'],
     ['Lab-Ops Crew #2', 'lab-ops-crew-2'],
     ['  --Lab__Ops--  ', 'lab-ops'],
     ['Café Résumé', 'cafe-resume'],
@@ -24,7 +24,7 @@ describe('deriveCrewName', () => {
     expect(long.length).toBeLessThanOrEqual(MAX_CREW_NAME);
     expect(long.endsWith('-')).toBe(false);
     expect(deriveCrewName(`${'a'.repeat(MAX_CREW_NAME - 1)} b`)).toBe('a'.repeat(MAX_CREW_NAME - 1));
-    for (const display of ['Homelab Health Guide', 'word '.repeat(30), '日本語', '  ', 'Ünïcödé Crew #9']) {
+    for (const display of ['Help Desk Guide', 'word '.repeat(30), '日本語', '  ', 'Ünïcödé Crew #9']) {
       expect(crewNameProblem(deriveCrewName(display)), display).toBeUndefined();
     }
   });
@@ -46,7 +46,7 @@ describe('crewNameProblem', () => {
 
 describe('displayNameProblem', () => {
   it('accepts any one line of text up to the limit', () => {
-    for (const ok of ['Homelab Health Guide', 'Lab-Ops "Crew" #2', '{{ .Values.x }}', '日本語のクルー', 'é'.repeat(MAX_DISPLAY_NAME)]) expect(displayNameProblem(ok), ok).toBeUndefined();
+    for (const ok of ['Help Desk Guide', 'Lab-Ops "Crew" #2', '{{ .Values.x }}', '日本語のクルー', 'é'.repeat(MAX_DISPLAY_NAME)]) expect(displayNameProblem(ok), ok).toBeUndefined();
   });
 
   it('refuses an empty name, more than one line, tabs, and too many characters', () => {

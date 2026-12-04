@@ -339,5 +339,5 @@ function deployable(entry?: SourceEntry): Deployable | undefined {
 
 /** Asks which Moot to deploy to (the last one first; New Moot... starts from `crew-<name>`); CrewForge remembers it for Redeploy. */
 function askMoot(entry: Deployable, connection: Connection, current?: string): Promise<string | undefined> {
-  return chooseMoot(connection, `Deploy ${entry.crewName} to which Moot?`, current, `crew-${entry.crewName}`);
+  return chooseMoot(connection, `Deploy ${entry.crewName} to which Moot?`, current);
 }

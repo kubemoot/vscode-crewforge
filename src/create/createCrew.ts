@@ -96,7 +96,7 @@ async function askRequest(folder?: string): Promise<CreateCrewRequest | undefine
 async function askNames(parent: string): Promise<{ displayName: string; name: string } | undefined> {
   const display = await vscode.window.showInputBox({
     title: `Create a crew in ${parent}`,
-    prompt: 'Crew name, as people will read it: any text, such as "Homelab Health Guide"',
+    prompt: 'Crew name, as people will read it: any text, such as "Help Desk Guide"',
     validateInput: displayNameProblem,
   });
   const displayName = display?.trim();

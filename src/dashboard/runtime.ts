@@ -36,36 +36,78 @@ export interface RuntimeTarget {
   namespace: string;
 }
 
+interface OwnerRef {
+  kind?: string;
+  name?: string;
+}
+
 interface PodObject {
-  metadata?: { name?: string; labels?: Record<string, string>; ownerReferences?: { name?: string }[] };
+  metadata?: { name?: string; labels?: Record<string, string>; ownerReferences?: OwnerRef[] };
   status?: { phase?: string; containerStatuses?: { name?: string; ready?: boolean; restartCount?: number }[] };
 }
 
-/** Whether a pod belongs to the object (every pod of a Moot's own namespace is the Moot's): a Kubemoot crew label, a label or owner with the object's name, or a name that starts with it. */
-export function runsFor(pod: PodObject, target: RuntimeTarget): boolean {
+/** Who owns each workload of a namespace, by `Kind/name`: the links of the chain Pod -> ReplicaSet -> Deployment -> object. */
+export type OwnerIndex = Map<string, OwnerRef[]>;
+
+/** The label the operator puts on an Agent's pods; its value is the Agent's name. */
+export const AGENT_LABEL = 'kubemoot.ai/agent';
+
+/** How far up an owner chain a pod is followed: Pod, ReplicaSet, Deployment, and the object itself leave room to spare. */
+const CHAIN_DEPTH = 5;
+
+/** Whether an owner chain starting at the pod's owners reaches the object. */
+function chainReaches(owners: OwnerRef[], target: RuntimeTarget, index: OwnerIndex, depth = 0): boolean {
+  if (depth >= CHAIN_DEPTH) return false;
+  return owners.some((o) => (o.kind === target.kind && o.name === target.name) || chainReaches(index.get(`${o.kind}/${o.name}`) ?? [], target, index, depth + 1));
+}
+
+/**
+ * Whether a pod belongs to the object, by what the operator declares and never by how a pod is named: every pod of a Moot's own
+ * namespace is the Moot's; a Crew's pods carry the crew label; an Agent's carry the agent label, or are owned by it through a
+ * Deployment or StatefulSet (the owner-reference chain, read from the namespace's workloads).
+ */
+export function runsFor(pod: PodObject, target: RuntimeTarget, index: OwnerIndex = new Map()): boolean {
   if (target.kind === 'Moot') return true;
   const labels = pod.metadata?.labels ?? {};
   if (target.kind === 'Crew') return labels[CREW_LABEL] === target.name;
-  return namedFor(pod, target.name);
-}
-
-/** A pod whose name starts with the object's name, or whose label or owner is that name. */
-function namedFor(pod: PodObject, name: string): boolean {
-  const owned = (pod.metadata?.ownerReferences ?? []).some((o) => o.name === name);
-  return (pod.metadata?.name ?? '').startsWith(name + '-') || Object.values(pod.metadata?.labels ?? {}).includes(name) || owned;
+  if (target.kind === 'Agent' && labels[AGENT_LABEL] === target.name) return true;
+  return chainReaches(pod.metadata?.ownerReferences ?? [], target, index);
 }
 
 /** The pods of a namespace the object runs, as rows. */
-export function parsePods(body: string, target: RuntimeTarget): PodRow[] {
+export function parsePods(body: string, target: RuntimeTarget, index: OwnerIndex = new Map()): PodRow[] {
   const items = (JSON.parse(body) as { items?: PodObject[] }).items ?? [];
   return items
-    .filter((p) => runsFor(p, target))
+    .filter((p) => runsFor(p, target, index))
     .map((p) => ({
       name: p.metadata?.name ?? '',
       phase: p.status?.phase ?? 'Unknown',
       containers: (p.status?.containerStatuses ?? []).map((c) => ({ name: c.name ?? '', ready: c.ready === true, restarts: c.restartCount ?? 0 })),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The workload kinds whose owner references link a pod to the object: each with its apps/v1 list and the kind its items carry. */
+const WORKLOADS = [
+  { kind: 'ReplicaSet', path: 'replicasets' },
+  { kind: 'Deployment', path: 'deployments' },
+  { kind: 'StatefulSet', path: 'statefulsets' },
+];
+
+/** Who owns each workload of a namespace; a workload list this account may not read leaves its links out (the label rules still apply). */
+export async function readOwners(client: KubeTransport, namespace: string): Promise<OwnerIndex> {
+  const index: OwnerIndex = new Map();
+  await Promise.all(
+    WORKLOADS.map(async ({ kind, path }) => {
+      try {
+        const items = (JSON.parse(await client.request('GET', `/apis/apps/v1/namespaces/${namespace}/${path}`)) as { items?: PodObject[] }).items ?? [];
+        for (const item of items) index.set(`${kind}/${item.metadata?.name}`, item.metadata?.ownerReferences ?? []);
+      } catch (err) {
+        if (!(err instanceof KubeError)) throw err;
+      }
+    }),
+  );
+  return index;
 }
 
 /** Usage by `pod/container` from the metrics API's PodMetricsList. */
@@ -82,7 +124,8 @@ export function parseUsage(body: string): Map<string, { cpu?: string; memory?: s
  */
 export async function readRuntime(client: KubeTransport, target: RuntimeTarget): Promise<RuntimeView> {
   const ns = checkName('namespace', target.namespace);
-  const pods = parsePods(await client.request('GET', `/api/v1/namespaces/${ns}/pods`), target);
+  const owners = target.kind === 'Moot' || target.kind === 'Crew' ? new Map() : await readOwners(client, ns);
+  const pods = parsePods(await client.request('GET', `/api/v1/namespaces/${ns}/pods`), target, owners);
   let usage = new Map<string, { cpu?: string; memory?: string }>();
   let metrics = true;
   try {
@@ -96,19 +139,9 @@ export async function readRuntime(client: KubeTransport, target: RuntimeTarget):
   return { pods: withUsage, metrics, events };
 }
 
-/**
- * The seam where Grafana panels are embedded once the dashboard seam lands: a function from what the page shows to the markup
- * of the matching panels, or undefined to use the plain view below. Nothing is embedded yet, so this answers undefined.
- */
-export function grafanaPanels(_target: RuntimeTarget): string | undefined {
-  return undefined;
-}
-
 /** The Runtime tab: pods with their containers, usage and restarts, then recent events; read-only. */
 export function renderRuntime(view: RuntimeView | { error: string }, target: RuntimeTarget): string {
   if ('error' in view) return `<p class="error">${escape('Cannot read what ' + target.name + ' runs: ' + view.error)}</p>`;
-  const panels = grafanaPanels(target);
-  if (panels) return panels;
   const rows = view.pods.flatMap((p) => p.containers.length ? p.containers.map((c, i) => containerRow(p, c, i === 0)) : [[escape(p.name), badge(p.phase, 'warn', 'The pod has no containers reported yet.'), '', '', '', '']]);
   const usage = view.metrics ? '' : note('Usage is unavailable: this cluster serves no metrics API, or this account may not read it.');
   const pods = section('Pods', table(['Pod', 'Phase', 'Container', 'Restarts', 'CPU', 'Memory'], rows, 'No pods found for ' + target.name + '.'));

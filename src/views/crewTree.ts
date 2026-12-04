@@ -5,11 +5,12 @@ import type { Group } from '../crew/groups';
 import { readToolCatalog, type ToolCatalog } from '../crew/toolCatalog';
 import { scenariosDiffer } from '../fitness/deployed';
 import { titleOf } from '../crew/displayName';
-import { listCrewsEach, type CrewListing, type CrewSummary } from '../k8s/crews';
+import { ALL_MOOTS, listCrewsEach, type CrewListing, type CrewSummary } from '../k8s/crews';
 import { listMoots, type MootSummary } from '../k8s/moot';
 import { canAnswer } from '../k8s/crewState';
 import { channelOf } from '../source/deployments';
 import { discoverKinds, type KubemootKind } from '../source/live';
+import { mootContext } from '../actionModel';
 import { bucketTools, memberItem, membersOf, readyIcon, sectionItem, sectionsOf, toolBucketItem, toolServerItem, toolsOfServer, type DetailNode } from './crewDetailsTree';
 import { errorDetail, errorItems, errorLabel, errorText, type MessageNode } from './errors';
 import { ReadingNotice } from './readingNotice';
@@ -205,7 +206,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
 
 /** The namespaces to read Moots from: those the crews were read from, or every namespace when the crews were read from all of them. */
 function mootNamespaces(connection: Connection, scope: string): string[] {
-  return scope.startsWith('all Moots') ? [] : namespaceScope(connection).namespaces;
+  return scope.startsWith(ALL_MOOTS) ? [] : namespaceScope(connection).namespaces;
 }
 
 /**
@@ -220,7 +221,7 @@ function namespaceItem(group: NamespaceGroup): vscode.TreeItem {
   item.description = group.moot ? mootDescription(group.moot) : 'Starting';
   item.tooltip = group.moot ? mootTooltip(group.moot) : `${name}: Starting`;
   item.iconPath = new vscode.ThemeIcon(group.moot && !group.moot.ready ? 'warning' : 'broadcast');
-  item.contextValue = group.moot ? 'moot' : 'moot-none';
+  item.contextValue = mootContext(group.moot !== undefined, crews);
   item.command = { command: 'crewforge.openMootPage', title: 'Open', arguments: [{ kind: 'namespace', group }] };
   return item;
 }

@@ -40,7 +40,7 @@ import { LoopMemory } from './loop/state';
 import { pickSource } from './views/pickSource';
 import { SourceService } from './source/service';
 import { SourceWatcher } from './source/watcher';
-import { IGNORED_GLOB } from './source/ignored';
+import { listFilesUnder } from './source/walk';
 import { SourceActions } from './source/sourceActions';
 import { SourceList } from './source/sourceList';
 import { SourceListCommands } from './source/listCommands';
@@ -351,6 +351,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.removeFromList', (node?: SourceNode) => guard(async () => {
         await listCommands.removeFromList(node);
       })),
+    vscode.commands.registerCommand('crewforge.openObjectPage', (node?: SourceNode | CrewNode) =>
+      guard(async () => {
+        dashboards.openObject(node);
+      }),
+    ),
     vscode.commands.registerCommand('crewforge.editSource', (node?: SourceNode) =>
       guard(async () => {
         const item = node?.kind === 'declared' ? node.item : undefined;
@@ -570,15 +575,6 @@ function currentConnection(tree: CrewTreeProvider): Connection | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** The Chart.yaml files and every other YAML file under one folder, as paths. */
-async function listFilesUnder(root: string): Promise<{ charts: string[]; yamls: string[] }> {
-  const [charts, yamls] = await Promise.all([
-    vscode.workspace.findFiles(new vscode.RelativePattern(root, '**/Chart.yaml'), IGNORED_GLOB),
-    vscode.workspace.findFiles(new vscode.RelativePattern(root, '**/*.{yaml,yml}'), IGNORED_GLOB),
-  ]);
-  return { charts: charts.map((u) => u.fsPath), yamls: yamls.map((u) => u.fsPath).filter((p) => !p.endsWith('Chart.yaml')) };
 }
 
 /** The namespace of the Moot a node of the Moots view stands for, which is where a crew deployed to it goes. */

@@ -7,7 +7,7 @@ const crew = (labels: Record<string, string> = {}, annotations: Record<string, s
 
 describe('splitChart', () => {
   it('splits a chart label at its version, prereleases included', () => {
-    expect(splitChart('homelab-pilot-crew-0.45.1-rc.0')).toEqual({ chart: 'homelab-pilot-crew', version: '0.45.1-rc.0' });
+    expect(splitChart('demo-crew-0.45.1-rc.0')).toEqual({ chart: 'demo-crew', version: '0.45.1-rc.0' });
     expect(splitChart('demo-v1.2.3')).toEqual({ chart: 'demo', version: 'v1.2.3' });
     expect(splitChart('no-version-here')).toEqual({ chart: 'no-version-here' });
     expect(splitChart(undefined)).toEqual({});

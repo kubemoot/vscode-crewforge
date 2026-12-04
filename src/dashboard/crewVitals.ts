@@ -6,6 +6,7 @@ import { liveDeployment } from '../deploy/liveCrew';
 import type { CrewSummary } from '../k8s/crews';
 import type { Deployment } from '../source/deployments';
 import type { ResourceDrift } from '../source/drift';
+import type { FluxState } from '../gitops/flux';
 import type { Located } from '../source/locate';
 import { crewOf, isKubemoot, type Manifest } from '../source/manifests';
 import { provenanceOf, type Provenance } from '../source/provenance';
@@ -55,6 +56,10 @@ export interface CrewVitals {
   driftError?: string;
   provenance?: Provenance;
   helm?: HelmInfo;
+  /** The Flux HelmRelease that applies the crew, for a Flux-managed crew. */
+  flux?: FluxState;
+  /** Why the HelmRelease could not be read. */
+  fluxError?: string;
   agents: AgentInfo[];
   /** Whether the agents are the live ones or the ones the source declares. */
   agentsFrom: 'live' | 'source' | 'none';
@@ -79,6 +84,8 @@ export interface VitalsDeps {
   /** What a source declares, by group; absent where no source can be read. */
   declarations?(entry: SourceEntry): Promise<Declarations>;
   helm(release: string, namespace: string): Promise<HelmInfo | undefined>;
+  /** The Flux HelmRelease behind a Flux-managed crew. */
+  flux?(deployment: Deployment): Promise<FluxState | undefined>;
   conversations(context: string, namespace: string, crew: string): Promise<ConversationStats>;
   fitnessRunning(namespace: string, crew: string): boolean;
 }
@@ -177,13 +184,14 @@ async function declaredContents(entry: SourceEntry | undefined, deps: VitalsDeps
 /** Adds what only the cluster knows: the live agents, the Helm release, conversations, and fitness. */
 async function withLive(vitals: CrewVitals, deployment: Deployment, deps: VitalsDeps): Promise<CrewVitals> {
   const { crew, namespace } = deployment;
-  const [agents, helm, conversations] = await Promise.all([
+  const [agents, helm, fluxRead, conversations] = await Promise.all([
     liveAgents(crew, deps),
     helmOf(deployment, deps),
+    fluxOf(deployment, deps),
     deps.conversations(vitals.context, namespace, crew.name).catch(() => NO_CONVERSATIONS),
   ]);
   const live = 'details' in agents ? { agents: agents.details.agents, agentsFrom: 'live' as const, contents: liveCounts(agents.details), contentsFrom: 'live' as const } : { agentsError: agents.error };
-  return { ...vitals, ...live, helm, conversations, fitnessRunning: deps.fitnessRunning(namespace, crew.name) };
+  return { ...vitals, ...live, helm, ...fluxRead, conversations, fitnessRunning: deps.fitnessRunning(namespace, crew.name) };
 }
 
 async function liveAgents(crew: CrewSummary, deps: VitalsDeps): Promise<{ details: CrewDetails } | { error: string }> {
@@ -213,5 +221,15 @@ export function parseHelmStatus(json: string): HelmInfo | undefined {
     return { firstDeployed: body.info?.first_deployed, lastDeployed: body.info?.last_deployed, revision: body.version, status: body.info?.status };
   } catch {
     return undefined;
+  }
+}
+
+/** The HelmRelease of a Flux-managed crew; a read that fails says why instead of failing the page. */
+async function fluxOf(deployment: Deployment, deps: VitalsDeps): Promise<Pick<CrewVitals, 'flux' | 'fluxError'>> {
+  if (deployment.channel !== 'flux' || !deps.flux) return {};
+  try {
+    return { flux: await deps.flux(deployment) };
+  } catch (err) {
+    return { fluxError: errorText(err) };
   }
 }

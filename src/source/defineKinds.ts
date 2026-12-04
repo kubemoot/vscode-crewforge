@@ -155,7 +155,7 @@ const SKILL: KindDefinition = {
 
 const MCP_SERVER: KindDefinition = {
   kind: 'MCPServer',
-  section: 'mcp',
+  section: 'tools',
   questions: [
     nameQuestion('MCPServer'),
     {

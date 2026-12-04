@@ -43,14 +43,14 @@ const DEPLOYED = '^source-(helm|bundle)-deployed';
 
 export const MOOT_ACTIONS: ObjectActions = {
   view: 'crewforge.crews',
-  rows: '^moot(-none)?$',
+  rows: '^moot(-none)?(-empty)?$',
   actions: [
-    { command: 'crewforge.askCrew', label: ASK, primary: true, page: 'ask' },
+    { command: 'crewforge.askCrew', label: ASK, primary: true, enabledOn: '^moot(-none)?$', page: 'ask' },
     { command: 'crewforge.createCrewHere', label: 'Create Crew Here...', page: 'createCrew' },
     { command: 'crewforge.deploySourceHere', label: 'Deploy a Crew Source Here...', page: 'deploySource' },
-    { command: 'crewforge.editMoot', label: 'Edit...', enabledOn: '^moot$', page: 'edit' },
-    { command: 'crewforge.openCrewMemory', label: MEMORY, page: 'memory' },
-    { command: 'crewforge.deleteMoot', label: 'Delete...', enabledOn: '^moot$', page: 'delete' },
+    { command: 'crewforge.editMoot', label: 'Edit...', enabledOn: '^moot(-empty)?$', page: 'edit' },
+    { command: 'crewforge.openCrewMemory', label: MEMORY, enabledOn: '^moot(-none)?$', page: 'memory' },
+    { command: 'crewforge.deleteMoot', label: 'Delete...', enabledOn: '^moot(-empty)?$', page: 'delete' },
   ],
 };
 
@@ -89,8 +89,8 @@ export const SOURCE_OBJECT_ACTIONS: ObjectActions = {
   view: 'crewforge.sources',
   rows: '^declared-object$',
   actions: [
-    { command: 'crewforge.editSource', label: 'Edit Source' },
-    { command: 'crewforge.removeFromSource', label: 'Remove from Source...' },
+    { command: 'crewforge.editSource', label: 'Edit Source', enabledOn: '^declared-object$', page: 'editSource' },
+    { command: 'crewforge.removeFromSource', label: 'Remove from Source...', enabledOn: '^declared-object$', page: 'removeFromSource' },
   ],
 };
 
@@ -107,6 +107,16 @@ export const RUN_ACTIONS: ObjectActions = {
 
 /** Every object kind with an action set. */
 export const ACTION_SETS = { moot: MOOT_ACTIONS, crew: CREW_ACTIONS, source: SOURCE_ACTIONS, sourceObject: SOURCE_OBJECT_ACTIONS, run: RUN_ACTIONS } as const;
+
+/** Whether an action can run on a row or page whose context value is `context`; an action with no condition always can. */
+export function enabledOn(action: ActionDef, context: string): boolean {
+  return action.enabledOn === undefined || new RegExp(action.enabledOn).test(context);
+}
+
+/** The context value of a Moot: its Moot object (`-none` when the operator has not made it), and `-empty` when it has no crews. */
+export function mootContext(moot: boolean, crews: number): string {
+  return `moot${moot ? '' : '-none'}${crews > 0 ? '' : '-empty'}`;
+}
 
 /** The primary actions of a set: the page's buttons outside More, and the row's one inline icon. */
 export function primaries(set: ObjectActions): ActionDef[] {

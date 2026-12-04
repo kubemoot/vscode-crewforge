@@ -96,14 +96,14 @@ export class MootCommands {
       void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster. New Moot makes one.`);
       return undefined;
     }
-    return this.review(editableMootYaml(moot, this.deps.yamlFormat()), `Edit Moot ${name}`);
+    return this.review(editableMootYaml(moot, this.deps.yamlFormat()), `Edit Moot ${name}`, name);
   }
 
   /**
    * Shows a Moot manifest in an editor and waits for the person's decision: Apply puts what the editor holds on the cluster,
    * Apply and Save a Copy also writes it to a file the person picks. Closing the message applies nothing.
    */
-  private async review(text: string, title: string): Promise<string | undefined> {
+  private async review(text: string, title: string, keepName?: string): Promise<string | undefined> {
     const document = await vscode.workspace.openTextDocument({ content: text, language: 'yaml' });
     await vscode.window.showTextDocument(document, { preview: false });
     const choice = await vscode.window.showInformationMessage(
@@ -118,13 +118,17 @@ export class MootCommands {
       void vscode.window.showErrorMessage(`CrewForge: ${read.problem}`);
       return undefined;
     }
+    if (keepName !== undefined && read.moot.metadata.name !== keepName) {
+      void vscode.window.showErrorMessage(`CrewForge: Edit changes the Moot ${keepName}, so metadata.name stays ${keepName}. Applying ${read.moot.metadata.name} would make a different Moot; use New Moot for that. Nothing was applied.`);
+      return undefined;
+    }
     await this.applyMoot(read.moot);
     if (choice === APPLY_AND_SAVE) await this.saveCopy(current);
     return read.moot.metadata.name;
   }
 
   /**
-   * Deletes a Moot after the person confirms. The confirmation names its crews and says its data and namespace go with it, and
+   * Deletes a Moot after the person confirms. The confirmation names its crews and says its crews and data go with it, and
    * offers the crews' memory first. CrewForge deletes only the Moot resource: the operator removes the rest.
    */
   async delete(target?: MootTarget): Promise<boolean> {

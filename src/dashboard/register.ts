@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { dashboardBase, namespaceScope, yamlFormat, type Connection } from '../connection';
+import { dashboardBase, namespaceScope, type Connection } from '../connection';
 import { checkName } from '../k8s/paths';
 import { ConnectionStatus, showConnectionInfo } from '../connectionInfo';
 import type { CrewDetails } from '../crew/details';
@@ -10,14 +10,15 @@ import { liveDeployment, sourceForCrew } from '../deploy/liveCrew';
 import { ControlsReader, RunControls, type FitnessActivity } from '../fitness/controls';
 import { isRunning, listIterations, listRuns, type FitnessRun } from '../fitness/fitness';
 import { readDeployedScenarios } from '../fitness/deployed';
-import type { KubeTransport } from '../k8s/request';
+import { KubeError, type KubeTransport } from '../k8s/request';
 import { listCrews, listCrewsEach, type CrewSummary } from '../k8s/crews';
 import { redeployTarget, type LoopMemory } from '../loop/state';
 import { ChatPanel } from '../panels/chatPanel';
 import type { Deployment } from '../source/deployments';
 import { crewObjects } from '../source/live';
+import { helmReleaseRef, readHelmRelease } from '../gitops/flux';
 import type { Located } from '../source/locate';
-import type { Manifest } from '../source/manifests';
+import type { Manifest, ShownFormat } from '../source/manifests';
 import { errorText, SELECT_CONTEXT } from '../views/errors';
 import type { Exec } from '../source/render';
 import type { SourceEntry, SourceService } from '../source/service';
@@ -26,14 +27,16 @@ import type { ConversationStore } from '../store/conversations';
 import type { CrewNode } from '../views/crewTree';
 import { openAt, type DeploymentNode, type SourceNode, type SourceTreeProvider } from '../views/sourceTree';
 import { renderCrewPage } from './crewPage';
-import { isTab, tabBody, type CrewTab, type TabReads } from './crewTabs';
-import { isShownFormat, type ShownFormat } from '../source/manifests';
+import { tabBody, type TabReads } from './crewTabs';
 import { listMoots, readMootByName, type MootSummary } from '../k8s/moot';
-import { readEvents } from './describe';
+import { readEvents, type EventRow } from './describe';
 import { MOOT_TABS, mootLiveBody, mootRuntimeBody, renderMootPage, type MootView } from './mootPage';
 import { gatherVitals, parseHelmStatus, type CrewTarget, type CrewVitals, type VitalsDeps } from './crewVitals';
 import { renderFitnessPage, type FitnessView } from './fitnessPage';
 import { agentCounts, lastDeployOf, OVERVIEW_TABS, renderOverview, type OverviewRow } from './overview';
+import { TabbedPageState } from './tabState';
+import { objectTabs, renderObjectDiff, renderObjectLive, renderObjectPage, renderObjectRuntime, renderObjectSource, type ObjectTarget, type ObjectView } from './objectPage';
+import { readObject } from './objectRead';
 import { PagePanel, type PageModel } from './pagePanel';
 import { MemoryDashboard } from './memoryDashboard';
 
@@ -86,6 +89,45 @@ export class Dashboards implements vscode.Disposable {
     return PagePanel.show(this.parts.extensionUri, `moot:${name}`, new MootDashboard(name, this));
   }
 
+  /** Opens the page of a leaf object (an agent, a prompt, a model, a policy...) a row of either tree stands for. */
+  openObject(node?: SourceNode | CrewNode): PagePanel | undefined {
+    const at = this.objectAt(node);
+    if (!at) return undefined;
+    const where = at.entry ? at.entry.source.root : at.target.namespace;
+    return PagePanel.show(this.parts.extensionUri, `object:${where}/${at.target.kind}/${at.target.name}`, new ObjectDashboard(at, this));
+  }
+
+  /** The object a row stands for, with the crew's source when one is open. */
+  private objectAt(node?: SourceNode | CrewNode): { target: ObjectTarget; entry?: SourceEntry; crew?: CrewSummary } | undefined {
+    if (node?.kind === 'member' && node.view.ref) {
+      const { ref, status, description, tooltip } = node.view;
+      return { target: { kind: ref.kind, name: ref.name, namespace: ref.namespace, status, description, detail: tooltip }, crew: node.crew, entry: sourceForCrew(node.crew, this.parts.sources.known) };
+    }
+    if (node?.kind === 'declared' && node.item.object) {
+      const { object, status, description, tooltip } = node.item;
+      return { target: { kind: object.kind, name: object.name, status, description, detail: tooltip }, entry: node.entry };
+    }
+    return undefined;
+  }
+
+  /** Reads what a leaf page shows; a failure is carried as text, never thrown. */
+  async objectView(target: ObjectTarget, entry?: SourceEntry): Promise<ObjectView> {
+    const { parts } = this;
+    return readObject(
+      {
+        client: parts.connect().client,
+        kinds: (client) => parts.service.kinds(client),
+        located: (e) => parts.service.located(e),
+        deployedIn: async (e) => {
+          const nodes = (await parts.sources.loadDeployments(e)).filter((n): n is DeploymentNode => n.kind === 'deployment');
+          return redeployTarget(nodes, parts.memory.redeployNamespace(e.source.root))?.deployment.namespace;
+        },
+      },
+      target,
+      entry,
+    );
+  }
+
   /** What a Moot's page reads: the Moot, its crews and its events; a failure is carried as text, never thrown. */
   async mootView(name: string): Promise<MootView> {
     const { client, context } = this.parts.connect();
@@ -95,8 +137,8 @@ export class Dashboards implements vscode.Disposable {
       const summary = summaries.find((m) => m.name === name || (!object && m.namespace === name));
       const namespace = summary?.namespace ?? object?.status?.namespace ?? name;
       const crews = (await listCrews(client, [namespace]).catch((): CrewSummary[] => [])).sort((a, b) => a.name.localeCompare(b.name));
-      const events = object ? await readEvents(client, { kind: 'Moot', name, namespace: '' }).catch(() => []) : [];
-      return { ...base, object, summary, crews, events };
+      const { events, eventsNote } = await mootEvents(client, name, summary?.namespace);
+      return { ...base, object, summary, crews, events, eventsNote };
     } catch (err) {
       return { ...base, error: errorText(err) };
     }
@@ -179,6 +221,10 @@ export class Dashboards implements vscode.Disposable {
       located: (entry) => parts.service.located(entry),
       liveDetails: parts.details,
       declarations: (entry) => parts.service.declarations(entry),
+      flux: async (deployment) => {
+        const ref = helmReleaseRef(deployment.crew);
+        return ref ? readHelmRelease(parts.connect().client, ref) : undefined;
+      },
       helm: async (release, namespace) => {
         const connection = parts.connect();
         const result = await new KubeTools(parts.exec, connection.source, connection.context).helm(['status', release, '--namespace', namespace, '-o', 'json']);
@@ -262,10 +308,7 @@ export class Dashboards implements vscode.Disposable {
 /** The crew dashboard: vitals and the lifecycle buttons, read again every few seconds while visible. */
 class CrewDashboard implements PageModel {
   private vitals?: CrewVitals;
-  private tab: CrewTab = 'overview';
-  private raw = false;
-  /** The format the Live tab shows objects in: the crewforge.yamlFormat setting until the person picks one on the tab. */
-  private format: ShownFormat = yamlFormat();
+  private readonly state = new TabbedPageState();
   /** The objects the Source tab last listed, which its links open by index. */
   private located: Located[] = [];
 
@@ -281,8 +324,9 @@ class CrewDashboard implements PageModel {
   async render(): Promise<string> {
     const vitals = await gatherVitals(this.target, this.dashboards.vitalsDeps());
     this.vitals = vitals;
-    if (this.tab === 'overview') return renderCrewPage(vitals);
-    return renderCrewPage(vitals, this.tab, await tabBody(this.tab, vitals, this.reads, this.raw, this.format));
+    const { tab, raw, format } = this.state;
+    if (tab === 'overview') return renderCrewPage(vitals);
+    return renderCrewPage(vitals, tab, await tabBody(tab, vitals, this.reads, raw, format));
   }
 
   refreshMs(): number {
@@ -301,7 +345,7 @@ class CrewDashboard implements PageModel {
 
   /** Shows a tab from the next render on; anything but a tab's name is ignored. */
   select(tab?: string): void {
-    if (isTab(tab)) this.tab = tab;
+    this.state.select(tab);
   }
 
   private get sourceNode(): SourceNode | undefined {
@@ -334,15 +378,8 @@ class CrewDashboard implements PageModel {
     rename: () => run('crewforge.renameCrew', this.sourceNode),
     removeFromList: () => run('crewforge.removeFromList', this.sourceNode),
     deleteFiles: () => run('crewforge.deleteSource', this.sourceNode),
-    refresh: async () => undefined,
     selectContext: () => selectContext(),
-    tab: async (arg) => this.select(arg),
-    format: async (arg) => {
-      if (isShownFormat(arg)) this.format = arg;
-    },
-    raw: async () => {
-      this.raw = !this.raw;
-    },
+    ...this.state.actions,
     openAt: (arg) => this.openAt(arg),
     openDiff: (arg) => this.openDiff(arg),
     openSourceFolder: async () => {
@@ -377,12 +414,68 @@ async function run(command: string, ...args: unknown[]): Promise<void> {
   await vscode.commands.executeCommand(command, ...args);
 }
 
+/** The page of a leaf object: Overview, Source, Live, Runtime for an Agent, and Diff. */
+class ObjectDashboard implements PageModel {
+  private view?: ObjectView;
+  private readonly state: TabbedPageState;
+
+  constructor(
+    private readonly at: { target: ObjectTarget; entry?: SourceEntry; crew?: CrewSummary },
+    private readonly dashboards: Dashboards,
+  ) {
+    this.state = new TabbedPageState(objectTabs(at.target.kind));
+    this.actions = { ...this.state.actions, ...this.actions };
+  }
+
+  title(): string {
+    return this.at.target.name;
+  }
+
+  async render(): Promise<string> {
+    const view = await this.dashboards.objectView(this.at.target, this.at.entry);
+    this.view = view;
+    const { tab, raw, format } = this.state;
+    if (tab === 'overview') return renderObjectPage(view);
+    return renderObjectPage(view, tab, await this.body(view, tab, raw, format));
+  }
+
+  private async body(view: ObjectView, tab: string, raw: boolean, format: ShownFormat): Promise<string> {
+    if (tab === 'source') return renderObjectSource(view);
+    if (tab === 'live') return renderObjectLive(view, raw, format);
+    if (tab === 'runtime') return renderObjectRuntime(view, this.dashboards.client);
+    return renderObjectDiff(view);
+  }
+
+  refreshMs(): number {
+    return REFRESH.crew;
+  }
+
+  readonly actions: PageModel['actions'] = {
+    editSource: async () => {
+      const at = this.view?.located?.find((l) => l.file);
+      if (at?.file) await runCommand(openAt(at.file, at.line));
+    },
+    removeFromSource: () => run('crewforge.removeFromSource', this.sourceNode),
+    openAt: async (index) => {
+      const at = this.view?.located?.[Number(index)];
+      if (at?.file) await runCommand(openAt(at.file, at.line));
+    },
+    openDiff: async () => undefined,
+  };
+
+  /** The declared row the source commands take: this object in the source, when a file declares it. */
+  private get sourceNode(): SourceNode | undefined {
+    const { entry } = this.at;
+    const at = this.view?.located?.find((l) => l.file);
+    if (!entry || !at?.file) return undefined;
+    return { kind: 'declared', entry, item: { label: this.at.target.name, tooltip: '', icon: 'file', file: at.file, line: at.line, object: { kind: this.at.target.kind, name: this.at.target.name } } };
+  }
+}
+
 /** The Moot's page: its crews, its door and conditions, its manifest in the chosen format, and what it runs. */
 class MootDashboard implements PageModel {
   private view?: MootView;
-  private tab: CrewTab = 'overview';
-  private raw = false;
-  private format: ShownFormat = yamlFormat();
+  private readonly state = new TabbedPageState(MOOT_TABS);
 
   constructor(
     private readonly name: string,
@@ -396,9 +489,10 @@ class MootDashboard implements PageModel {
   async render(): Promise<string> {
     const view = await this.dashboards.mootView(this.name);
     this.view = view;
-    if (this.tab === 'overview') return renderMootPage(view);
-    const body = this.tab === 'live' ? mootLiveBody(view, this.raw, this.format) : await mootRuntimeBody(view, this.dashboards.client);
-    return renderMootPage(view, this.tab, body);
+    const { tab, raw, format } = this.state;
+    if (tab === 'overview') return renderMootPage(view);
+    const body = tab === 'live' ? mootLiveBody(view, raw, format) : await mootRuntimeBody(view, this.dashboards.client);
+    return renderMootPage(view, tab, body);
   }
 
   refreshMs(): number {
@@ -418,16 +512,7 @@ class MootDashboard implements PageModel {
     edit: () => run('crewforge.editMoot', this.node),
     memory: () => run('crewforge.openCrewMemory', this.node),
     delete: () => run('crewforge.deleteMoot', this.node),
-    refresh: async () => undefined,
-    tab: async (arg) => {
-      if (isTab(arg) && MOOT_TABS.includes(arg)) this.tab = arg;
-    },
-    format: async (arg) => {
-      if (isShownFormat(arg)) this.format = arg;
-    },
-    raw: async () => {
-      this.raw = !this.raw;
-    },
+    ...this.state.actions,
     openCrew: async (arg) => {
       const crew = this.view?.crews.find((c) => `${c.namespace}/${c.name}` === arg);
       if (crew) this.dashboards.openCrew({ kind: 'crew', crew });
@@ -439,7 +524,7 @@ class MootDashboard implements PageModel {
 class CrewsOverview implements PageModel {
   private crews: CrewSummary[] = [];
   private moots: MootSummary[] = [];
-  private tab: CrewTab = 'overview';
+  private readonly state = new TabbedPageState(OVERVIEW_TABS);
 
   constructor(private readonly dashboards: Dashboards) {}
 
@@ -449,19 +534,19 @@ class CrewsOverview implements PageModel {
 
   async render(): Promise<string> {
     const connection = await this.dashboards.status.update();
-    if (connection.unreachable) return renderOverview({ connection, rows: [] }, this.tab);
+    if (connection.unreachable) return renderOverview({ connection, rows: [] }, this.state.tab);
     const { connect, kinds } = this.dashboards.overviewParts;
     const live = connect();
     const { client, context } = live;
     try {
       ({ crews: this.crews } = await listCrewsEach(client, namespaceScope(live)));
     } catch (err) {
-      return renderOverview({ connection, rows: [], error: errorText(err) }, this.tab);
+      return renderOverview({ connection, rows: [], error: errorText(err) }, this.state.tab);
     }
     this.moots = await listMoots(client, []);
     const counts = await agentCounts(client, await kinds(client).catch(() => new Map()), this.crews.map((c) => c.namespace));
     const rows = await Promise.all(this.crews.map((crew) => this.dashboards.overviewRow(crew, counts, context)));
-    return renderOverview({ connection, rows, moots: this.moots }, this.tab);
+    return renderOverview({ connection, rows, moots: this.moots }, this.state.tab);
   }
 
   refreshMs(): number {
@@ -476,13 +561,21 @@ class CrewsOverview implements PageModel {
     openMoot: async (arg) => {
       this.dashboards.openMoot(arg);
     },
-    tab: async (arg) => {
-      if (isTab(arg) && OVERVIEW_TABS.includes(arg)) this.tab = arg;
-    },
-    refresh: async () => undefined,
+    ...this.state.actions,
     connection: () => this.dashboards.showConnection(),
     selectContext: () => selectContext(),
   };
+}
+
+/** The events about a Moot, read in the Moot's own namespace only; a refusal or a failure is said, never left out silently. */
+export async function mootEvents(client: KubeTransport, name: string, namespace?: string): Promise<{ events: EventRow[]; eventsNote?: string }> {
+  if (!namespace) return { events: [] };
+  try {
+    return { events: await readEvents(client, { kind: 'Moot', name, namespace }) };
+  } catch (err) {
+    if (err instanceof KubeError && err.status === 403) return { events: [], eventsNote: 'No permission to read events.' };
+    return { events: [], eventsNote: 'Cannot read events: ' + errorText(err) };
+  }
 }
 
 /** The name people read for the crew of a deployment: the source's display name, else the live crew's, else its name. */

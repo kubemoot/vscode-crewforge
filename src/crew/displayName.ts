@@ -75,7 +75,7 @@ export function technicalName({ entry, crew }: TitleSources): string {
  * The technical name a display name suggests: lowercase, accented letters as plain ASCII
  * letters, every run of anything else as one hyphen, no hyphen at either end, at most
  * MAX_CREW_NAME characters, and `crew` when nothing is left.
- * "Homelab Health Guide" becomes homelab-health-guide; "Lab-Ops Crew #2", lab-ops-crew-2.
+ * "Help Desk Guide" becomes help-desk-guide; "Lab-Ops Crew #2", lab-ops-crew-2.
  */
 export function deriveCrewName(display: string): string {
   return dnsLabel(display, MAX_CREW_NAME) || FALLBACK_NAME;

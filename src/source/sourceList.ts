@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import { discoverSources, type CrewSource, type ReadText } from './discover';
+import type { FoundFiles } from './walk';
 
 /** The workspace-state key that holds the folders of the crew sources a person added to the list. */
 export const ADDED_KEY = 'crewforge.crewSources';
@@ -43,11 +44,6 @@ export class SourceList {
 /** Where a search for crews to add does not look: agent worktrees and test data are copies and fixtures, not crews. */
 export const SEARCH_SKIPS = /(^|[\\/])(\.claude[\\/]worktrees|testdata|node_modules|\.git|dist)([\\/]|$)/;
 
-/** The files a search of a folder reads: Chart.yaml paths and every other YAML path. */
-export interface FoundFiles {
-  charts: string[];
-  yamls: string[];
-}
 
 /** The crew sources inside a folder a person picked, best first by path; worktrees, test data and dependencies are skipped. */
 export async function searchCrewSources(folder: string, listFiles: (root: string) => Promise<FoundFiles>, read: ReadText): Promise<CrewSource[]> {

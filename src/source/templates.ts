@@ -11,7 +11,7 @@ import { splitList } from '../crew/values';
 export interface SourceStyle {
   kind: 'helm' | 'bundle';
   crew: string;
-  /** The chart helper that renders its common labels, such as `homelab-pilot-crew.labels`. */
+  /** The chart helper that renders its common labels, such as `demo-crew.labels`. */
   labelsHelper?: string;
   /** For a bundle: the namespace its Crew names. */
   namespace?: string;

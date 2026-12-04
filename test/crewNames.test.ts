@@ -34,14 +34,14 @@ const onCluster = (cluster: FakeCluster) => Object.assign(new CrewTreeProvider((
 beforeEach(resetFake);
 
 describe('the flat Moots list', () => {
-  const cluster = () => new FakeCluster().add(crewObj('test', 'crew-test', 'Homelab Health Guide'), crewObj('quiz', 'team-a'), crewObj('ops', 'team-a', 'Lab Ops'));
+  const cluster = () => new FakeCluster().add(crewObj('test', 'crew-test', 'Help Desk Guide'), crewObj('quiz', 'team-a'), crewObj('ops', 'team-a', 'Lab Ops'));
 
   it('lists one row per crew by namespace, then name, labeled with the display name, its namespace in the description', async () => {
     const tree = onCluster(cluster());
     const roots = await tree.getChildren();
     const items = roots.map((n) => tree.getTreeItem(n));
     expect(items.map((i) => [i.label, i.description])).toEqual([
-      ['Homelab Health Guide', 'crew-test · Ready'],
+      ['Help Desk Guide', 'crew-test · Ready'],
       ['Lab Ops', 'team-a · Ready'],
       ['quiz', 'team-a · Ready'],
     ]);
@@ -120,10 +120,10 @@ describe('display names on the pages', () => {
     ({ name: 'test', title, context: 'lab', agents: [], agentsFrom: 'none', models: [], contents: [], contentsFrom: 'none', conversations: { total: 0, turns: 0, errors: [] }, fitnessRunning: false }) as unknown as CrewVitals;
 
   it('heads the crew dashboard with the display name and names the technical one beside where it runs', () => {
-    const page = renderCrewPage(vitals('Homelab Health Guide'));
-    expect(page).toMatch(/<h1[^>]*>Homelab Health Guide <span/);
+    const page = renderCrewPage(vitals('Help Desk Guide'));
+    expect(page).toMatch(/<h1[^>]*>Help Desk Guide <span/);
     expect(page).toContain('<p class="muted">test · not deployed in lab</p>');
-    expect(page).toContain('Homelab Health Guide is not deployed in lab.');
+    expect(page).toContain('Help Desk Guide is not deployed in lab.');
     expect(renderCrewPage(vitals('test'))).toContain('<p class="muted">not deployed in lab</p>');
   });
 

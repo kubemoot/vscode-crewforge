@@ -66,22 +66,25 @@ describe('crew sections', () => {
     const sections = sectionsOf(summary, await details()) as Section[];
     const leaves = (i: number) => (membersOf(sections[i]) as Member[]).map((m) => memberItem(m));
     const agents = leaves(0);
-    expect(agents.map((i) => `${i.label}|${i.description}`)).toEqual(['coordinator|coordinator · reasoning', 'k8s|tooler · tool-calling, kubernetes · Pending']);
+    expect(agents.map((i) => `${i.label}|${i.description}`)).toEqual(['coordinator|Ready', 'k8s|Pending']);
+    // The role and capabilities moved to the agent's page, whose Overview is built from the view.
+    expect((membersOf(sections[0]) as Member[]).map((m) => m.view.description)).toEqual(['coordinator · reasoning', 'tooler · tool-calling, kubernetes · Pending']);
     expect((agents[0].iconPath as ThemeIcon).id).toBe('pass-filled');
     expect((agents[1].iconPath as ThemeIcon).id).toBe('circle-large-outline');
-    expect(agents[0].command?.command).toBe('crewforge.showLiveYaml');
+    expect(agents[0].command?.command).toBe('crewforge.openObjectPage');
     expect(agents[0].contextValue).toBe('liveObject');
     expect((agents[0].command?.arguments?.[0] as Member).view.ref).toEqual({ kind: 'Agent', name: 'coordinator', namespace: 'team-a' });
     expect(agents[1].tooltip).toBe('Agent k8s');
 
     const prompts = leaves(1);
-    expect(prompts.map((i) => `${i.label}|${i.description}`)).toEqual(['rules|order 5 · ADL · 2 agents', 'shared|order 50 · prose · 1 agent', 'gone|missing · 1 agent', 'style|order 100 · prose · 1 agent']);
+    expect(prompts.map((i) => `${i.label}|${i.description}`)).toEqual(['rules|undefined', 'shared|undefined', 'gone|Missing', 'style|undefined']);
+    expect((membersOf(sections[1]) as Member[]).map((m) => m.view.description)).toEqual(['order 5 · ADL · 2 agents', 'order 50 · prose · 1 agent', 'missing · 1 agent', 'order 100 · prose · 1 agent']);
     expect(String(prompts[1].tooltip)).not.toContain('\n');
     expect(prompts[2].command).toBeUndefined();
     expect((prompts[0].iconPath as ThemeIcon).id).toBe('symbol-structure');
     expect((prompts[3].iconPath as ThemeIcon).id).toBe('symbol-text');
 
-    expect(leaves(2).map((i) => `${i.label}|${i.description}`)).toEqual(['runbook|order 10']);
+    expect(leaves(2).map((i) => `${i.label}|${i.description}`)).toEqual(['runbook|undefined']);
     const deployment = (membersOf(sections[9]) as Member[]).map((m) => m.view);
     expect(deployment.map((v) => `${v.label}: ${v.description}`)).toEqual(['Channel: GitOps (Flux)', 'Chart: lab-crew 0.4.0', 'Flux HelmRelease: flux-system/lab']);
     expect(deployment[0].ref).toEqual({ kind: 'Crew', name: 'lab-ops', namespace: 'team-a' });

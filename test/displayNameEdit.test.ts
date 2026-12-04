@@ -9,7 +9,7 @@ const annotationsOf = (text: string) => (load(text) as { metadata: { annotations
 
 describe('displayNameScalar', () => {
   it('quotes so YAML reads back exactly the text', () => {
-    for (const value of ['Homelab Health Guide', 'Lab-Ops "Crew" #2', 'a: b', '# hash', "it's", 'back\\slash', 'true', '日本語']) {
+    for (const value of ['Help Desk Guide', 'Lab-Ops "Crew" #2', 'a: b', '# hash', "it's", 'back\\slash', 'true', '日本語']) {
       expect((load(`k: ${displayNameScalar(value, false)}`) as { k: string }).k).toBe(value);
     }
   });

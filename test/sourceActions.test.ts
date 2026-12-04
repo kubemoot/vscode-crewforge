@@ -486,15 +486,15 @@ describe('SourceActions.rename, the display name', () => {
     const root = copyScaffold();
     const flux = (e: SourceEntry) => ({ ...deploymentAt(e, 'team-b'), deployment: { ...deploymentAt(e, 'team-b').deployment, channel: 'flux' as const } });
     const { actions, sources, annotated } = actionsWith((e) => [deploymentAt(e, 'crew-test'), flux(e)]);
-    recorded.inputs.push('  Homelab Health Guide ');
+    recorded.inputs.push('  Help Desk Guide ');
     await renameDisplayName(actions, renderedEntry(root));
     expect(recorded.inputOffers).toEqual(['test']);
     const crew = crewOf(parseManifests(fs.readFileSync(path.join(root, 'templates', 'crew.yaml'), 'utf8')))!;
-    expect(crew.metadata.annotations).toEqual({ 'kubemoot.ai/manage-namespace': 'true', 'kubemoot.ai/display-name': 'Homelab Health Guide' });
-    expect(fs.readFileSync(path.join(root, 'Chart.yaml'), 'utf8')).toContain('  kubemoot.ai/display-name: "Homelab Health Guide"\n');
-    expect(annotated).toEqual(['crew-test/test {"kubemoot.ai/display-name":"Homelab Health Guide"}']);
+    expect(crew.metadata.annotations).toEqual({ 'kubemoot.ai/manage-namespace': 'true', 'kubemoot.ai/display-name': 'Help Desk Guide' });
+    expect(fs.readFileSync(path.join(root, 'Chart.yaml'), 'utf8')).toContain('  kubemoot.ai/display-name: "Help Desk Guide"\n');
+    expect(annotated).toEqual(['crew-test/test {"kubemoot.ai/display-name":"Help Desk Guide"}']);
     expect(recorded.info).toEqual([
-      'Changed the display name of test to "Homelab Health Guide" in crew.yaml and Chart.yaml. The deployed crew in crew-test shows it now, without a redeploy. Flux deploys team-b from git: commit and push the change.',
+      'Changed the display name of test to "Help Desk Guide" in crew.yaml and Chart.yaml. The deployed crew in crew-test shows it now, without a redeploy. Flux deploys team-b from git: commit and push the change.',
     ]);
     expect(sources.reload).toHaveBeenCalledTimes(1);
     expect(crewOf(objectsIn(root))?.metadata.name).toBe('test');

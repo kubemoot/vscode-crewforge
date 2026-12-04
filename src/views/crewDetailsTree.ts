@@ -25,6 +25,8 @@ export type Section = Group;
 export interface MemberView {
   label: string;
   description?: string;
+  /** The short status the row shows (Ready, Not ready, Missing, Shared); the rest of `description` and `tooltip` is the account on the object's page. */
+  status?: string;
   tooltip: string;
   icon: string;
   color?: string;
@@ -148,6 +150,7 @@ export function scenarioView(s: DeployedScenario): MemberView {
   return {
     label: s.name,
     description: 'scenario',
+    status: 'scenario',
     tooltip: rowTip(`Scenario ${s.name}: runs use this deployed script, not the workspace source.`),
     icon: 'beaker',
     scenario: s,
@@ -179,15 +182,26 @@ function memberContext(view: MemberView): string | undefined {
 export function memberItem(node: Extract<DetailNode, { kind: 'member' }>): vscode.TreeItem {
   const { view } = node;
   const item = new vscode.TreeItem(view.label, vscode.TreeItemCollapsibleState.None);
-  item.description = view.description;
+  item.description = view.status;
   item.tooltip = rowTip(view.tooltip);
   item.iconPath = new vscode.ThemeIcon(view.icon, view.color ? new vscode.ThemeColor(view.color) : undefined);
   item.contextValue = memberContext(view);
   if (view.tool) item.command = { command: 'crewforge.showToolDetails', title: 'Show Tool Details', arguments: [node] };
   else if (view.scenario) item.command = { command: 'crewforge.showDeployedScenario', title: 'Show Scenario', arguments: [node] };
-  else if (view.ref) item.command = { command: 'crewforge.showLiveYaml', title: 'Show YAML', arguments: [node] };
+  else if (view.ref) item.command = { command: 'crewforge.openObjectPage', title: 'Open', arguments: [node] };
   return item;
 }
+
+/** The short status of a related object: Missing, Shared, or whether it is ready when that is known. */
+function relatedStatus(r: Related, ready: boolean | undefined, shared: boolean): string | undefined {
+  if (!r.object) return 'Missing';
+  if (shared) return 'Shared';
+  if (ready === undefined) return undefined;
+  return ready ? 'Ready' : 'Not ready';
+}
+
+/** A word with its first letter capitalized. */
+const sentenceCase = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 /** A related object: its facts, marked shared with its owner when it is not the crew's own; a missing one warns. */
 export function relatedView(r: Related): MemberView {
@@ -198,6 +212,7 @@ export function relatedView(r: Related): MemberView {
   return {
     label: r.name,
     description: [shared ? `${r.kind} · ${SHARED}` : r.kind, facts.description].filter(Boolean).join(' · '),
+    status: relatedStatus(r, facts.ready, shared),
     tooltip: lines(`${r.kind} ${r.namespace ? r.namespace + '/' : ''}${r.name}`, `Why it is listed: ${r.reason}`, ...facts.lines, shared && sharedLine(r.sharedBy as string)),
     ...icon,
     ref: r.object ? { kind: r.kind, name: r.name, namespace: r.namespace ?? '' } : undefined,
@@ -216,6 +231,7 @@ export function agentView(crew: CrewSummary, a: AgentInfo): MemberView {
   return {
     label: a.name,
     description: `${agentLine(a)}${shownState}`,
+    status: a.ready ? 'Ready' : sentenceCase(state),
     tooltip: agentTooltip(a, state),
     ...readyIcon(a.ready),
     ref: ref(crew, 'Agent', a.name),
@@ -225,7 +241,7 @@ export function agentView(crew: CrewSummary, a: AgentInfo): MemberView {
 export function promptView(crew: CrewSummary, m: PromptModuleInfo): MemberView {
   const users = usersText(m);
   if (!m.object) {
-    return { label: m.name, description: `missing · ${users}`, tooltip: missingPromptTooltip(m, 'does not exist'), icon: 'warning', color: 'list.warningForeground' };
+    return { label: m.name, status: 'Missing', description: `missing · ${users}`, tooltip: missingPromptTooltip(m, 'does not exist'), icon: 'warning', color: 'list.warningForeground' };
   }
   return {
     label: m.name,
@@ -240,6 +256,7 @@ export function skillView(crew: CrewSummary, s: SkillInfo): MemberView {
   return {
     label: s.name,
     description: `order ${s.order}${s.ready === false ? ' · not ready' : ''}`,
+    status: s.ready === false ? 'Not ready' : undefined,
     tooltip: lines(`Skill ${s.name}`, `Order: ${s.order}`, s.description),
     icon: s.ready === false ? 'warning' : 'mortar-board',
     ref: ref(crew, 'Skill', s.name),
@@ -253,12 +270,13 @@ function readyWord(ready: boolean | undefined): string | undefined {
 }
 
 export function serverView(crew: CrewSummary, s: McpServerInfo): MemberView {
-  if (!s.object) return { label: s.name, description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground' };
+  if (!s.object) return { label: s.name, status: 'Missing', description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground' };
   const tools = s.toolCount === undefined ? undefined : `${s.toolCount} tools`;
   const state = readyWord(s.ready);
   return {
     label: s.name,
     description: [state, tools].filter(Boolean).join(' · ') || undefined,
+    status: s.ready === undefined ? undefined : serverWords(s),
     tooltip: lines(`MCPServer ${s.name}`, `Why it is listed: ${s.reason}`, state && `State: ${state}`, tools),
     ...readyIcon(s.ready),
     ref: ref(crew, 'MCPServer', s.name),
@@ -274,6 +292,7 @@ export function toolView(t: ToolInfo, catalog?: ToolCatalog): MemberView {
   return {
     label: t.name,
     description: [from, t.agents.join(', '), unreadable].filter(Boolean).join(' · '),
+    status: server ? undefined : 'No server',
     tooltip: toolTooltip(t, catalog),
     icon: server ? 'wrench' : 'warning',
     ...warn,
@@ -296,5 +315,5 @@ function toolTooltip(t: ToolInfo, catalog?: ToolCatalog): string {
 /** A deployment fact; a Flux fact opens the Flux object, every other fact the Crew whose labels it came from. */
 export function factView(crew: CrewSummary, f: ProvenanceFact): MemberView {
   const target = f.flux ? { kind: f.flux.kind, name: f.flux.name, namespace: f.flux.namespace } : ref(crew, 'Crew', crew.name);
-  return { label: f.label, description: f.value, tooltip: lines(`${f.label}: ${f.value}`, 'A fact about how the crew was deployed, read from the labels and annotations CrewForge, Helm, and Flux put on it.'), icon: f.flux ? 'git-merge' : 'tag', ref: target };
+  return { label: f.label, description: f.value, status: f.value, tooltip: lines(`${f.label}: ${f.value}`, 'A fact about how the crew was deployed, read from the labels and annotations CrewForge, Helm, and Flux put on it.'), icon: f.flux ? 'git-merge' : 'tag', ref: target };
 }
