@@ -8,7 +8,7 @@ import { memoryConnection, type MemoryConnection } from '../memory/connect';
 import { TOKEN_SECONDS } from '../discussion/gateway';
 import { exportSummary, factName, factOf, mayChange, protocolProblem, unchangeable, type FactFilter } from '../memory/inspect';
 import { parseExport, type MemoryFact, type ParsedExport } from '../memory/ompi';
-import { MemoryError, parseImportReport, type ImportCounts, type MemoryChange, type MemoryRead, type MemoryScope } from '../memory/relay';
+import { FACT_NAME, MemoryError, parseImportReport, type ImportCounts, type MemoryChange, type MemoryRead, type MemoryScope } from '../memory/relay';
 import type { FormAnswers, FormSpec } from '../create/formPage';
 import { confirmModal } from '../views/confirm';
 import { redact } from '../redact';
@@ -48,6 +48,8 @@ export class MemoryDashboard implements PageModel {
   private stale = true;
   private readOnly?: string;
   private filter: FactFilter = { search: '', topic: '', agent: '' };
+  /** What has been typed so far in Clear All's confirmation, while it is open. */
+  private clearing?: string;
 
   constructor(
     private readonly crew: CrewSummary,
@@ -86,7 +88,7 @@ export class MemoryDashboard implements PageModel {
       this.stale = false;
       this.view = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Reading the memory of ${this.name()}...` }, () => this.read());
     }
-    return renderMemoryPage({ ...this.view, filter: this.filter, readOnly: this.readOnly });
+    return renderMemoryPage({ ...this.view, filter: this.filter, readOnly: this.readOnly, clearing: this.clearing === undefined ? undefined : { name: this.confirmName(), typed: this.clearing } });
   }
 
   /** The memory is read when the person asks (open, Refresh) or changes it, not on a timer. */
@@ -128,7 +130,7 @@ export class MemoryDashboard implements PageModel {
     refresh: async () => {
       this.stale = true;
     },
-    field: async (arg) => this.search(arg),
+    field: async (arg) => this.typed(arg),
     topic: async (arg) => {
       this.filter = { ...this.filter, topic: arg ?? '' };
     },
@@ -137,7 +139,12 @@ export class MemoryDashboard implements PageModel {
     },
     exportZip: () => this.exportZip(),
     importZip: () => this.importZip(),
-    clearAll: () => this.clearAll(),
+    clearAll: async () => this.clearAll(),
+    clearConfirm: () => this.clearConfirm(),
+    clearCancel: async () => {
+      this.clearing = undefined;
+    },
+    addFact: () => this.addFact(),
     copyFact: (arg) => this.copyFact(arg),
     editFact: (arg) => this.editFact(arg),
     deleteFact: (arg) => this.deleteFact(arg),
@@ -150,10 +157,11 @@ export class MemoryDashboard implements PageModel {
     },
   };
 
-  private search(arg?: string): void {
+  private typed(arg?: string): void {
     try {
       const { field, value } = JSON.parse(arg ?? '') as { field?: unknown; value?: unknown };
       if (field === 'search' && typeof value === 'string') this.filter = { ...this.filter, search: value };
+      if (field === 'clearName' && typeof value === 'string' && this.clearing !== undefined) this.clearing = value;
     } catch {
       // not a field report: nothing to narrow
     }
@@ -195,17 +203,42 @@ export class MemoryDashboard implements PageModel {
     await this.change({ kind: 'delete', topic: fact.topic, key: fact.key }, `Deleted the fact ${factName(fact)} from ${this.owner()}.`);
   }
 
-  /** Asks the person to type the name of the crew or Moot, then deletes every fact of it. */
-  private async clearAll(): Promise<void> {
+  /** The name Clear All asks to be typed: the Moot's, or the crew's Kubernetes name. */
+  private confirmName(): string {
+    return this.scope === 'moot' ? this.mootLabel() : this.crew.name;
+  }
+
+  /** Opens Clear All's confirmation on the page; nothing is deleted until its Clear button is pressed with the name typed. */
+  private clearAll(): void {
     if (this.readOnly || !this.last?.parsed.facts.length) return;
-    const name = this.scope === 'moot' ? this.mootLabel() : this.crew.name;
-    const typed = await vscode.window.showInputBox({
-      title: `Clear all memory of ${this.owner()}`,
-      prompt: `This deletes all ${this.last.parsed.facts.length} facts and cannot be undone. Export the memory first to keep a copy. Type ${name} to confirm.`,
-      validateInput: (v) => (v === name ? undefined : `Type ${name} exactly.`),
-    });
-    if (typed !== name) return;
+    this.clearing = '';
+  }
+
+  private async clearConfirm(): Promise<void> {
+    if (this.clearing === undefined || this.clearing !== this.confirmName() || this.readOnly) return;
+    this.clearing = undefined;
     await this.change({ kind: 'clear' }, `Cleared the memory of ${this.owner()}.`);
+  }
+
+  /** Asks for the topic, key and text of a new fact on a form and writes it; a topic and key already in use are refused there, in words. */
+  private async addFact(): Promise<void> {
+    const ask = this.deps.askForm;
+    if (!ask || this.readOnly || !this.last) return;
+    const have = new Set(this.last.parsed.facts.map((f) => `${f.topic}/${f.key}`));
+    const answers = await ask({
+      title: `Add a fact to ${this.name()}`,
+      intro: `A fact agents read and trust in the memory of ${this.owner()}. A value that holds a credential is refused.`,
+      submit: 'Add',
+      fields: [
+        { key: 'topic', type: 'text', label: 'Topic', hint: 'What it is about: letters, digits, dots, hyphens and underscores.', check: nameProblem },
+        { key: 'key', type: 'text', label: 'Key', hint: 'The fact within its topic, in the same characters.', check: nameProblem },
+        { key: 'text', type: 'area', label: 'Text', hint: 'At most 64 KiB.', check: (v) => (v.trim() === '' ? 'The text is empty.' : undefined) },
+      ],
+      validate: (a) => (have.has(`${String(a.topic)}/${String(a.key)}`) ? 'That topic and key already hold a fact. Use Edit on it to change the text.' : editProblem(String(a.text), '')),
+    });
+    if (!answers) return;
+    const fact = { topic: String(answers.topic), key: String(answers.key) };
+    await this.change({ kind: 'put', mode: 'add', ...fact, text: withoutTrailingNewlines(String(answers.text)) }, `Added the fact ${factName(fact)} to ${this.owner()}.`);
   }
 
   /** Sends one change, says what it did, and reads the memory again; a refusal is said in plain words and the memory is read again too. */
@@ -297,6 +330,11 @@ export class MemoryDashboard implements PageModel {
     }
     said(`Saved the memory export of ${this.owner()} to ${target}.`);
   }
+}
+
+/** What is wrong with a topic or key, or undefined. */
+function nameProblem(value: string): string | undefined {
+  return FACT_NAME.test(value) ? undefined : 'Use letters, digits, dots, hyphens and underscores, starting with a letter or digit, up to 64 characters.';
 }
 
 /** What is wrong with the new text of a fact, or undefined. */

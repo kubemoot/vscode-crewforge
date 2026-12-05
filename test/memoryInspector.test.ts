@@ -230,26 +230,56 @@ describe('the memory inspector page', () => {
     await p.actions.deleteFact('nothing');
   });
 
-  it('clears all only when the name of the crew is typed, naming the Moot for its own memory', async () => {
+  it('clears all only when the name of the crew is typed on the page itself, naming the Moot for its own memory', async () => {
+    const type = (p: MemoryDashboard, value: string) => p.actions.field(JSON.stringify({ field: 'clearName', value }));
     const p = page();
     await p.render();
-    recorded.inputs.push('wrong');
+    expect(await p.render()).not.toContain('f-clear');
     await p.actions.clearAll();
+    const open = await p.render();
+    expect(open).toContain('Type demo to confirm');
+    expect(open).toMatch(/data-action="clearConfirm"[^>]*disabled/);
+    expect(recorded.inputTitles).toEqual([]);
+    await type(p, 'wrong');
+    await p.actions.clearConfirm();
     expect(changes).toEqual([]);
-    recorded.inputs.push('demo');
-    await p.actions.clearAll();
+    await type(p, 'demo');
+    expect(await p.render()).not.toMatch(/data-action="clearConfirm"[^>]*disabled/);
+    await p.actions.clearConfirm();
     expect(changes).toEqual([{ scope: 'crew', change: { kind: 'clear' } }]);
-    expect(recorded.inputTitles[0]).toContain('Clear all memory of crew demo');
-    expect(recorded.inputTitles[0]).toContain('Type demo to confirm');
+    expect(await p.render()).not.toContain('f-clear');
+    await p.actions.clearAll();
+    await p.actions.clearCancel();
+    expect(await p.render()).not.toContain('f-clear');
     const moot = page('moot');
     await moot.render();
-    recorded.inputs.push('lab');
     await moot.actions.clearAll();
+    await type(moot, 'lab');
+    await moot.actions.clearConfirm();
     expect(changes.at(-1)).toEqual({ scope: 'moot', change: { kind: 'clear' } });
     expect(recorded.said.at(-1)).toBe('Cleared the memory of the Moot lab, which every crew in it shares.');
     expect(await moot.render()).toContain('lab Moot memory');
     expect(moot.title()).toBe('lab Moot memory');
     expect(reads).toContain('moot');
+  });
+
+  it('adds a fact from a form: refuses a bad name, an empty text and a fact that exists, and writes a new one', async () => {
+    const p = page();
+    await p.render();
+    formAnswer = () => undefined;
+    await p.actions.addFact();
+    expect(changes).toEqual([]);
+    const spec = forms.at(-1)!;
+    expect(spec.title).toBe('Add a fact to demo');
+    const check = (key: string, v: string) => (spec.fields.find((f) => f.key === key) as { check: (v: string) => string | undefined }).check(v);
+    expect(check('topic', 'bad topic')).toMatch(/letters, digits/);
+    expect(check('key', 'ok.key')).toBeUndefined();
+    expect(check('text', ' ')).toMatch(/empty/);
+    expect(spec.validate?.({ topic: facts[1].topic, key: facts[1].key, text: 'x' })).toMatch(/already hold a fact/);
+    formAnswer = () => ({ topic: 'new-topic', key: 'k1', text: 'hello\n' });
+    await p.actions.addFact();
+    expect(changes.at(-1)).toEqual({ scope: 'crew', change: { kind: 'put', mode: 'add', topic: 'new-topic', key: 'k1', text: 'hello' } });
+    expect(recorded.said.at(-1)).toContain('Added the fact new-topic/k1');
   });
 
   it('greys Import, Clear All, Edit and Delete with the reason when the cluster says the account may not change memory', async () => {
@@ -266,6 +296,7 @@ describe('the memory inspector page', () => {
     await p.actions.editFact(factArg(facts[1]));
     await p.actions.deleteFact(factArg(facts[1]));
     await p.actions.clearAll();
+    await p.actions.addFact();
     await p.actions.importZip();
     expect(changes).toEqual([]);
     expect(forms).toEqual([]);
