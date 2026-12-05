@@ -249,9 +249,13 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   updateStatus();
   followConnection = () => void dashboards.status.update();
   const settings = () => vscode.workspace.getConfiguration('crewforge').get<string>('kubeconfig', '');
-  const kubeconfigWatch = new KubeconfigWatch(() => {
+  /** The settings or the kubeconfig changed: drop the connection made from them, so the next read, and every open page, uses the new context. */
+  const followContext = () => {
     tree.connection = undefined;
     PagePanel.refreshAll();
+  };
+  const kubeconfigWatch = new KubeconfigWatch(() => {
+    followContext();
     updateStatus();
   });
   kubeconfigWatch.watch(resolveKubeconfigSource(settings(), process.env));
@@ -285,10 +289,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     { dispose: () => timer && clearInterval(timer) },
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('crewforge')) {
-        // The connection was made from the settings that just changed: make it again, so the status bar and the pages read the new context.
-        tree.connection = undefined;
+        followContext();
         tree.refresh();
-        PagePanel.refreshAll();
         sources.refresh();
         kubeconfigWatch.watch(resolveKubeconfigSource(settings(), process.env));
         updateStatus();

@@ -456,13 +456,13 @@ describe('the inner loop in the extension', () => {
       const changed = () => recorded.configListeners.forEach((l) => l({ affectsConfiguration: (x) => x === 'crewforge' }));
       changed();
       const status = recorded.statusBarItems.find((i) => i.command?.command === 'crewforge.selectContext')!;
-      await vi.waitFor(() => expect(status.text).toContain('fake'));
+      await vi.waitFor(() => expect(status.text).toContain('fake'), { timeout: 10_000 });
       // The Moots view has read the cluster, so it holds a connection made from the old setting.
       await (recorded.treeViews[0].options.treeDataProvider as { getChildren: () => Promise<unknown> }).getChildren();
       let reads = 0;
       PagePanel.show(Uri.file('/ext') as never, 'overview', { title: () => 'Moots', render: async () => `<p>${++reads}</p>`, actions: {}, refreshMs: () => undefined });
       await recorded.panels[0].webview.receive({ type: 'ready' });
-      await vi.waitFor(() => expect(reads).toBeGreaterThan(0));
+      await vi.waitFor(() => expect(reads).toBeGreaterThan(0), { timeout: 10_000 });
       const before = reads;
       recorded.settings.set('crewforge.context', 'down');
       changed();

@@ -83,16 +83,25 @@ export class MootCommands {
    * and the pattern for its space are set later with Edit Moot. Returns the Moot's name; undefined when the person cancels.
    */
   async newMoot(): Promise<string | undefined> {
-    const name = await askMootName();
+    // The cluster is the one the prompt names, whatever the context becomes while the person types.
+    const connection = this.deps.connection();
+    const name = await askMootName(undefined, connection.context);
     if (!name) return undefined;
-    await this.applyMoot(mootObject({ name }));
+    if (await this.readOrExplain(name, connection)) {
+      const open = this.deps.openPage;
+      void vscode.window.showInformationMessage(`${name} already exists on ${connection.context}. Nothing was changed.`, ...(open ? ['Open'] : [])).then((choice) => {
+        if (choice === 'Open') open?.(name);
+      });
+      return undefined;
+    }
+    await this.applyMoot(mootObject({ name }), connection);
     this.deps.openPage?.(name);
     return name;
   }
 
   /** One Moot by name, or undefined when there is none; a refusal is said in words, not as the raw 403. */
-  private readOrExplain(name: string): Promise<MootObject | undefined> {
-    return readMootByName(this.deps.connection().client, name).catch((err: unknown) => {
+  private readOrExplain(name: string, connection: Connection = this.deps.connection()): Promise<MootObject | undefined> {
+    return readMootByName(connection.client, name).catch((err: unknown) => {
       if (err instanceof KubeError && err.status === 403) throw new Error(`Your account may not read the Moot ${name}. It needs get on that Moot.`, { cause: err });
       throw err;
     });
@@ -197,8 +206,7 @@ export class MootCommands {
     return false;
   }
 
-  private async applyMoot(moot: Manifest): Promise<void> {
-    const connection = this.deps.connection();
+  private async applyMoot(moot: Manifest, connection: Connection = this.deps.connection()): Promise<void> {
     const name = moot.metadata.name;
     const tools = new KubeTools(this.deps.exec, connection.source, connection.context);
     const result = await tools.kubectl(['apply', '--server-side', '--field-manager=crewforge', '-f', '-'], toDocuments([moot]));
