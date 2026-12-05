@@ -63,7 +63,7 @@ function failureText(result: { code: number; stdout: string; stderr: string }): 
 }
 
 /** True when kubectl refused because another manager (Flux, for one) owns a field the apply sets. */
-const OWNED_FIELD = /conflict|field manager|managed by/i;
+const OWNED_FIELD = /Apply failed with \d+ conflicts?|conflict with "[^"]+" using/i;
 
 /** What an apply failure says: kubectl's own words, and the hint about Flux only when the error is about a field another manager owns. */
 export function applyFailure(result: { code: number; stdout: string; stderr: string }): string {

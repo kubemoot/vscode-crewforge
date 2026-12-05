@@ -113,7 +113,7 @@ describe('the pages offer the same actions under the same names', () => {
   });
 
   it('shows no reason text for an action that can run', () => {
-    const html = actionBar(mootButtons({ object: {} as never, crews: [{ namespace: 'a', name: 'b' }] as never }));
+    const html = actionBar(mootButtons({ object: {} as never, crews: [{ namespace: 'a', name: 'b' }] as never, identity: { mode: 'oidc', issuerURL: 'https://idp.test', signedIn: false } }));
     expect(html).not.toContain('class="reason"');
   });
 });
@@ -129,7 +129,8 @@ describe('page enablement is derived from the table, not coded beside it', () =>
         const ctx = tree.getTreeItem({ kind: 'namespace', group } as never).contextValue as string;
         for (const button of mootButtons({ object: object ? ({} as never) : undefined, crews: crews as never })) {
           const def = MOOT_ACTIONS.actions.find((a) => (a.page ?? a.command) === button.action);
-          if (def) expect(button.disabled === undefined, `${button.action} on ${ctx}`).toBe(enabledOn(def, ctx));
+          // Sign In is greyed by how the door checks callers, which a page reads and a tree row does not.
+          if (def && button.action !== 'signIn') expect(button.disabled === undefined, `${button.action} on ${ctx}`).toBe(enabledOn(def, ctx));
         }
       }
     }

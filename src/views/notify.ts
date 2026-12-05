@@ -11,6 +11,22 @@ export function useErrorOutput(channel: Pick<vscode.OutputChannel, 'appendLine' 
   output = channel;
 }
 
+const REDACTED = '[redacted]';
+
+/** The shapes of a secret that can ride along in an error's text, each replaced by the same words. */
+const SECRETS: [RegExp, string][] = [
+  [/(authorization\s*[:=]\s*)[^\s,;"']+(\s+[^\s,;"']+)?/gi, `$1${REDACTED}`],
+  [/\bbearer\s+[\w.~+/=-]+/gi, `Bearer ${REDACTED}`],
+  [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, REDACTED],
+  [/(:\/\/)[^/\s@]*@/g, `$1${REDACTED}@`],
+  [/\b((?:access_|id_|refresh_)?token|client_secret|password)=[^&\s"']+/gi, `$1=${REDACTED}`],
+];
+
+/** An error's text with its tokens, passwords and credentials taken out, for the output channel and the notification. */
+export function redact(text: string): string {
+  return SECRETS.reduce((out, [pattern, to]) => out.replace(pattern, to), text);
+}
+
 /** The first line of an error's text, which is all its notification says. */
 export function oneLine(text: string): string {
   return text.split('\n')[0].trim();
@@ -23,9 +39,9 @@ export function oneLine(text: string): string {
  */
 export function showError(err: unknown): Promise<void> {
   const text = errorText(err);
-  output?.appendLine(`Error: ${errorDetail(err)}`);
+  output?.appendLine(`Error: ${redact(errorDetail(err))}`);
   const actions = [...(output ? [SHOW_OUTPUT] : []), ...(isConnectionProblem(err) ? [SELECT_CONTEXT.title] : [])];
-  void Promise.resolve(vscode.window.showErrorMessage(`CrewForge: ${oneLine(text)}`, ...actions)).then((choice) => {
+  void Promise.resolve(vscode.window.showErrorMessage(`CrewForge: ${redact(oneLine(text))}`, ...actions)).then((choice) => {
     if (choice === SHOW_OUTPUT) output?.show();
     if (choice === SELECT_CONTEXT.title) void vscode.commands.executeCommand(SELECT_CONTEXT.command);
   });

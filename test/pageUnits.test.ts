@@ -263,6 +263,16 @@ describe("a Moot's page", () => {
     expect(renderMootPage(view())).not.toContain('Acting as');
   });
 
+  it('greys Sign In with its reason unless the door asks for a sign-in and there is none, and keeps Sign Out', () => {
+    const signIn = (identity?: MootView['identity']) => mootButtons({ object: {} as never, crews: [crew] as never, identity }).find((b) => b.action === 'signIn');
+    expect(signIn({ mode: 'oidc', issuerURL: 'https://idp.test', signedIn: false })?.disabled).toBeUndefined();
+    expect(signIn({ mode: 'oidc', issuerURL: 'https://idp.test', signedIn: true })?.disabled).toBe('You are already signed in.');
+    expect(signIn({ mode: 'kubernetes' })?.disabled).toContain('Kubernetes tokens');
+    expect(signIn({ mode: 'blocked', reason: 'x' })?.disabled).toContain('not usable');
+    expect(signIn(undefined)?.disabled).toContain('has not read');
+    for (const identity of [undefined, { mode: 'kubernetes' } as const]) expect(mootButtons({ object: {} as never, crews: [crew] as never, identity }).find((b) => b.action === 'signOut')?.disabled).toBeUndefined();
+  });
+
   it('offers Sign In and Sign Out beside the other actions', () => {
     const labels = mootButtons({ object: {} as never, crews: [crew] as never }).map((b) => b.label);
     expect(labels).toContain('Sign In to a Crew Identity Provider...');
@@ -283,8 +293,8 @@ describe("a Moot's page", () => {
 
   it('greys what cannot run, with the reason', () => {
     const none = mootButtons({ object: undefined, crews: [] });
-    expect(none.filter((b) => b.disabled).map((b) => b.label)).toEqual(['Ask', 'Edit...', 'Memory', 'Delete...']);
-    expect(mootButtons({ object: object as never, crews: [crew] as never }).filter((b) => b.disabled)).toEqual([]);
+    expect(none.filter((b) => b.disabled).map((b) => b.label)).toEqual(['Ask', 'Edit...', 'Memory', 'Sign In to a Crew Identity Provider...', 'Delete...']);
+    expect(mootButtons({ object: object as never, crews: [crew] as never, identity: { mode: 'oidc', issuerURL: 'https://idp.test', signedIn: false } }).filter((b) => b.disabled)).toEqual([]);
   });
 
   it('shows the manifest on the Live tab in the chosen format, or says there is none', () => {

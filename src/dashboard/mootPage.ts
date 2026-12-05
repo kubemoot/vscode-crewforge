@@ -1,4 +1,4 @@
-import { enabledOn, MOOT_ACTIONS, mootContext } from '../actionModel';
+import { enabledOn, MOOT_ACTIONS, mootContext, type ActionDef } from '../actionModel';
 import { ACTIONS } from '../definitions';
 import type { CrewSummary } from '../k8s/crews';
 import { plainStatus } from '../k8s/crewState';
@@ -41,11 +41,25 @@ function mootWhy(v: Pick<MootView, 'object' | 'crews'>, page: string): string {
   return noCrews;
 }
 
+/** Why a button is greyed: the table's condition for the Moot's state, and for Sign In that the door asks for a sign-in and there is none. */
+function disabledReason(v: Pick<MootView, 'object' | 'crews' | 'identity'>, a: ActionDef, context: string): string | undefined {
+  if (a.page === 'signIn') return identityLine(v.identity)?.signIn ? undefined : signInWhy(v.identity);
+  return enabledOn(a, context) ? undefined : mootWhy(v, a.page ?? '');
+}
+
+/** Why Sign In is not available: there is nothing to sign in to, or the sign-in is already made. */
+function signInWhy(identity?: IdentityView): string {
+  if (!identity) return 'CrewForge has not read how this Moot checks who is asking.';
+  if (identity.mode === 'kubernetes') return 'This Moot takes Kubernetes tokens, so there is nothing to sign in to.';
+  if (identity.mode === 'blocked') return 'CrewForge cannot sign in to this Moot: its sign-in is not usable.';
+  return 'You are already signed in.';
+}
+
 /** The Moot's page buttons: its action set, Ask as the primary one, an action the table does not enable here greyed with its reason as text. */
-export function mootButtons(v: Pick<MootView, 'object' | 'crews'>): ButtonSpec[] {
+export function mootButtons(v: Pick<MootView, 'object' | 'crews' | 'identity'>): ButtonSpec[] {
   const context = mootContext(v.object !== undefined, v.crews.length);
   const titles: Record<string, string> = ACTIONS;
-  const specs = MOOT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: enabledOn(a, context) ? undefined : mootWhy(v, a.page ?? ''), primary: a.primary }));
+  const specs = MOOT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: disabledReason(v, a, context), primary: a.primary }));
   return [...specs, { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage }];
 }
 
