@@ -26,6 +26,7 @@ const NEW_HINT = `# To make the door ask people to sign in, replace spec: {} wit
 #       oidc:
 #         issuerURL: https://idp.example.org
 #         audience: the door's client id at that provider
+#         caBundle: the PEM of the provider's certificate authority, only when it has a private one
 # To name the Moot's own space, set spec.namespacePattern, with one * for the name (for example moot-*).
 `;
 

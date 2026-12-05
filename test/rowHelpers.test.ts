@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatMenu } from '../src/dashboard/crewTabs';
 import { memberId, type MemberView } from '../src/views/crewDetailsTree';
 import { crewKind } from '../src/views/crewTree';
-import { declaredId, sourceKind } from '../src/views/sourceTree';
+import { declaredId, occurrenceOf, sourceKind } from '../src/views/sourceTree';
 import { finishRow } from '../src/views/treeModel';
 import { TreeItem } from './vscodeFake';
 
@@ -81,13 +81,20 @@ describe('crewKind and sourceKind', () => {
 });
 
 describe('declaredId', () => {
-  it('differs for two objects of one file with one label, by kind, name and line', () => {
-    const base = { label: 'x', icon: 'tag', file: '/w/a.yaml' } as never;
-    const a = declaredId('/w', { ...(base as object), object: { kind: 'Agent', name: 'x' }, line: 1 } as never);
-    const b = declaredId('/w', { ...(base as object), object: { kind: 'Skill', name: 'x' }, line: 20 } as never);
-    const c = declaredId('/w', { ...(base as object), object: { kind: 'Agent', name: 'x' }, line: 20 } as never);
-    expect(new Set([a, b, c]).size).toBe(3);
+  const base = { label: 'x', icon: 'tag', file: '/w/a.yaml' };
+  const item = (kind: string, name: string, line: number) => ({ ...base, object: { kind, name }, line }) as never;
+
+  it('differs by kind and name, ignores the line so an edit keeps the row, and counts same-named objects of one file', () => {
+    const a = declaredId('/w', item('Agent', 'x', 1));
+    expect(declaredId('/w', item('Skill', 'x', 20))).not.toBe(a);
+    expect(declaredId('/w', item('Agent', 'x', 99))).toBe(a);
+    expect(declaredId('/w', item('Agent', 'x', 1), 1)).not.toBe(a);
     expect(declaredId('/w', { label: 's', icon: 'beaker', line: 0 } as never)).toContain('beaker');
+  });
+
+  it('numbers the objects that share file, kind and name', () => {
+    const items = [item('Agent', 'x', 1), item('Skill', 'x', 5), item('Agent', 'x', 9), item('Agent', 'x', 20)];
+    expect(items.map((_, i) => occurrenceOf(items, i))).toEqual([0, 0, 1, 2]);
   });
 });
 
