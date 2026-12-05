@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { KubeError, type KubeClient, type KubeTransport } from '../src/k8s/request';
-import { chooseMoot, NEW_MOOT } from '../src/moot/choose';
+import { askMootName, chooseMoot, NEW_MOOT } from '../src/moot/choose';
 import { deleteMoot, patternProblem } from '../src/moot/newMoot';
-import { FakeCluster, mootFor } from './fakeCluster';
-import { recorded, resetFake } from './vscodeFake';
+import { FakeCluster, mootFor, seedCrew } from './fakeCluster';
+import { recorded, resetFake, window } from './vscodeFake';
 
 type Call = { method: string; path: string; body?: unknown };
 
@@ -106,11 +106,39 @@ describe("Deploy's Moot pick", () => {
     expect(offered.map((i) => i.label)).toEqual(['pilot', 'team-b', NEW_MOOT]);
   });
 
+  it('also offers a space that holds crews and has no Moot object yet, as the Moots view lists it', async () => {
+    recorded.quickPicks.push(pick('team-a'));
+    expect(await chooseMoot(connection(seedCrew(new FakeCluster())), 'Deploy demo')).toBe('team-a');
+    expect(offered.map((i) => i.label)).toEqual(['team-a', NEW_MOOT]);
+    expect(offered[0].description).toBe('no Moot made yet');
+  });
+
+  it('asks for a name without calling nothing typed an error, and refuses a name that cannot be one as it is typed', async () => {
+    const validate = vi.spyOn(window, 'showInputBox').mockImplementation(((o: { validateInput?: (v: string) => unknown }) => {
+      checked = ['', '  ', 'Bad Name', 'good'].map((v) => o.validateInput?.(v));
+      return Promise.resolve('  good ');
+    }) as never);
+    let checked: unknown[] = [];
+    expect(await askMootName()).toBe('good');
+    expect(checked[0]).toBeUndefined();
+    expect(checked[1]).toBeUndefined();
+    expect(String(checked[2])).toMatch(/not a valid/);
+    expect(checked[3]).toBeUndefined();
+    validate.mockRestore();
+  });
+
   it('continues with New Moot... by running the one New Moot flow, and asks to deploy again', async () => {
     recorded.quickPicks.push(pick(NEW_MOOT));
     expect(await chooseMoot(connection(cluster()), 'Deploy demo', undefined)).toBeUndefined();
     expect(recorded.executed.map((e) => e.id)).toEqual(['crewforge.newMoot']);
     expect(recorded.said.at(-1)).toBe('Deploy again once the new Moot is Ready.');
+  });
+
+  it('offers only New Moot... when neither the Moots nor the crews can be read at all', async () => {
+    const broken = { request: () => Promise.reject(new Error('down')), stream: () => Promise.resolve() } as unknown as KubeTransport;
+    recorded.quickPicks.push(pick(undefined));
+    await chooseMoot(connection(broken), 'Deploy demo');
+    expect(offered.map((i) => i.label)).toEqual([NEW_MOOT]);
   });
 
   it('stops when the pick is cancelled, and offers only New Moot... when the Moots cannot be listed', async () => {

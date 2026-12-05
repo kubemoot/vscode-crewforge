@@ -87,10 +87,10 @@ export const SOURCE_ACTIONS: ObjectActions = {
 /** A leaf object of a crew source (an agent, a model, a policy...): its file at the line, and removing it from the source. */
 export const SOURCE_OBJECT_ACTIONS: ObjectActions = {
   view: 'crewforge.sources',
-  rows: '^declared-object$',
+  rows: '^declared-object(:|$)',
   actions: [
-    { command: 'crewforge.editSource', label: 'Edit Source', enabledOn: '^declared-object$', page: 'editSource' },
-    { command: 'crewforge.removeFromSource', label: 'Remove from Source...', enabledOn: '^declared-object$', page: 'removeFromSource' },
+    { command: 'crewforge.editSource', label: 'Edit Source', enabledOn: '^declared-object(:|$)', page: 'editSource' },
+    { command: 'crewforge.removeFromSource', label: 'Remove from Source...', enabledOn: '^declared-object(:|$)', page: 'removeFromSource' },
   ],
 };
 

@@ -21,7 +21,7 @@ const files = walk(ROOT);
 const charts = files.filter((f) => f.endsWith('Chart.yaml'));
 const yamls = files.filter((f) => /\.ya?ml$/.test(f) && !f.endsWith('Chart.yaml'));
 const chart: CrewSource = { kind: 'helm', root: path.join(ROOT, 'charts', 'demo-crew'), label: 'demo-crew', title: 'demo-crew' };
-const bundle: CrewSource = { kind: 'bundle', root: path.join(ROOT, 'bundles', 'demo', 'crew'), label: 'crew', title: 'crew' };
+const bundle: CrewSource = { kind: 'bundle', root: path.join(ROOT, 'bundles', 'demo', 'crew'), label: 'crew', title: 'demo' };
 
 describe('manifests', () => {
   it('parses the documents that have a kind and a name', () => {
@@ -69,7 +69,7 @@ describe('discoverSources', () => {
     expect(sources).toEqual([bundle, chart]);
   });
 
-  it('titles a source with the Crew display name its file sets, else the folder name', async () => {
+  it('titles a source with the Crew display name its file sets, else the Crew name', async () => {
     const crew = (extra: string) => `apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: lab\n${extra}spec: {}\n`;
     const files: Record<string, string> = {
       '/w/a/crew.yaml': crew('  annotations:\n    kubemoot.ai/display-name: "Lab Helper"\n'),
@@ -78,7 +78,7 @@ describe('discoverSources', () => {
       '/w/c/templates/crew.yaml': crew('  annotations:\n    kubemoot.ai/display-name: Chart Crew\n'),
     };
     const found = await discoverSources(['/w/c/Chart.yaml'], ['/w/a/crew.yaml', '/w/b/crew.yaml', '/w/c/templates/crew.yaml'], async (f) => files[f]);
-    expect(found.map((s) => `${s.label}:${s.title}`)).toEqual(['a:Lab Helper', 'b:b', 'c:Chart Crew']);
+    expect(found.map((s) => `${s.label}:${s.title}`)).toEqual(['a:Lab Helper', 'b:lab', 'c:Chart Crew']);
   });
 
   it('skips a chart without a Crew template and a YAML file that does not parse', async () => {

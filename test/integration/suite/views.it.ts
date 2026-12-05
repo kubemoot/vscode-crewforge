@@ -167,7 +167,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     assert.ok(sharedNode);
     await vscode.commands.executeCommand('crewforge.openObjectPage', sharedNode);
     await until('the page of the shared Model to say who owns it', () => api.pages().find((p) => p.key.endsWith('/Model/big') && p.shown?.includes('Shared: owned by crew')), () => api.pages());
-    assert.equal(shared?.contextValue, 'liveObject-shared');
+    assert.equal(shared?.contextValue, 'liveObject-shared:Model');
     // Tools lists the MCP servers; each expands to the tools the crew's agents use from it.
     const servers = await api.crews.getChildren(sections[5]);
     const server = servers.find((n) => api.crews.getTreeItem(n).label === 'kubernetes');

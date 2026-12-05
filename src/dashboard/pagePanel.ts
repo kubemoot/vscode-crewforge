@@ -70,6 +70,11 @@ export class PagePanel {
     return page;
   }
 
+  /** Reads every open page again, as after the context or the kubeconfig changed: each shows the cluster it now reads from. */
+  static refreshAll(): void {
+    for (const page of PagePanel.panels.values()) void page.refresh();
+  }
+
   /** The open page for `key`, if there is one. */
   static find(key: string): PagePanel | undefined {
     return PagePanel.panels.get(key);

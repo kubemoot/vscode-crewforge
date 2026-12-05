@@ -72,7 +72,7 @@ describe('crew sections', () => {
     expect((agents[0].iconPath as ThemeIcon).id).toBe('pass-filled');
     expect((agents[1].iconPath as ThemeIcon).id).toBe('circle-large-outline');
     expect(agents[0].command?.command).toBe('crewforge.openObjectPage');
-    expect(agents[0].contextValue).toBe('liveObject');
+    expect(agents[0].contextValue).toBe('liveObject:Agent');
     expect((agents[0].command?.arguments?.[0] as Member).view.ref).toEqual({ kind: 'Agent', name: 'coordinator', namespace: 'team-a' });
     expect(agents[1].tooltip).toBe('Agent k8s');
 
@@ -127,6 +127,16 @@ describe('Tools: one group listing MCP servers, each expanding to its tools', ()
       expect(String(item.tooltip)).not.toContain('\n');
       expect(String(item.tooltip).length).toBeLessThanOrEqual(100);
     }
+  });
+
+  it('opens an MCP server on its page like every other leaf, and a missing one on the page that says it is missing', () => {
+    const row = (server: object) => toolServerItem({ kind: 'toolServer', crew: summary, server, details: { tools: [] } } as never);
+    const live = row({ name: 'k8s', ready: true, object: {} });
+    expect(live.command).toMatchObject({ command: 'crewforge.openObjectPage' });
+    expect(live.contextValue).toBe('liveObject:MCPServer');
+    const gone = row({ name: 'gone', reason: 'named by an agent, but not found' });
+    expect(gone.command).toMatchObject({ command: 'crewforge.openObjectPage' });
+    expect(gone.contextValue).toBe('liveObject-missing:MCPServer');
   });
 
   it('puts the tools no server lists in a bucket that says so, and reads the catalog only when it expands', () => {

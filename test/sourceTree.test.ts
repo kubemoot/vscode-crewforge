@@ -194,7 +194,7 @@ describe('SourceTreeProvider', () => {
     expect(tree.getTreeItem(reason).label).toBe('no discovery');
     expect(fitness.kind).toBe('fitness');
     const empty = provider(deps(noGit, { charts: [], yamls: [] }));
-    expect((await empty.getChildren()).map((n) => empty.getTreeItem(n).label)).toEqual(['No crew charts or bundles in this workspace']);
+    expect(await empty.getChildren()).toEqual([]);
     const failing = provider({ ...deps(), listFiles: () => Promise.reject(new Error('no workspace')) });
     expect((await failing.getChildren()).map((n) => failing.getTreeItem(n).label)).toEqual(['no workspace']);
   });

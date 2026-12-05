@@ -45,10 +45,10 @@ describe('a live crew with its infrastructure', () => {
       'ollama|ModelServer · shared · ollama · http://ollama:11434',
     ]);
     const [big, mine, server] = leaves(d, 'models').map(memberItem);
-    expect(big.contextValue).toBe('liveObject-shared');
+    expect(big.contextValue).toBe('liveObject-shared:Model');
     expect(String(big.tooltip)).not.toContain('\n');
     expect(leaves(d, 'models')[0].view.tooltip).toContain('Shared: owned by crew other. CrewForge shows it read-only.');
-    expect(mine).toMatchObject({ contextValue: 'liveObject', command: { command: 'crewforge.openObjectPage' } });
+    expect(mine).toMatchObject({ contextValue: 'liveObject:Model', command: { command: 'crewforge.openObjectPage' } });
     expect(leaves(d, 'models')[1].view.tooltip).toContain('Capabilities: tool-calling');
     expect((mine.iconPath as ThemeIcon).id).toBe('pass-filled');
     expect(String(server.tooltip)).toBe('ModelServer kubemoot/ollama');
