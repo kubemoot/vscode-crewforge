@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { escape, heading } from '../dashboard/html';
+import { escape, formBar, heading } from '../dashboard/html';
 import type { PageModel } from '../dashboard/pagePanel';
 import { NAMES_URL, mootNameProblem } from '../k8s/paths';
 
@@ -44,11 +44,9 @@ export class NewMootPage implements PageModel {
     const field = `<div class="field"><label for="f-name">Name</label><input type="text" id="f-name" data-field="name" value="${escape(this.name)}" aria-describedby="f-name-rules" autocomplete="off" spellcheck="false" data-autofocus${invalid}>${shown}<p class="muted" id="f-name-rules">${rules}</p></div>`;
     const blocked = this.blocked;
     const title = `New Moot in ${this.context}`;
-    const make = blocked && !this.busy
-      ? `<span class="action"><button type="button" class="btn primary" data-action="make" aria-describedby="why-make" disabled>Create</button><span class="reason" id="why-make">${escape(blocked)}</span></span>`
-      : '<button type="button" class="btn primary" data-action="make">Create</button>';
+    const make = formBar({ action: 'make', label: 'Create', title: '', disabled: blocked && !this.busy ? blocked : undefined });
     const error = this.error ? `<p class="error" role="alert">${escape(this.error)}</p>` : '';
-    return `<div class="form">${heading('h1', escape(title), undefined)}${field}${error}<div class="actions">${make}<button type="button" class="btn" data-action="cancel" data-cancel>Cancel</button></div></div>`;
+    return `<div class="form">${heading('h1', escape(title), undefined)}${field}${error}${make}</div>`;
   }
 
   readonly actions: PageModel['actions'] = {

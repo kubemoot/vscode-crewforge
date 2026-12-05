@@ -73,6 +73,8 @@ pre.memory-value { font-family: inherit; white-space: pre-wrap; word-break: brea
 .form input[type="text"] { flex: 1; padding: 0.3rem 0.5rem; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; }
 .form input[type="text"]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .form input[aria-invalid="true"] { border-color: var(--vscode-inputValidation-errorBorder, #be1100); }
+.form .bar { justify-content: flex-end; align-items: flex-start; }
+.form .bar .btn { min-height: 1.9rem; }
 .form .problem { color: var(--vscode-errorForeground); margin: 0.25rem 0 0; }
 .form .preview { font-family: var(--vscode-editor-font-family, monospace); margin: 0.8rem 0; }
 .form .found { list-style: none; padding: 0; margin: 0.5rem 0; }
