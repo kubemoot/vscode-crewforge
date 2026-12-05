@@ -54,8 +54,8 @@ export const OPEN_SOURCE_FOLDER: ButtonSpec = { action: 'openSourceFolder', labe
 export const DEPLOY_TO_NAMESPACE: ButtonSpec = { action: 'deploy', label: DEPLOY_TO_MOOT, title: ACTIONS.deployShort, primary: true };
 
 /** The one button bar every form ends with: the primary button, then Cancel, right-aligned and the same height. */
-export function formBar(primary: ButtonSpec, cancel = 'Cancel'): string {
-  return `<div class="actions bar">${button({ ...primary, primary: true })}<button type="button" class="btn" data-action="cancel" data-cancel>${escape(cancel)}</button></div>`;
+export function formBar(primary: ButtonSpec, cancel = 'Cancel', cancelAction = 'cancel'): string {
+  return `<div class="actions bar">${button({ ...primary, primary: true })}<button type="button" class="btn" data-action="${escape(cancelAction)}" data-cancel>${escape(cancel)}</button></div>`;
 }
 
 export function buttons(specs: ButtonSpec[]): string {

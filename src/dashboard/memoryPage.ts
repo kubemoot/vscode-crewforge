@@ -1,5 +1,5 @@
 import { ACTIONS, MEMORY_TOPIC, TERMS } from '../definitions';
-import { actionBar, banner, heading, escape, moment, note, section, SELECT_CONTEXT_BUTTON, table, type ButtonSpec } from './html';
+import { actionBar, banner, formBar, heading, escape, moment, note, section, SELECT_CONTEXT_BUTTON, table, type ButtonSpec } from './html';
 import { leftOutByReason, type MemoryFact, type ParsedExport, type SelectionReport } from '../memory/ompi';
 import { factArg, filterChoices, filterFacts, unchangeable, type FactFilter } from '../memory/inspect';
 import type { MemoryScope } from '../memory/relay';
@@ -22,6 +22,8 @@ export interface MemoryView {
   report?: SelectionReport;
   /** Why the memory could not be read, in plain words. */
   error?: string;
+  /** Set while Clear All waits for the name to be typed, on the page itself. */
+  clearing?: { name: string; typed: string };
   /** Whether the failure suggests picking another context. */
   contextProblem?: boolean;
   /** Whether the failure is that the operator wants a bearer token and the kubeconfig has none: a ServiceAccount can be chosen. */
@@ -105,11 +107,23 @@ function pageActions(view: MemoryView): string {
   return actionBar([
     { action: 'exportZip', label: 'Export...', title: ACTIONS.exportMemory, disabled: view.parsed ? undefined : 'Nothing was read to export', primary: true },
     { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshMemory, primary: true },
+    { action: 'addFact', label: 'Add Fact...', title: ACTIONS.addFact, disabled: view.readOnly ?? (view.parsed ? undefined : 'Nothing was read yet') },
     { action: 'importZip', label: 'Import...', title: ACTIONS.importMemory, disabled: view.readOnly },
     { action: 'clearAll', label: 'Clear All...', title: ACTIONS.clearMemory, disabled: view.readOnly ?? noFacts },
     ...(view.contextProblem ? [{ ...SELECT_CONTEXT_BUTTON, primary: true }] : []),
     ...(view.needsToken ? TOKEN_BUTTONS : []),
   ]);
+}
+
+/** The confirmation Clear All asks for on the page: the name to type, and Clear (off until it matches) and Cancel. */
+function clearPanel(view: MemoryView): string {
+  const c = view.clearing;
+  if (!c || !view.parsed) return '';
+  const n = view.parsed.facts.length;
+  const match = c.typed === c.name;
+  const prompt = `This deletes all ${n} ${n === 1 ? 'fact' : 'facts'} and cannot be undone. Export the memory first to keep a copy. Type ${c.name} to confirm.`;
+  const field = `<div class="field"><label for="f-clear">Type ${escape(c.name)} to clear all memory</label><input type="text" id="f-clear" data-field="clearName" value="${escape(c.typed)}" autocomplete="off" spellcheck="false" data-autofocus aria-describedby="f-clear-hint"><p class="muted" id="f-clear-hint">${escape(prompt)}</p></div>`;
+  return `<div class="form clear-panel" role="group" aria-label="Confirm clearing the memory">${field}${formBar({ action: 'clearConfirm', label: 'Clear', title: ACTIONS.clearMemory, disabled: match ? undefined : `Type ${c.name} exactly.` }, 'Cancel', 'clearCancel')}</div>`;
 }
 
 /** The line under the heading: how many facts show, and when the export was made. */
@@ -131,5 +145,5 @@ export function renderMemoryPage(view: MemoryView): string {
   if (view.error || !parsed) return head + actions + banner(view.error ?? 'The memory could not be read.');
   const why = view.readOnly ? `<p class="muted" id="why-readonly">${escape(view.readOnly)}</p>` : '';
   const list = parsed.facts.length ? filters(parsed, view.filter ?? NO_FILTER) : '';
-  return head + actions + why + countLine(view, parsed) + list + topics(parsed, view) + section('Left out', leftOutSection(parsed, view.report));
+  return head + actions + clearPanel(view) + why + countLine(view, parsed) + list + topics(parsed, view) + section('Left out', leftOutSection(parsed, view.report));
 }
