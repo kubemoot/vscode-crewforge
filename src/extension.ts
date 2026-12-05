@@ -15,7 +15,6 @@ import { titleOf } from './crew/displayName';
 import { crewPath } from './k8s/paths';
 import { ChatPanel, type ChatLinks } from './panels/chatPanel';
 import { selectionPrompt } from './panels/selectionPrompt';
-import { createCrewCommand, showCreatedCrew } from './create/createCrew';
 import { DeployCommands } from './deploy/commands';
 import { FitnessCommands } from './fitness/commands';
 import { followDeployment, followRolloutCommand } from './gitops/commands';
@@ -49,6 +48,7 @@ import { SourceActions } from './source/sourceActions';
 import { SourceList } from './source/sourceList';
 import { SourceListCommands } from './source/listCommands';
 import { NewMootPage } from './moot/newMootPage';
+import { askForm } from './create/formPage';
 import { AddAgentPage } from './create/addAgent';
 import { AddCrewPage, browseDialog, LAST_FOLDER_KEY } from './create/addCrewPage';
 import { ConversationStore } from './store/conversations';
@@ -165,6 +165,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     sources,
     deploy,
     forget: (root) => sourceList.remove(root),
+    askForm: (spec) => askForm(context.extensionUri, `form:${spec.title}`, spec),
     annotateCrew: async (namespace, crew, annotations) => {
       await (tree.connection ?? connect()).client.request('PATCH', crewPath(namespace, crew), { metadata: { annotations } });
     },
@@ -248,6 +249,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     },
   });
   const definitions = new SourceDefinitions({
+    askForm: (spec) => askForm(context.extensionUri, `form:${spec.title}`, spec),
     service,
     readText,
     reload: () => sources.reload(),
@@ -277,12 +279,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       dashboards.openCrew(node);
     },
   });
-  const created = async (root: string) => {
-    await sourceList.add([root]);
-    await showCreatedCrew(root, { reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: true }) });
-  };
   /** The Add Crew page: one form to create a new crew or add existing ones. */
-  const openAddCrew = (mode: 'create' | 'add' = 'create') => {
+  const openAddCrew = (mode: 'create' | 'add' = 'create', here?: { folder?: string; created?: (root: string) => Promise<void> }) => {
     const panel = PagePanel.show(
       context.extensionUri,
       'add-crew',
@@ -302,8 +300,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         close: async () => PagePanel.find('add-crew')?.close(),
       }),
     );
-    if (mode === 'add' && panel.model instanceof AddCrewPage) {
-      panel.model.state.mode = 'add';
+    if (panel.model instanceof AddCrewPage) {
+      if (mode === 'add') panel.model.state.mode = 'add';
+      panel.model.use(here);
       void panel.refresh();
     }
   };
@@ -437,13 +436,14 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       }),
     ),
     vscode.commands.registerCommand('crewforge.createCrewHere', (node?: MootTarget) =>
-      guard(() =>
-        createCrewCommand(execProgram, currentConnection(tree), async (root) => {
-          await created(root);
-          const namespace = namespaceOf(node);
-          if (namespace) await loopMemory.setRedeployNamespace(root, namespace);
-        }),
-      ),
+      guard(async () => {
+        openAddCrew('create', {
+          created: async (root) => {
+            const namespace = namespaceOf(node);
+            if (namespace) await loopMemory.setRedeployNamespace(root, namespace);
+          },
+        });
+      }),
     ),
     vscode.commands.registerCommand('crewforge.deploySourceHere', (node?: MootTarget) =>
       guard(async () => {
@@ -482,7 +482,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         if (item?.file) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(item.file), { selection: new vscode.Range(item.line, 0, item.line, 0) });
       }),
     ),
-    vscode.commands.registerCommand('crewforge.newCrewHere', (folder?: vscode.Uri) => guard(() => createCrewCommand(execProgram, currentConnection(tree), created, folder?.fsPath))),
+    vscode.commands.registerCommand('crewforge.newCrewHere', (folder?: vscode.Uri) => guard(async () => {
+        openAddCrew('create', { folder: folder?.fsPath });
+      })),
     vscode.commands.registerCommand('crewforge.updateDeployment', either((crew) => live.update(crew), (node) => deploy.updateDeployment(node))),
     vscode.commands.registerCommand('crewforge.applyResource', (node?: SourceNode) => guard(() => deploy.applyResource(node))),
     vscode.commands.registerCommand('crewforge.deployRevision', either((crew) => live.deployRevision(crew), (node) => deploy.deployRevision(node))),

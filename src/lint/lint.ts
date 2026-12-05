@@ -38,6 +38,11 @@ export interface LintDeps extends RenderDeps {
 }
 
 /** Thrown when a tool Lint needs is not on the PATH. */
+export const HELM_INSTALL = 'https://helm.sh/docs/intro/install/';
+
+/** The button of the missing-helm warning, which opens the Helm installation page in the browser. */
+export const HELM_PAGE = 'Helm installation page';
+
 export class MissingToolError extends Error {}
 
 

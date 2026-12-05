@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { AddAgentPage, writeNew, agentAddArgs, agentFile, agentManifests, agentProblem, ROLES, supportsAgentAdd, type AddAgentDeps, type AgentRequest } from '../src/create/addAgent';
 import { shortName } from '../src/crew/displayName';
-import { agentView } from '../src/views/crewDetailsTree';
+import { agentView, relatedView, serverView } from '../src/views/crewDetailsTree';
 import type { Exec } from '../src/source/render';
 import { resetFake } from './vscodeFake';
 
@@ -21,6 +21,16 @@ describe('the short name of a per-crew object', () => {
     expect(shortName('test', 'test-config', { 'kubemoot.ai/display-name': ' Settings ' })).toBe('Settings');
     expect(shortName('test', 'test-config', { 'kubemoot.ai/display-name': ' ' })).toBe('config');
     expect(shortName('', 'x-y')).toBe('x-y');
+  });
+
+  it('shortens the crew own related objects and servers, and keeps a shared one by the name others know', () => {
+    const crew = { name: 'lab', namespace: 'm' } as never;
+    const related = (name: string, sharedBy?: string) => ({ kind: 'Model', name, reason: 'x', sharedBy, object: { apiVersion: 'v1', kind: 'Model', metadata: { name } } }) as never;
+    expect(relatedView(related('lab-qwen'), 'lab').label).toBe('qwen');
+    expect(relatedView(related('lab-qwen', 'moot kubemoot'), 'lab').label).toBe('lab-qwen');
+    expect(relatedView(related('lab-qwen')).label).toBe('lab-qwen');
+    expect(serverView(crew, { name: 'lab-mcp', reason: 'x', object: { apiVersion: 'v1', kind: 'MCPServer', metadata: { name: 'lab-mcp' } } } as never).label).toBe('mcp');
+    expect(serverView(crew, { name: 'lab-gone', reason: 'x' } as never).label).toBe('gone');
   });
 
   it('shows the short name in the tree and the full Kubernetes name in the tooltip', () => {
@@ -80,7 +90,7 @@ describe('the Add Agent page', () => {
   const make = (extra: Partial<AddAgentDeps> = {}) => {
     const exec: Exec = async (_c, args) => {
       ran.push(args);
-      if (args[1] === 'add' && args.at(-1) === '--help') return agentAdd ? { code: 0, stdout: '--role', stderr: '' } : { code: 1, stdout: '', stderr: 'unknown' };
+      if (args[1] === 'add' && args.at(-1) === '--help') return agentAdd ? { code: 0, stdout: '--purpose', stderr: '' } : { code: 1, stdout: '', stderr: 'unknown' };
       return { code: 0, stdout: '', stderr: '' };
     };
     return new AddAgentPage({
@@ -149,7 +159,7 @@ describe('the Add Agent page', () => {
     type(page, 'what', 'Reads events');
     await page.actions.create();
     expect(ran.at(-1)).toEqual(agentAddArgs(page.state, '/w/lab'));
-    expect(ran.at(-1)).toContain('--no-input');
+    expect(ran.at(-1)).toContain('--purpose');
     expect(written).toEqual({});
     expect(agentAddArgs({ ...request, category: '' }, '/w')).not.toContain('--category');
     expect(await supportsAgentAdd(async () => Promise.reject(new Error('x')))).toBe(false);
@@ -162,7 +172,7 @@ describe('the Add Agent page', () => {
     type(page, 'name', 'events');
     type(page, 'what', 'x');
     agentAdd = true;
-    const failing = make({ exec: async (_c, args) => (args.at(-1) === '--help' ? { code: 0, stdout: '--role', stderr: '' } : { code: 1, stdout: '', stderr: 'boom' }) });
+    const failing = make({ exec: async (_c, args) => (args.at(-1) === '--help' ? { code: 0, stdout: '--purpose', stderr: '' } : { code: 1, stdout: '', stderr: 'boom' }) });
     type(failing, 'name', 'events');
     type(failing, 'what', 'x');
     await failing.actions.create();

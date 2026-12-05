@@ -62,14 +62,14 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   agents: (crew, d) => d.agents.map((a) => agentView(crew, a)),
   prompts: (crew, d) => d.promptModules.map((m) => promptView(crew, m)),
   skills: (crew, d) => d.skills.map((s) => skillView(crew, s)),
-  models: (_crew, d) => d.related.models.map(relatedView),
-  rag: (_crew, d) => d.related.rag.map(relatedView),
-  mcp: (crew, d) => [...d.mcpServers.map((s) => serverView(crew, s)), ...d.related.mcp.map(relatedView)],
+  models: (crew, d) => d.related.models.map((r) => relatedView(r, crew.name)),
+  rag: (crew, d) => d.related.rag.map((r) => relatedView(r, crew.name)),
+  mcp: (crew, d) => [...d.mcpServers.map((s) => serverView(crew, s)), ...d.related.mcp.map((r) => relatedView(r, crew.name))],
   tools: () => [],
-  policies: (_crew, d) => d.related.policies.filter(isShownPolicy).map(relatedView),
-  notifications: (_crew, d) => d.related.notifications.map(relatedView),
+  policies: (crew, d) => d.related.policies.filter(isShownPolicy).map((r) => relatedView(r, crew.name)),
+  notifications: (crew, d) => d.related.notifications.map((r) => relatedView(r, crew.name)),
   fitness: (_crew, d) => [...(d.scenarios ?? []).map(scenarioView), ...d.related.fitness.map(fitnessRunView)],
-  deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map(relatedView), ...d.related.operator.map(relatedView)],
+  deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.map((r) => relatedView(r))],
 };
 
 export function membersOf(node: Extract<DetailNode, { kind: 'section' }>): DetailNode[] {
@@ -223,13 +223,15 @@ function relatedStatus(r: Related, ready: boolean | undefined, shared: boolean):
 const sentenceCase = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 /** A related object: its facts, marked shared with its owner when it is not the crew's own; a missing one warns. */
-export function relatedView(r: Related): MemberView {
+export function relatedView(r: Related, crew?: string): MemberView {
   const facts = factsOf(r);
   const shared = r.sharedBy !== undefined;
   const state = facts.ready === undefined ? {} : readyIcon(facts.ready);
   const icon = r.object ? { icon: facts.icon, ...state } : { icon: 'warning', color: 'list.warningForeground' };
+  // Only the crew's own objects drop the "<crew>-" prefix; a shared object keeps the name others know it by.
+  const label = crew && !shared ? shortName(crew, r.name, r.object?.metadata.annotations) : r.name;
   return {
-    label: r.name,
+    label,
     description: [shared ? `${r.kind} · ${SHARED}` : r.kind, facts.description].filter(Boolean).join(' · '),
     status: relatedStatus(r, facts.ready, shared),
     tooltip: lines(`${r.kind} ${r.namespace ? r.namespace + '/' : ''}${r.name}`, `Why it is listed: ${r.reason}`, ...facts.lines, shared && sharedLine(r.sharedBy as string)),
@@ -300,11 +302,11 @@ function readyWord(ready: boolean | undefined): string | undefined {
 }
 
 export function serverView(crew: CrewSummary, s: McpServerInfo): MemberView {
-  if (!s.object) return { label: s.name, status: 'Missing', description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'MCPServer', s.name) };
+  if (!s.object) return { label: shortName(crew.name, s.name), status: 'Missing', description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'MCPServer', s.name) };
   const tools = s.toolCount === undefined ? undefined : `${s.toolCount} tools`;
   const state = readyWord(s.ready);
   return {
-    label: s.name,
+    label: shortOf(crew, s.name, s.object),
     description: [state, tools].filter(Boolean).join(' · ') || undefined,
     status: s.ready === undefined ? undefined : serverWords(s),
     tooltip: lines(`MCPServer ${s.name}`, `Why it is listed: ${s.reason}`, state && `State: ${state}`, tools),

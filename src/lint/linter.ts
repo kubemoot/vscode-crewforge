@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import type { SourceEntry } from '../source/service';
 import { errorText } from '../views/errors';
 import { showError } from '../views/notify';
-import { lintSource, MissingToolError, type Finding, type LintDeps, type LintResult, type Severity } from './lint';
+import { HELM_INSTALL, HELM_PAGE, lintSource, MissingToolError, type Finding, type LintDeps, type LintResult, type Severity } from './lint';
 import { said } from '../views/said';
 
 const SEVERITY: Record<Severity, vscode.DiagnosticSeverity> = {
@@ -74,7 +74,9 @@ export class CrewLinter implements vscode.Disposable {
       if (loud) void showError(err);
       return;
     }
-    if (loud || !this.toldMissing) void vscode.window.showWarningMessage(err.message);
+    if (loud || !this.toldMissing) {
+      void vscode.window.showWarningMessage(err.message, HELM_PAGE).then((choice) => (choice === HELM_PAGE ? vscode.env.openExternal(vscode.Uri.parse(HELM_INSTALL)) : undefined));
+    }
     this.toldMissing = true;
   }
 

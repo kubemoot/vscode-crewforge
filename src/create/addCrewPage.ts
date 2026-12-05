@@ -78,6 +78,8 @@ export interface AddCrewDeps {
   workspaceFolders: () => string[];
   /** The folder dialog, starting at `start`; the folder picked, or undefined when cancelled. */
   browse?: (start: string | undefined) => Promise<string | undefined>;
+  /** Runs after a crew is created and listed, with its folder. */
+  created?: (root: string) => Promise<void>;
   /** Closes the page. */
   close?: () => Thenable<unknown>;
   isFolder?: (dir: string) => boolean;
@@ -134,6 +136,14 @@ export class AddCrewPage implements PageModel {
   private get exists(): (target: string) => boolean {
     return this.deps.exists ?? fs.existsSync;
   }
+
+  /** Points the form at a folder (Create Crew Here) and a step to run once the crew is created. */
+  use(here?: { folder?: string; created?: (root: string) => Promise<void> }): void {
+    if (here?.folder) this.state.folder = here.folder;
+    this.created = here?.created;
+  }
+
+  private created?: (root: string) => Promise<void>;
 
   /** Why Create cannot be pressed, or undefined when it can. */
   get createBlocked(): string | undefined {
@@ -258,6 +268,7 @@ export class AddCrewPage implements PageModel {
       if (created.warnings) void vscode.window.showWarningMessage(created.warnings);
       await this.deps.memory?.update(LAST_FOLDER_KEY, parent);
       await this.deps.list.add([created.root]);
+      await (this.created ?? this.deps.created)?.(created.root);
       const node = (await this.deps.reload()).find((n) => n.kind === 'source' && n.entry.source.root === created.root);
       if (!node) {
         this.state.error = `Created ${created.root}, but Crew Sources does not list it.`;

@@ -16,7 +16,7 @@ export type AgentRole = 'tooler' | 'analyst' | 'researcher';
 export const ROLES: { value: AgentRole; label: string; says: string }[] = [
   { value: 'tooler', label: 'Tooler: calls tools and reports what they return', says: 'It calls its domain tools, surfaces live data, and contributes a finding.' },
   { value: 'analyst', label: 'Analyst: reasons over what the others found', says: 'It reasons over the data the toolers gathered, weighing the evidence before the answer is written.' },
-  { value: 'researcher', label: 'Researcher: adds context without holding up the answer', says: 'It contributes to the answer but is not waited for, as with an internet search where you want context without requiring a definitive answer.' },
+  { value: 'researcher', label: 'Researcher: adds background to the answer without gating it', says: 'It adds background, such as a web search, but the answer does not wait for it or need its agreement.' },
 ];
 
 /** The paragraph at the top of the form. */
@@ -105,14 +105,13 @@ export const agentFile = (root: string, kind: 'helm' | 'bundle', name: string): 
 /** Whether this kmctl adds agents itself (`kmctl agent add`), which it reports by answering that command's help with its flags. */
 export async function supportsAgentAdd(exec: Exec): Promise<boolean> {
   const help = await exec('kmctl', ['agent', 'add', '--help']).catch(() => undefined);
-  return help?.code === 0 && help.stdout.includes('--role');
+  return help?.code === 0 && help.stdout.includes('--purpose');
 }
 
 /** The kmctl command that adds the agent to a source folder. */
 export const agentAddArgs = (request: AgentRequest, root: string): string[] => [
-  'agent', 'add', request.name.trim(), '--crew', request.crew, '--role', request.role, '--prompt', request.what.trim(),
+  'agent', 'add', request.name.trim(), '--crew', root, '--role', request.role, '--purpose', request.what.trim(),
   ...(request.category.trim() ? ['--category', request.category.trim()] : []),
-  '--no-input', '-o', root,
 ];
 
 /** What the Add Agent page needs from the extension. */
