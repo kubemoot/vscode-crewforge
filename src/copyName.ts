@@ -4,7 +4,7 @@ import type { SourceNode } from './views/sourceTree';
 type Node = SourceNode | CrewNode;
 
 const NAMES: Record<string, (node: never) => string | undefined> = {
-  member: (n: Extract<CrewNode, { kind: 'member' }>) => n.view.label,
+  member: (n: Extract<CrewNode, { kind: 'member' }>) => n.view.ref?.name ?? n.view.missing?.name ?? n.view.label,
   declared: (n: Extract<SourceNode, { kind: 'declared' }>) => n.item.object?.name ?? n.item.label,
   resource: (n: Extract<SourceNode, { kind: 'resource' }>) => n.drift.name,
   run: (n: Extract<SourceNode, { kind: 'run' }>) => n.run.name,

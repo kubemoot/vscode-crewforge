@@ -81,3 +81,13 @@ describe('Copy Name', () => {
     expect(nameOf(undefined)).toBeUndefined();
   });
 });
+
+describe('Copy Name of an object under a crew', () => {
+  it('copies the Kubernetes name, not the short name the row shows', () => {
+    const member = { kind: 'member', crew: {}, view: { label: 'coordinator', ref: { kind: 'Agent', name: 'hello-coordinator', namespace: 'n' } } } as never;
+    expect(nameOf(member)).toBe('hello-coordinator');
+    const missing = { kind: 'member', crew: {}, view: { label: 'gone', missing: { kind: 'Agent', name: 'hello-gone', namespace: 'n' } } } as never;
+    expect(nameOf(missing)).toBe('hello-gone');
+    expect(nameOf({ kind: 'member', crew: {}, view: { label: 'plain' } } as never)).toBe('plain');
+  });
+});
