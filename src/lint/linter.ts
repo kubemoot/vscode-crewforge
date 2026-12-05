@@ -39,7 +39,8 @@ export class CrewLinter implements vscode.Disposable {
     const text = [`Lint: ${entry.crewName ?? entry.source.label} has ${problemsFound(count)}.`, ...result.notes].join(' ');
     if (count === 0 && result.notes.length === 0) return said(text);
     const show = 'Show Problems';
-    if ((await vscode.window.showInformationMessage(text, show)) === show) await vscode.commands.executeCommand('workbench.actions.view.problems');
+    // Not awaited: the command ends when the lint has run, whether or not the person ever answers the notification.
+    void vscode.window.showInformationMessage(text, show).then((choice) => (choice === show ? vscode.commands.executeCommand('workbench.actions.view.problems') : undefined));
   }
 
   /** Lints the saved file's crew once saves settle; `after` runs when it has. */
