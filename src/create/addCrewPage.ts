@@ -3,7 +3,9 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { crewNameProblem, deriveCrewName, displayNameProblem, MAX_CREW_NAME } from '../crew/displayName';
-import { badge, button, escape, heading, note } from '../dashboard/html';
+import { badge, button, escape, formBar, heading, note, type ButtonSpec } from '../dashboard/html';
+import { redact } from '../redact';
+import { said } from '../views/said';
 import type { PageModel } from '../dashboard/pagePanel';
 import { NAMES_URL } from '../k8s/paths';
 import type { CrewSource } from '../source/discover';
@@ -42,6 +44,8 @@ export interface FormState {
   /** Whether kmctl's own words went to the output channel, which the error then offers to show. */
   hasOutput?: boolean;
   info?: string;
+  /** Set when the page was opened on a Moot: the crew is made for it and deployed to it. */
+  moot?: { name: string; namespace: string };
 }
 
 /** The first thing wrong with a Create form, in plain words, or undefined when it can be created. */
@@ -83,6 +87,8 @@ export interface AddCrewDeps {
   browse?: (start: string | undefined) => Promise<string | undefined>;
   /** Runs after a crew is created and listed, with its folder. */
   created?: (root: string) => Promise<void>;
+  /** Deploys a crew just created to the Moot the page was opened on (its namespace). */
+  deployHere?: (root: string, namespace: string) => Promise<void>;
   /** Closes the page. */
   close?: () => Thenable<unknown>;
   isFolder?: (dir: string) => boolean;
@@ -125,7 +131,7 @@ export class AddCrewPage implements PageModel {
   }
 
   title(): string {
-    return 'Add Crew';
+    return this.state.moot ? `New crew in Moot ${this.state.moot.name}` : 'Add Crew';
   }
 
   refreshMs(): undefined {
@@ -141,8 +147,10 @@ export class AddCrewPage implements PageModel {
   }
 
   /** Points the form at a folder (Create Crew Here) and a step to run once the crew is created. */
-  use(here?: { folder?: string; created?: (root: string) => Promise<void> }): void {
+  use(here?: { folder?: string; created?: (root: string) => Promise<void>; moot?: { name: string; namespace: string } }): void {
     if (here?.folder) this.state.folder = here.folder;
+    this.state.moot = here?.moot;
+    if (here?.moot) this.state.mode = 'create';
     this.created = here?.created;
   }
 
@@ -287,6 +295,17 @@ export class AddCrewPage implements PageModel {
       await this.deps.reveal(node);
       this.deps.openCrew(node);
       await this.close();
+      this.deployHere(created.root, name);
+    });
+  }
+
+  /** On a Moot's page: says the crew goes to the Moot, and deploys it there; a failure is said as the deploy says it. */
+  private deployHere(root: string, name: string): void {
+    const moot = this.state.moot;
+    if (!moot || !this.deps.deployHere) return;
+    said(`Created ${name}. Deploying it to the Moot ${moot.name}.`);
+    void this.deps.deployHere(root, moot.namespace).catch((err: unknown) => {
+      void vscode.window.showErrorMessage(`CrewForge: ${name} was created, but deploying it to the Moot ${moot.name} failed: ${redact(err instanceof Error ? err.message : String(err))}`);
     });
   }
 
@@ -344,7 +363,7 @@ export function textField(id: string, label: string, field: string, value: strin
 
 const NAME_RULE = `Lowercase letters, digits and '-', at most ${MAX_CREW_NAME} characters. <button type="button" class="link" data-action="learnNames" title="Opens the Kubernetes page on names">Learn more about Kubernetes names</button>`;
 
-function createForm(state: FormState, blocked: string | undefined): string {
+function createForm(state: FormState): string {
   const displayProblem = state.display.trim() === '' ? undefined : displayNameProblem(state.display);
   const nameProblem = state.name === '' ? undefined : crewNameProblem(state.name);
   const folder = state.folder.trim();
@@ -353,8 +372,7 @@ function createForm(state: FormState, blocked: string | undefined): string {
     textField('f-display', 'Display name', 'display', state.display, 'The name people read; any text. Optional: the Kubernetes name is used when it is empty.', displayProblem, true) +
     textField('f-name', 'Kubernetes name', 'name', state.name, state.nameEdited ? NAME_RULE : `Follows the display name until you change it. ${NAME_RULE}`, nameProblem) +
     folderField(state, 'f-folder');
-  const create = button({ action: 'create', label: 'Create', title: 'Scaffold the crew and open it', primary: true, disabled: blocked && !state.busy ? blocked : undefined });
-  return `${fields}<p class="preview" aria-live="polite">${escape(preview)}</p>${create}`;
+  return `${fields}<p class="preview" aria-live="polite">${escape(preview)}</p>`;
 }
 
 function foundList(state: FormState): string {
@@ -374,12 +392,10 @@ function foundList(state: FormState): string {
   return `<ul class="found" aria-label="Crews found">${found.map(item).join('')}</ul>`;
 }
 
-function addForm(state: FormState, chosen: number): string {
+function addForm(state: FormState): string {
   const folder = folderField(state, 'f-folder');
   const search = button({ action: 'search', label: 'Search', title: 'Look for crews in the folder', disabled: state.folder.trim() === '' ? 'Choose a folder.' : undefined });
-  const why = state.found ? 'Tick a crew to add.' : 'Search a folder first.';
-  const adding = button({ action: 'add', label: addLabel(chosen), title: 'List the ticked crews in Crew Sources', primary: true, disabled: chosen === 0 ? why : undefined });
-  return `${folder}${search}${foundList(state)}<div class="actions-row">${adding}</div>`;
+  return `${folder}${search}${foundList(state)}`;
 }
 
 /** The whole page, from its state. Every value is escaped. */
@@ -387,7 +403,12 @@ export function renderForm(state: FormState, blocked: string | undefined, chosen
   const releases = state.kmctlError ? ' <button type="button" class="link" data-action="openReleases">Open Releases</button>' : '';
   const output = state.hasOutput ? ' <button type="button" class="link" data-action="showOutput">Show Output</button>' : '';
   const error = state.error ? `<p class="error" role="alert">${escape(state.error)}${releases}${output}</p>` : '';
-  const body = state.mode === 'create' ? createForm(state, blocked) : addForm(state, chosen);
-  const cancel = '<button type="button" class="btn" data-action="cancel" data-cancel>Cancel</button>';
-  return `<div class="form">${heading('h1', 'Add Crew', undefined)}${modeChoices(state.mode)}${body}${error}<div class="actions">${cancel}</div></div>`;
+  const body = state.mode === 'create' ? createForm(state) : addForm(state);
+  const why = state.found ? 'Tick a crew to add.' : 'Search a folder first.';
+  const primary: ButtonSpec = state.mode === 'create'
+    ? { action: 'create', label: 'Create', title: 'Scaffold the crew and open it', disabled: blocked && !state.busy ? blocked : undefined }
+    : { action: 'add', label: addLabel(chosen), title: 'List the ticked crews in Crew Sources', disabled: chosen === 0 ? why : undefined };
+  const moot = state.moot;
+  const head = moot ? `${heading('h1', `New crew in Moot ${escape(moot.name)}`, undefined)}<p>The crew is made in a folder you choose, then deployed to the Moot ${escape(moot.name)}.</p>` : `${heading('h1', 'Add Crew', undefined)}${modeChoices(state.mode)}`;
+  return `<div class="form">${head}${body}${error}${formBar(primary)}</div>`;
 }

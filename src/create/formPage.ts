@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { escape, heading } from '../dashboard/html';
+import { escape, formBar, heading } from '../dashboard/html';
 import { PagePanel, type PageModel } from '../dashboard/pagePanel';
 import { textField } from './addCrewPage';
 
@@ -90,12 +90,10 @@ export class FormPage implements PageModel {
     const first = this.spec.fields.find((f) => f.type === 'text' || f.type === 'area')?.key;
     const fields = this.spec.fields.map((f) => this.control(f, f.key === first)).join('');
     const blocked = this.blocked;
-    const submit = blocked
-      ? `<span class="action"><button type="button" class="btn primary" data-action="submit" aria-describedby="why-submit" disabled>${escape(this.spec.submit)}</button><span class="reason" id="why-submit">${escape(blocked)}</span></span>`
-      : `<button type="button" class="btn primary" data-action="submit">${escape(this.spec.submit)}</button>`;
+    const submit = formBar({ action: 'submit', label: this.spec.submit, title: '', disabled: blocked });
     const intro = this.spec.intro ? `<p>${escape(this.spec.intro)}</p>` : '';
     const error = this.error ? `<p class="error" role="alert">${escape(this.error)}</p>` : '';
-    return `<div class="form">${heading('h1', escape(this.spec.title), undefined)}${intro}${fields}${error}<div class="actions">${submit}<button type="button" class="btn" data-action="cancel" data-cancel>Cancel</button></div></div>`;
+    return `<div class="form">${heading('h1', escape(this.spec.title), undefined)}${intro}${fields}${error}${submit}</div>`;
   }
 
   private control(f: FormField, autofocus: boolean): string {

@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { connect, yamlFormat, type Connection } from './connection';
-import { MootCommands, type MootTarget } from './moot/commands';
+import { MootCommands, type MootTarget, mootNameOf } from './moot/commands';
 import { PROVIDER_ID } from './identity/authProvider';
 import { registerIdentity } from './identity/register';
 import { kubeconfigStartDir, loadKubeconfig, resolveKubeconfigSource } from './k8s/kubeconfig';
@@ -281,7 +281,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     },
   });
   /** The Add Crew page: one form to create a new crew or add existing ones. */
-  const openAddCrew = (mode: 'create' | 'add' = 'create', here?: { folder?: string; created?: (root: string) => Promise<void> }) => {
+  const openAddCrew = (mode: 'create' | 'add' = 'create', here?: { folder?: string; created?: (root: string) => Promise<void>; moot?: { name: string; namespace: string } }) => {
     const panel = PagePanel.show(
       context.extensionUri,
       'add-crew',
@@ -298,6 +298,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         memory: context.globalState,
         workspaceFolders: () => (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
         browse: async (start) => (await pickers.folder?.())?.[0]?.fsPath ?? (await browseDialog(start)),
+        deployHere: async (root, namespace) => {
+          const entry = (await sources.entries()).find((e) => e.source.root === root && e.crewName);
+          if (entry) await loop.deployToMoot({ kind: 'source', entry }, namespace);
+        },
         close: async () => PagePanel.find('add-crew')?.close(),
       }),
     );
@@ -440,12 +444,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     ),
     vscode.commands.registerCommand('crewforge.createCrewHere', (node?: MootTarget) =>
       guard(async () => {
-        openAddCrew('create', {
-          created: async (root) => {
-            const namespace = namespaceOf(node);
-            if (namespace) await loopMemory.setRedeployNamespace(root, namespace);
-          },
-        });
+        const namespace = namespaceOf(node);
+        const name = mootNameOf(node) ?? namespace;
+        openAddCrew('create', name && namespace ? { moot: { name, namespace } } : undefined);
       }),
     ),
     vscode.commands.registerCommand('crewforge.deploySourceHere', (node?: MootTarget) =>

@@ -331,3 +331,47 @@ describe('Browse and Cancel', () => {
     expect(recorded.opened.map(String)).toEqual(expect.arrayContaining([expect.stringContaining('kubernetes.io'), expect.stringContaining('kmctl/releases')]));
   });
 });
+
+describe('Create Crew Here, on a Moot', () => {
+  const here = { moot: { name: 'team-a', namespace: 'team-a-space' } };
+
+  it('is titled for the Moot, offers no Add existing, and has one button bar with Create and Cancel', async () => {
+    const page = make();
+    page.use(here);
+    expect(page.title()).toBe('New crew in Moot team-a');
+    const html = await page.render();
+    expect(html).toContain('New crew in Moot team-a');
+    expect(html).not.toContain('Add an existing crew');
+    expect(html).not.toContain('name="mode"');
+    expect(html.match(/class="actions bar"/g)).toHaveLength(1);
+    expect(html.indexOf('data-action="create"')).toBeLessThan(html.indexOf('data-cancel'));
+  });
+
+  it('deploys the new crew to that Moot after creating, and says so', async () => {
+    const deployed: string[][] = [];
+    const page = make({ deployHere: async (root, namespace) => void deployed.push([root, namespace]) });
+    page.use(here);
+    type(page, 'display', 'Hello');
+    await page.actions.create();
+    expect(deployed).toEqual([[expect.stringContaining('hello'), 'team-a-space']]);
+    expect(recorded.said.at(-1)).toContain('Deploying it to the Moot team-a');
+  });
+
+  it('reports a failed deploy by name, and keeps the created crew', async () => {
+    const page = make({ deployHere: async () => Promise.reject(new Error('helm broke')) });
+    page.use(here);
+    type(page, 'display', 'Hello');
+    await page.actions.create();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(recorded.errors.at(-1)).toContain('was created, but deploying it to the Moot team-a failed: helm broke');
+    expect(roots).toHaveLength(1);
+  });
+
+  it('does not deploy when the page was not opened on a Moot', async () => {
+    const deployed: string[] = [];
+    const page = make({ deployHere: async (root) => void deployed.push(root) });
+    type(page, 'display', 'Hello');
+    await page.actions.create();
+    expect(deployed).toEqual([]);
+  });
+});
