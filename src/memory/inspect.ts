@@ -70,23 +70,18 @@ export function exportSummary(parsed: ParsedExport): string {
   return topics.length ? `${count} in ${topics.join(', ')}` : count;
 }
 
-/** The right a change to memory needs, as the cluster checks it. */
-export interface ChangeRight {
-  /** The kind of resource and the name to check. */
-  resource: 'crews' | 'moots';
-  name: string;
-}
-
 /**
- * Whether the caller may change the memory, as the cluster itself answers (update on the Crew, or on the Moot for the
- * Moot's memory); undefined when it does not answer, so a page never greys a button on a guess.
+ * Whether the caller may change the memory, as the cluster itself answers: update on the Crew in its namespace, or on the
+ * Moot (cluster scoped, by its own name) for the Moot's memory. Undefined when the cluster does not answer or the Moot's name
+ * is not known, so a page never greys a button on a guess.
  */
-export async function mayChange(api: KubeTransport, namespace: string, crew: string, scope: MemoryScope): Promise<boolean | undefined> {
-  const right: ChangeRight = scope === 'moot' ? { resource: 'moots', name: 'moot' } : { resource: 'crews', name: crew };
+export async function mayChange(api: KubeTransport, namespace: string, crew: string, scope: MemoryScope, mootName?: string): Promise<boolean | undefined> {
+  if (scope === 'moot' && !mootName) return undefined;
+  const target = scope === 'moot' ? { resource: 'moots', name: mootName } : { resource: 'crews', namespace, name: crew };
   const review = {
     apiVersion: 'authorization.k8s.io/v1',
     kind: 'SelfSubjectAccessReview',
-    spec: { resourceAttributes: { namespace, verb: 'update', group: 'kubemoot.ai', resource: right.resource, name: right.name } },
+    spec: { resourceAttributes: { verb: 'update', group: 'kubemoot.ai', ...target } },
   };
   try {
     const answer = JSON.parse(await api.request('POST', '/apis/authorization.k8s.io/v1/selfsubjectaccessreviews', review)) as { status?: { allowed?: boolean } };

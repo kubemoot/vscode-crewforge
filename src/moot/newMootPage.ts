@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { escape, heading } from '../dashboard/html';
 import type { PageModel } from '../dashboard/pagePanel';
-import { NAMES_URL, nameProblem } from '../k8s/paths';
+import { NAMES_URL, mootNameProblem } from '../k8s/paths';
 
 /** What the form's Create does: the Moot's name once it is made, or what is wrong with the name. */
 export type CreateMoot = (name: string) => Promise<{ name?: string; problem?: string }>;
@@ -28,7 +28,7 @@ export class NewMootPage implements PageModel {
 
   /** What is wrong with the name now, or undefined; nothing typed yet is not shown as a problem. */
   get problem(): string | undefined {
-    return this.name.trim() === '' ? undefined : nameProblem('Moot name', this.name.trim());
+    return this.name.trim() === '' ? undefined : mootNameProblem(this.name);
   }
 
   /** Why Create cannot be pressed, or undefined. */

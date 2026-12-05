@@ -448,7 +448,8 @@ describe("a Moot's page", () => {
     expect(first).toBeDefined();
     expect(await dashboards.openMootMemory(group([crew]))).toBe(first);
     expect(recorded.panels.map((p) => p.title).filter((t) => t.includes('emory'))).toHaveLength(1);
-    expect(await dashboards.openMootMemory(group([]))).toBeUndefined();
+    expect(await dashboards.openMootMemory(group([], { name: 'lab' }))).toBeUndefined();
+    expect(recorded.info.at(-1)).toBe('The Moot lab has no crews yet. Its memory is read through a crew: create or deploy one first.');
     expect(dashboards.openMemory({ kind: 'namespace', group: { namespace: NS, crews: [crew] } as never })).toBeUndefined();
   });
 

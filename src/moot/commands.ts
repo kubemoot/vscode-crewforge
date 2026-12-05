@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { KubeError } from '../k8s/request';
-import { nameProblem } from '../k8s/paths';
+import { mootNameProblem } from '../k8s/paths';
 import { askMootName } from './choose';
 import { listMoots, mootsServed, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
@@ -108,7 +108,7 @@ export class MootCommands {
 
   /** Applies the Moot with the install's defaults and opens its page; returns the Moot's name, or what is wrong with the name, for the form to show. */
   async createMoot(name: string, connection: Connection = this.deps.connection()): Promise<{ name?: string; problem?: string }> {
-    const bad = nameProblem('Moot name', name.trim());
+    const bad = mootNameProblem(name);
     if (bad) return { problem: bad };
     const wanted = name.trim();
     if (await this.readOrExplain(wanted, connection)) return { problem: `${wanted} already exists on ${connection.context}. Nothing was changed.` };

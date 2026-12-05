@@ -5,8 +5,8 @@ const JWT = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhIn0.c2lnbmF0dXJl';
 
 describe('identity errors', () => {
   it('redacts tokens and secret parameters, also inside an OidcError message', () => {
-    expect(redact(`bad ${JWT} at /cb?code=abc&refresh_token=zzz&x=1`)).toBe('bad [token] at /cb?code=[removed]&refresh_token=[removed]&x=1');
-    expect(new OidcError(`failed with ${JWT}`).message).toBe('failed with [token]');
+    expect(redact(`bad ${JWT} at /cb?code=abc&refresh_token=zzz&x=1`)).toBe('bad [redacted] at /cb?code=[redacted]&refresh_token=[redacted]&x=1');
+    expect(new OidcError(`failed with ${JWT}`).message).toBe('failed with [redacted]');
   });
 
   it('describes a failure by what CrewForge was doing and an error code, never the provider text', () => {

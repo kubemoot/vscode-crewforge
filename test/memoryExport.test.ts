@@ -34,6 +34,19 @@ describe('readZip', () => {
     expect(() => readZip(odd)).toThrow(/unsupported zip method/);
   });
 
+  it('refuses a stored entry whose header lies about its size, by the bytes it really holds', () => {
+    const zip = buildZip({ 'a.txt': 'x'.repeat(64) }, 0);
+    const central = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    zip.writeUInt32LE(4, central + 24);
+    const saved = ZIP_LIMITS.entryBytes;
+    ZIP_LIMITS.entryBytes = 16;
+    try {
+      expect(() => readZip(zip)).toThrow(/too large/);
+    } finally {
+      ZIP_LIMITS.entryBytes = saved;
+    }
+  });
+
   it('refuses an entry that is too large', () => {
     const zip = buildZip({ 'a.txt': 'x' }, 0);
     zip.writeUInt32LE(ZIP_LIMITS.entryBytes + 1, zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])) + 24);

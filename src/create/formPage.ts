@@ -148,9 +148,15 @@ export class FormPage implements PageModel {
     this.error = undefined;
     const [key, item] = field.split(/:(.*)/s);
     const spec = this.spec.fields.find((f) => f.key === key);
-    if (!spec) return;
-    if (spec.type === 'many') this.tick(key, item, value === 'true');
-    else if (spec.type === 'text' || spec.type === 'area' || spec.items.some((i) => i.value === value)) this.answers[key] = value;
+    if (spec) this.accept(spec, item, value);
+  }
+
+  /** Takes a reported value into the answers when the field offers it: any text for a text field, a listed item for a pick or a tick. */
+  private accept(spec: FormField, item: string | undefined, value: string): void {
+    if (spec.type === 'text' || spec.type === 'area') this.answers[spec.key] = value;
+    else if (spec.type === 'many') {
+      if (spec.items.some((i) => i.value === item)) this.tick(spec.key, item, value === 'true');
+    } else if (spec.items.some((i) => i.value === value)) this.answers[spec.key] = value;
   }
 
   private tick(key: string, item: string | undefined, on: boolean): void {

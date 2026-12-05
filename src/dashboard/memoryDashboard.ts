@@ -11,6 +11,8 @@ import { parseExport, type MemoryFact, type ParsedExport } from '../memory/ompi'
 import { MemoryError, parseImportReport, type ImportCounts, type MemoryChange, type MemoryRead, type MemoryScope } from '../memory/relay';
 import type { FormAnswers, FormSpec } from '../create/formPage';
 import { confirmModal } from '../views/confirm';
+import { redact } from '../redact';
+import { showError } from '../views/notify';
 import { findMintableAccounts, noAccountsMessage, TOKEN_SETTING } from '../memory/serviceAccounts';
 import { errorDetail, errorText, SELECT_CONTEXT } from '../views/errors';
 import { renderMemoryPage, type MemoryView } from './memoryPage';
@@ -56,14 +58,19 @@ export class MemoryDashboard implements PageModel {
     this.view = { ...this.base(), title: this.name(), context: '' };
   }
 
+  /** The Moot's name for words and file names: the one given, else its namespace. */
+  private mootLabel(): string {
+    return this.deps.mootName ?? this.crew.namespace;
+  }
+
   /** What the memory belongs to, as the person names it: the crew's display name, or the Moot's name. */
   private name(): string {
-    return this.scope === 'moot' ? `${this.deps.mootName ?? this.crew.namespace} Moot` : crewTitle({ crew: this.crew });
+    return this.scope === 'moot' ? `${this.mootLabel()} Moot` : crewTitle({ crew: this.crew });
   }
 
   /** The owner of the memory in a sentence. */
   private owner(): string {
-    return this.scope === 'moot' ? `the Moot ${this.deps.mootName ?? this.crew.namespace}, which every crew in it shares` : `crew ${crewTitle({ crew: this.crew })}`;
+    return this.scope === 'moot' ? `the Moot ${this.mootLabel()}, which every crew in it shares` : `crew ${crewTitle({ crew: this.crew })}`;
   }
 
   private base(): MemoryView {
@@ -98,15 +105,22 @@ export class MemoryDashboard implements PageModel {
       return { ...base, parsed: this.last.parsed, report: this.last.report };
     } catch (err) {
       this.last = undefined;
-      const needsToken = err instanceof MemoryError && err.needsToken;
-      return { ...base, error: needsToken ? errorText(err) : errorDetail(err), contextProblem: isConnectionProblem(err), needsToken };
+      const failed = this.viaCrew(err);
+      const needsToken = failed instanceof MemoryError && failed.needsToken;
+      return { ...base, error: redact(needsToken ? errorText(failed) : errorDetail(failed)), contextProblem: isConnectionProblem(err), needsToken };
     }
+  }
+
+  /** A refusal of the Moot's memory says which crew it was read through, since that crew's access decides. */
+  private viaCrew(err: unknown): unknown {
+    if (this.scope !== 'moot' || !(err instanceof MemoryError) || err.status !== 403) return err;
+    return new MemoryError(`${err.message} The Moot's memory is read through crew ${this.crew.name}.`, err.status, err.detail, err.needsToken);
   }
 
   /** Why the account may not change this memory, said when the cluster answers that it may not; nothing when it may or does not answer. */
   private async readOnlyReason(connection: MemoryConnection): Promise<string | undefined> {
-    if ((await mayChange(connection.client, this.crew.namespace, this.crew.name, this.scope)) !== false) return undefined;
-    const right = this.scope === 'moot' ? `update on the Moot in ${this.crew.namespace}` : `update on the Crew ${this.crew.name} in ${this.crew.namespace}`;
+    if ((await mayChange(connection.client, this.crew.namespace, this.crew.name, this.scope, this.deps.mootName)) !== false) return undefined;
+    const right = this.scope === 'moot' ? `update on the Moot ${this.deps.mootName}` : `update on the Crew ${this.crew.name} in ${this.crew.namespace}`;
     return `Your account cannot change this memory: it needs ${right}.`;
   }
 
@@ -184,7 +198,7 @@ export class MemoryDashboard implements PageModel {
   /** Asks the person to type the name of the crew or Moot, then deletes every fact of it. */
   private async clearAll(): Promise<void> {
     if (this.readOnly || !this.last?.parsed.facts.length) return;
-    const name = this.scope === 'moot' ? (this.deps.mootName ?? this.crew.namespace) : this.crew.name;
+    const name = this.scope === 'moot' ? this.mootLabel() : this.crew.name;
     const typed = await vscode.window.showInputBox({
       title: `Clear all memory of ${this.owner()}`,
       prompt: `This deletes all ${this.last.parsed.facts.length} facts and cannot be undone. Export the memory first to keep a copy. Type ${name} to confirm.`,
@@ -202,7 +216,7 @@ export class MemoryDashboard implements PageModel {
       said(done);
       return true;
     } catch (err) {
-      void vscode.window.showErrorMessage(`CrewForge: ${errorText(err)}`);
+      void showError(this.viaCrew(err));
       return false;
     } finally {
       this.stale = true;
@@ -221,7 +235,7 @@ export class MemoryDashboard implements PageModel {
     if (!file) return;
     const loaded = readExport(file);
     if (typeof loaded === 'string') {
-      void vscode.window.showErrorMessage(`CrewForge: ${loaded}`);
+      void showError(new Error(loaded));
       return;
     }
     const detail = `${exportSummary(loaded.parsed)}. OMPI protocol ${loaded.parsed.manifest.protocolVersion}.\n\nA fact the memory holds under the same topic and key is merged or replaced; nothing else is deleted.`;
@@ -235,9 +249,9 @@ export class MemoryDashboard implements PageModel {
       const answer = await connection.relay.change(this.crew.namespace, this.crew.name, this.scope, { kind: 'import', zip, dryRun: false });
       const counts = parseImportReport(answer);
       said(`Imported into ${this.owner()}: ${counts.accepted} ${counts.accepted === 1 ? 'fact' : 'facts'} added, ${counts.merged} merged, ${counts.replaced} replaced, ${counts.refused} refused.`);
-      if (counts.refused > 0) void vscode.window.showWarningMessage(`CrewForge: the operator refused ${counts.refused} ${counts.refused === 1 ? 'fact' : 'facts'}. ${refusalWords(counts)}`);
+      if (counts.refused > 0) void vscode.window.showWarningMessage(redact(`CrewForge: the operator refused ${counts.refused} ${counts.refused === 1 ? 'fact' : 'facts'}. ${refusalWords(counts)}`));
     } catch (err) {
-      void vscode.window.showErrorMessage(`CrewForge: ${errorText(err)}`);
+      void showError(this.viaCrew(err));
     } finally {
       this.stale = true;
     }
@@ -272,13 +286,13 @@ export class MemoryDashboard implements PageModel {
     if (!read) return;
     const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Export Here', title: `Export the memory of ${this.name()}` });
     if (!picked?.[0]) return;
-    const target = path.join(picked[0].fsPath, exportFileName(this.crew.name, this.scope));
+    const target = path.join(picked[0].fsPath, exportFileName(this.scope === 'moot' ? this.mootLabel() : this.crew.name, this.scope));
     try {
       fs.writeFileSync(target, read.zip, { flag: 'wx' });
     } catch (err) {
       const exists = (err as { code?: string }).code === 'EEXIST';
       const why = exists ? `${target} already exists; pick another folder or move it.` : `could not save ${target}: ${errorText(err)}`;
-      void vscode.window.showErrorMessage(`CrewForge: ${why}`);
+      void showError(new Error(why));
       return;
     }
     said(`Saved the memory export of ${this.owner()} to ${target}.`);
