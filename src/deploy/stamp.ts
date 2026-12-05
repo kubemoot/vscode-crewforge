@@ -52,13 +52,22 @@ function compare(a: number[], b: number[]): number {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 }
 
-/** The version a source deploy stamps, as the release build would: the newest final tag of the source's repository. Refuses when there is none. */
-export async function stampVersion(exec: Exec, root: string, label: string, rev?: string): Promise<string> {
-  const version = await newestFinalTag(exec, root, rev);
-  if (version) return version;
-  throw new Error(
-    `${label} cannot be deployed from source: its own git repository has no release tag (vX.Y.Z) reachable from the revision, so there is no version to stamp on its images, which git holds as ${PLACEHOLDER}. Tag a release in the repository (for example git tag v0.1.0) and deploy again.`,
-  );
+/** What a deploy says, once, when a chart holds the placeholder and its repository has no release tag to stamp it with. */
+export const NO_TAG_NOTE = "no release tag found, deployed the chart's own version";
+
+/** The version a source deploy stamps, as the release build would: the newest final tag of the source's repository; undefined when there is none. */
+export async function stampVersion(exec: Exec, root: string, rev?: string): Promise<string | undefined> {
+  return newestFinalTag(exec, root, rev);
+}
+
+/** Whether a chart folder holds the placeholder anywhere a stamp would change: an image tag, or Chart.yaml's version or appVersion. */
+export async function holdsPlaceholder(root: string): Promise<boolean> {
+  for (const file of await yamlFiles(root)) {
+    const text = await fs.readFile(file, 'utf8');
+    if (imagesLeft(text).length > 0) return true;
+    if (path.basename(file) === 'Chart.yaml' && path.dirname(file) === root && stampChartYaml(text, '1.0.0') !== text) return true;
+  }
+  return false;
 }
 
 /** Text with every image tag of the placeholder replaced by the version. */
@@ -138,7 +147,7 @@ export async function stampedChartCopy(root: string, version: string, label: str
 }
 
 async function yamlIn(dir: string, e: { name: string; isDirectory(): boolean }): Promise<string[]> {
-  if (e.isDirectory()) return yamlFiles(path.join(dir, e.name));
+  if (e.isDirectory()) return SKIPPED.has(e.name) ? [] : yamlFiles(path.join(dir, e.name));
   return /\.(ya?ml|tpl)$/.test(e.name) ? [path.join(dir, e.name)] : [];
 }
 

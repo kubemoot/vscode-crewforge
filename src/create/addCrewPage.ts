@@ -6,11 +6,11 @@ import { crewNameProblem, deriveCrewName, displayNameProblem, MAX_CREW_NAME } fr
 import { badge, button, escape, heading, note } from '../dashboard/html';
 import type { PageModel } from '../dashboard/pagePanel';
 import { NAMES_URL } from '../k8s/paths';
-import { redact } from '../redact';
 import type { CrewSource } from '../source/discover';
 import type { Exec } from '../source/render';
 import type { SourceNode } from '../views/sourceTree';
-import { KMCTL_RELEASES, kmctlProblem, scaffoldCrew } from './scaffold';
+import { logOutput, showOutput } from '../views/notify';
+import { KMCTL_RELEASES, kmctlProblem, ScaffoldError, scaffoldCrew } from './scaffold';
 
 /** Where the Open dialog was last pointed, kept so the next one starts there. */
 export const LAST_FOLDER_KEY = 'crewforge.lastFolder';
@@ -39,6 +39,8 @@ export interface FormState {
   error?: string;
   /** Whether the error is kmctl's, which has a way out: its releases page. */
   kmctlError: boolean;
+  /** Whether kmctl's own words went to the output channel, which the error then offers to show. */
+  hasOutput?: boolean;
   info?: string;
 }
 
@@ -173,6 +175,7 @@ export class AddCrewPage implements PageModel {
     learnNames: async () => {
       await vscode.env.openExternal(vscode.Uri.parse(NAMES_URL));
     },
+    showOutput: async () => showOutput(),
     openReleases: async () => {
       await vscode.env.openExternal(vscode.Uri.parse(KMCTL_RELEASES));
     },
@@ -198,6 +201,7 @@ export class AddCrewPage implements PageModel {
     const s = this.state;
     s.error = undefined;
     s.kmctlError = false;
+    s.hasOutput = false;
     if (field.startsWith('pick:')) (value === 'true' ? this.tickOn : this.tickOff).call(this, field.slice('pick:'.length));
     else if (field === 'mode') s.mode = value === 'add' ? 'add' : 'create';
     else if (field === 'display') this.typeDisplay(value);
@@ -240,10 +244,15 @@ export class AddCrewPage implements PageModel {
     this.state.busy = true;
     this.state.error = undefined;
     this.state.kmctlError = false;
+    this.state.hasOutput = false;
     try {
       await step();
     } catch (err) {
       this.state.error = err instanceof Error ? err.message : String(err);
+      if (err instanceof ScaffoldError) {
+        logOutput(`kmctl failed: ${err.detail}`);
+        this.state.hasOutput = true;
+      }
     } finally {
       this.state.busy = false;
     }
@@ -266,7 +275,7 @@ export class AddCrewPage implements PageModel {
       const name = this.state.name.trim();
       const displayName = this.state.display.trim() || name;
       const created = await scaffoldCrew(this.deps.exec, { name, displayName, parent, members: 1 }, this.deps.connection());
-      if (created.warnings) void vscode.window.showWarningMessage(redact(created.warnings));
+      if (created.warnings) logOutput(`kmctl: ${created.warnings}`);
       await this.deps.memory?.update(LAST_FOLDER_KEY, parent);
       await this.deps.list.add([created.root]);
       await (this.created ?? this.deps.created)?.(created.root);
@@ -376,7 +385,8 @@ function addForm(state: FormState, chosen: number): string {
 /** The whole page, from its state. Every value is escaped. */
 export function renderForm(state: FormState, blocked: string | undefined, chosen: number): string {
   const releases = state.kmctlError ? ' <button type="button" class="link" data-action="openReleases">Open Releases</button>' : '';
-  const error = state.error ? `<p class="error" role="alert">${escape(state.error)}${releases}</p>` : '';
+  const output = state.hasOutput ? ' <button type="button" class="link" data-action="showOutput">Show Output</button>' : '';
+  const error = state.error ? `<p class="error" role="alert">${escape(state.error)}${releases}${output}</p>` : '';
   const body = state.mode === 'create' ? createForm(state, blocked) : addForm(state, chosen);
   const cancel = '<button type="button" class="btn" data-action="cancel" data-cancel>Cancel</button>';
   return `<div class="form">${heading('h1', 'Add Crew', undefined)}${modeChoices(state.mode)}${body}${error}<div class="actions">${cancel}</div></div>`;

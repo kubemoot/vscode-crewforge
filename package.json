@@ -206,7 +206,7 @@
         "title": "Redeploy",
         "category": "CrewForge",
         "icon": "$(sync)",
-        "enablement": "viewItem =~ /^crew(-running)?$/"
+        "enablement": "viewItem =~ /^crew(-running)?$|^deployment-(helm|bundle)(-running)?$/"
       },
       {
         "command": "crewforge.applyResource",
@@ -219,7 +219,7 @@
         "title": "Undeploy",
         "category": "CrewForge",
         "icon": "$(trash)",
-        "enablement": "viewItem =~ /^crew(-running)?$/"
+        "enablement": "viewItem =~ /^crew(-running)?$|^deployment-(helm|bundle)(-running)?$/"
       },
       {
         "command": "crewforge.addCrew",
@@ -288,14 +288,14 @@
         "title": "Deploy a Git Revision...",
         "category": "CrewForge",
         "icon": "$(history)",
-        "enablement": "viewItem =~ /^crew(-running)?$/"
+        "enablement": "viewItem =~ /^crew(-running)?$|^deployment-(helm|bundle)(-running)?$/"
       },
       {
         "command": "crewforge.runFitness",
         "title": "Run Fitness",
         "category": "CrewForge",
         "icon": "$(beaker)",
-        "enablement": "viewItem =~ /^crew(-flux)?$|^source-(helm|bundle)-deployed(-changed)?$/"
+        "enablement": "viewItem =~ /^crew(-flux)?$|^source-(helm|bundle)-deployed(-changed)?$|^deployment-(helm|bundle|flux)$/"
       },
       {
         "command": "crewforge.showRun",
@@ -307,7 +307,7 @@
         "title": "Follow Rollout",
         "category": "CrewForge",
         "icon": "$(eye)",
-        "enablement": "viewItem =~ /^crew-flux/"
+        "enablement": "viewItem =~ /^crew-flux|^deployment-flux/"
       },
       {
         "command": "crewforge.showLiveYaml",

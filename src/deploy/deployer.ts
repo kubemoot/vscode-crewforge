@@ -9,7 +9,7 @@ import { discoverKinds, objectPath } from '../source/live';
 import { crewOf, isKubemoot, objectKey, type Manifest } from '../source/manifests';
 import { render, type Exec, type ExecResult, type RenderDeps } from '../source/render';
 import type { SourceEntry } from '../source/service';
-import { leftError, manifestImagesLeft, stampManifests, stampedChartCopy, stampVersion } from './stamp';
+import { holdsPlaceholder, leftError, manifestImagesLeft, NO_TAG_NOTE, stampManifests, stampedChartCopy, stampVersion } from './stamp';
 
 /** helm and kubectl from the developer's PATH, pointed at the kubeconfig and context CrewForge uses. */
 export class KubeTools {
@@ -65,12 +65,12 @@ export class Deployer {
   ) {}
 
   /** Deploys or updates; returns the tool's output for the log. */
-  async deploy(request: DeployRequest): Promise<string> {
+  async deploy(request: DeployRequest, say?: (text: string) => void): Promise<string> {
     switch (request.channel) {
       case 'helm':
-        return this.deployHelm(request);
+        return this.deployHelm(request, say);
       case 'bundle':
-        return this.deployBundle(request);
+        return this.deployBundle(request, say);
       default:
         throw new Error(`CrewForge does not deploy through ${String(request.channel)}; change the crew through git.`);
     }
@@ -120,25 +120,34 @@ export class Deployer {
     }
   }
 
-  private async deployHelm(request: DeployRequest): Promise<string> {
+  /** The version to stamp: the one asked for, else the repository's newest final tag; undefined (with the note said once) when it has none. */
+  private async versionFor(request: DeployRequest, say?: (text: string) => void): Promise<string | undefined> {
+    const version = request.version ?? (await stampVersion(this.deps.exec, request.entry.source.root));
+    if (!version) say?.(NO_TAG_NOTE);
+    return version;
+  }
+
+  private async deployHelm(request: DeployRequest, say?: (text: string) => void): Promise<string> {
     const crew = request.entry.crewName ?? request.entry.source.label;
     const release = request.release ?? crew;
-    const version = request.version ?? (await stampVersion(this.deps.exec, request.entry.source.root, request.entry.source.label));
-    const chart = await stampedChartCopy(request.entry.source.root, version, request.entry.source.label);
+    // A chart that holds no placeholder needs no version, so a crew just scaffolded deploys with no commit and no tag.
+    const version = (await holdsPlaceholder(request.entry.source.root)) ? await this.versionFor(request, say) : undefined;
+    const chart = version ? await stampedChartCopy(request.entry.source.root, version, request.entry.source.label) : request.entry.source.root;
     let output: string;
     try {
       output = succeeded(await this.tools.helm(['upgrade', '--install', release, chart, '--namespace', request.namespace]), 'helm upgrade');
     } finally {
-      await fs.rm(path.dirname(chart), { recursive: true, force: true });
+      if (version) await fs.rm(path.dirname(chart), { recursive: true, force: true });
     }
     await this.client.request('PATCH', crewPath(request.namespace, crew), { metadata: { annotations: stamp(request.identity, 'helm') } });
     return output;
   }
 
-  private async deployBundle(request: DeployRequest): Promise<string> {
-    const version = request.version ?? (await stampVersion(this.deps.exec, request.entry.source.root, request.entry.source.label));
-    const rendered = stampManifests(await render(request.entry.source, { namespace: request.namespace }, this.deps), version);
-    const left = manifestImagesLeft(rendered);
+  private async deployBundle(request: DeployRequest, say?: (text: string) => void): Promise<string> {
+    const drawn = await render(request.entry.source, { namespace: request.namespace }, this.deps);
+    const version = manifestImagesLeft(drawn).length > 0 ? await this.versionFor(request, say) : undefined;
+    const rendered = version ? stampManifests(drawn, version) : drawn;
+    const left = version ? manifestImagesLeft(rendered) : [];
     if (left.length > 0) throw leftError(request.entry.source.label, left);
     const crew = crewOf(rendered);
     if (crew) crew.metadata.annotations = { ...crew.metadata.annotations, ...stamp(request.identity, 'bundle') };
