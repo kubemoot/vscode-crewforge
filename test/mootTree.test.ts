@@ -40,8 +40,8 @@ describe('the Moots view with a Moot', () => {
     expect(t.getTreeItem(none).id).toBe('no-crews:' + (empty as { group: { namespace: string } }).group.namespace);
     expect(t.getTreeItem(empty).collapsibleState).toBe(2);
     expect((t.getTreeItem(empty).iconPath as { id: string }).id).toBe('broadcast');
-    expect(kindsOf(await t.getChildren(a))).toEqual(['crew']);
-    expect(kindsOf(await t.getChildren(b))).toEqual(['crew']);
+    expect(kindsOf(await t.getChildren(a))).toEqual(['crew', 'message']);
+    expect(kindsOf(await t.getChildren(b))).toEqual(['crew', 'message']);
     expect(t.getTreeItem(a).collapsibleState).toBe(2);
   });
 
@@ -53,7 +53,7 @@ describe('the Moots view with a Moot', () => {
     const c = new FakeCluster().add(obj('Crew', 'a', 'team-a'), obj('Crew', 'z', 'team-a'), moot('team-a'), obj('Crew', 'b', 'team-b'));
     const t = tree(c, true);
     const [a, b] = await t.getChildren();
-    expect((await t.getChildren(a)).map((n) => (n.kind === 'crew' ? n.crew.name : n.kind))).toEqual(['a', 'z']);
+    expect((await t.getChildren(a)).map((n) => (n.kind === 'crew' ? n.crew.name : n.kind))).toEqual(['a', 'z', 'message']);
     expect(t.getTreeItem(a).description).toBe('Ready');
     expect(t.getTreeItem(b).description).toBe('Starting');
     expect(t.getTreeItem(b).contextValue).toBe('moot-none');
@@ -76,7 +76,7 @@ describe('the Moots view with a Moot', () => {
     expect(item.label).toBe('pilot');
     expect(item.description).toBe('Ready');
     expect(String(item.tooltip)).not.toMatch(/namespace/i);
-    expect(kindsOf(await t.getChildren(pilot))).toEqual(['crew']);
+    expect(kindsOf(await t.getChildren(pilot))).toEqual(['crew', 'message']);
     expect(item.command).toMatchObject({ command: 'crewforge.openMootPage', arguments: [{ kind: 'namespace', group: { namespace: 'moot-pilot', moot: { name: 'pilot' } } }] });
   });
 

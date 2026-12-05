@@ -41,6 +41,8 @@ import { objectTabs, renderObjectDiff, renderObjectLive, renderObjectPage, rende
 import { readObject } from './objectRead';
 import { PagePanel, type PageModel } from './pagePanel';
 import { MemoryDashboard } from './memoryDashboard';
+import { askForm, type FormSpec } from '../create/formPage';
+import type { MemoryScope } from '../memory/relay';
 
 export interface DashboardParts {
   extensionUri: vscode.Uri;
@@ -166,22 +168,31 @@ export class Dashboards implements vscode.Disposable {
     return PagePanel.show(this.parts.extensionUri, key, existing ?? new FitnessDashboard(at, this, selected));
   }
 
-  /** Opens the read-only memory page of a deployed crew, a Moot's crew (the person picks when it has several), or the crew behind a node of either view. */
+  /** Opens the memory page of a deployed crew, or of the crew behind a node of either view. A Moot's own memory opens through openMootMemory. */
   openMemory(node?: SourceNode | CrewNode): PagePanel | undefined {
     let crew: CrewSummary | undefined;
     if (node?.kind === 'crew') crew = node.crew;
-    else if (node?.kind === 'namespace') crew = node.group.crews.length === 1 ? node.group.crews[0] : undefined;
     else if (node && 'deployment' in node) crew = node.deployment.crew;
-    if (!crew) return undefined;
-    return PagePanel.show(this.parts.extensionUri, `memory:${crew.namespace}/${crew.name}`, new MemoryDashboard(crew));
+    return crew && this.memoryPage(crew, 'crew');
   }
 
-  /** The memory pages of a Moot's crews: one page for a crew alone, else the person picks which crew's memory to open. */
+  /** The memory page of a crew, or of its Moot (the Moot's memory is read and changed through one of its crews, whose access decides). */
+  private memoryPage(crew: CrewSummary, scope: MemoryScope, mootName?: string): PagePanel {
+    const key = scope === 'moot' ? `memory:moot:${crew.namespace}` : `memory:${crew.namespace}/${crew.name}`;
+    const ask = (spec: FormSpec) => askForm(this.parts.extensionUri, `form:${key}`, spec);
+    return PagePanel.show(this.parts.extensionUri, key, new MemoryDashboard(crew, undefined, scope, { mootName, askForm: ask }));
+  }
+
+  /** The memory page of a Moot: what its crews share. Nothing opens for a Moot with no crew. */
   async openMootMemory(node: Extract<CrewNode, { kind: 'namespace' }>): Promise<PagePanel | undefined> {
-    const crews = node.group.crews;
-    if (crews.length < 2) return this.openMemory(node);
-    const choice = await vscode.window.showQuickPick(crews.map((c) => ({ label: crewTitle({ crew: c }), crew: c })), { placeHolder: 'Open the memory of which crew?' });
-    return choice && this.openMemory({ kind: 'crew', crew: choice.crew });
+    const crew = node.group.crews[0];
+    return crew && this.memoryPage(crew, 'moot', node.group.moot?.name ?? node.group.namespace);
+  }
+
+  /** Opens the memory page of the row and runs one of its buttons, as the right-click Export Memory and Import Memory do. */
+  async memoryAction(node: SourceNode | CrewNode | undefined, action: 'exportZip' | 'importZip'): Promise<void> {
+    const panel = node?.kind === 'namespace' ? await this.openMootMemory(node) : this.openMemory(node);
+    await panel?.model.actions[action]();
   }
 
   async showConnection(): Promise<void> {
@@ -382,6 +393,8 @@ class CrewDashboard implements PageModel {
     fitness: () => run('crewforge.runFitness', this.deploymentNode),
     fitnessDashboard: async () => this.dashboards.openFitness(this.deploymentNode),
     memory: async () => this.dashboards.openMemory(this.crewNode),
+    exportMemory: () => run('crewforge.exportMemory', this.crewNode),
+    importMemory: () => run('crewforge.importMemory', this.crewNode),
     lint: () => run('crewforge.lintCrew', this.sourceNode),
     addAgent: () => run('crewforge.addAgent', this.sourceNode),
     rename: () => run('crewforge.renameCrew', this.sourceNode),
@@ -529,6 +542,8 @@ class MootDashboard implements PageModel {
     deploySource: () => run('crewforge.deploySourceHere', this.node),
     edit: () => run('crewforge.editMoot', this.node),
     memory: () => run('crewforge.openCrewMemory', this.node),
+    exportMemory: () => run('crewforge.exportMemory', this.node),
+    importMemory: () => run('crewforge.importMemory', this.node),
     signIn: () => runCommand({ command: 'crewforge.signIn', title: '', arguments: [this.node] }),
     signOut: () => runCommand({ command: 'crewforge.signOut', title: '' }),
     delete: () => run('crewforge.deleteMoot', this.node),

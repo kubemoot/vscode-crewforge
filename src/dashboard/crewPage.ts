@@ -42,7 +42,7 @@ function reasons(v: CrewVitals): { noSource?: string; notDeployed?: string; flux
 }
 
 /** The order a crew page lists its actions in, after the primary buttons: the names are those of the action model. */
-const MORE_ORDER = ['redeploy', 'revision', 'follow', 'fitness', 'fitnessDashboard', 'memory', 'lint', 'addAgent', 'rename', 'undeploy', 'removeFromList', 'deleteFiles'];
+const MORE_ORDER = ['redeploy', 'revision', 'follow', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'lint', 'addAgent', 'rename', 'undeploy', 'removeFromList', 'deleteFiles'];
 
 /**
  * Whether the table lets an action run on this crew: the Crew Sources set is judged on the context value the
@@ -69,6 +69,8 @@ function whyNot(r: ReturnType<typeof reasons>, page: string): string {
     fitness: [r.notDeployed, r.noSource, r.running],
     fitnessDashboard: [r.notDeployed],
     memory: [r.notDeployed],
+    exportMemory: [r.notDeployed],
+    importMemory: [r.notDeployed],
     lint: [r.noSource],
     addAgent: [r.noSource],
     rename: [r.noSource],

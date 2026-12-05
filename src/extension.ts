@@ -405,6 +405,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         else dashboards.openMemory(node);
       }),
     ),
+    vscode.commands.registerCommand('crewforge.exportMemory', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'exportZip'))),
+    vscode.commands.registerCommand('crewforge.importMemory', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'importZip'))),
     vscode.commands.registerCommand('crewforge.showConnectionInfo', () => guard(() => dashboards.showConnection())),
     ...registerScenarioCommands({ files: new ScenarioFiles(), runScenario: (node) => (node.kind === 'member' ? liveFitness.runOne(node) : sourceFitness.runOne(node as SourceNode)), reload: () => sources.reload(), guard }),
     sourcesView,

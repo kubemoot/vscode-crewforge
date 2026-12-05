@@ -31,17 +31,23 @@ const place = new ScrollPlace(
 /** What a render replaces: the page as it stood, so an unchanged page is left alone and a changed one keeps the place. */
 let shownHtml: string | undefined;
 
+/** A line or a block of text the person types in; a checkbox or radio button is not one. */
+function isTextControl(el: unknown): el is HTMLInputElement | HTMLTextAreaElement {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && el.type !== 'checkbox' && el.type !== 'radio';
+}
+
 /** The field being typed in, so a render can give it back as it was: its id, its live text, and where the cursor is. */
 function fieldInUse(): { id: string; value: string; start: number | null; end: number | null } | undefined {
   const el = document.activeElement;
-  if (!(el instanceof HTMLInputElement) || !root.contains(el) || !el.id || el.type === 'checkbox' || el.type === 'radio') return undefined;
+  if (!isTextControl(el) || !root.contains(el) || !el.id) return undefined;
   return { id: el.id, value: el.value, start: el.selectionStart, end: el.selectionEnd };
 }
 
 /** Puts the focus, and what was typed, back in the field that had them before the render replaced it. */
 function giveBack(use: ReturnType<typeof fieldInUse>): void {
   const el = use && document.getElementById(use.id);
-  if (!use || !(el instanceof HTMLInputElement)) return;
+  if (!use || !isTextControl(el)) return;
   el.value = use.value;
   el.focus();
   if (use.start !== null && use.end !== null) el.setSelectionRange(use.start, use.end);
@@ -120,8 +126,8 @@ document.addEventListener('keydown', (event) => {
 
 function reportField(el: HTMLElement): void {
   const field = (el as HTMLInputElement).dataset?.field;
-  if (!field || !(el instanceof HTMLInputElement)) return;
-  const value = el.type === 'checkbox' ? String(el.checked) : el.value;
+  if (!field || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+  const value = el instanceof HTMLInputElement && el.type === 'checkbox' ? String(el.checked) : el.value;
   vscode.postMessage({ type: 'action', action: 'field', arg: JSON.stringify({ field, value }) });
 }
 

@@ -8,7 +8,7 @@ import type { KubeConfig } from '@kubernetes/client-node';
 import { ConnectionError, KubeError, ResponseTooLargeError, type BinaryResponse } from '../src/k8s/request';
 import type { PodTunnel } from '../src/discussion/forward';
 import { resolveReportTarget } from '../src/memory/operatorTarget';
-import { explainStatus, MemoryError, MemoryRelay } from '../src/memory/relay';
+import { explainChange, explainStatus, MemoryError, MemoryRelay, parseImportReport, type MemoryChange } from '../src/memory/relay';
 import { FakeCluster } from './fakeCluster';
 
 const where = { namespace: 'crew-demo', crew: 'demo', context: 'lab', sentToken: true };
@@ -244,10 +244,10 @@ describe('MemoryRelay', () => {
 /** A cluster that serves binary reads, as the real client does, with the report API answering where asked. */
 class BinaryCluster extends FakeCluster {
   binaries = new Map<string, BinaryResponse>();
-  binaryCalls: { path: string; headers?: Record<string, string> }[] = [];
+  binaryCalls: { path: string; headers?: Record<string, string>; method?: string; body?: Buffer }[] = [];
   failBinary?: Error;
-  async requestBinary(path: string, _max: number, headers?: Record<string, string>): Promise<BinaryResponse> {
-    this.binaryCalls.push({ path, headers });
+  async requestBinary(path: string, _max: number, headers?: Record<string, string>, init?: { method: string; body?: Buffer }): Promise<BinaryResponse> {
+    this.binaryCalls.push({ path, headers, method: init?.method, body: init?.body });
     if (this.failBinary && path.includes('memory-export')) throw this.failBinary;
     return this.binaries.get(path) ?? { status: 404, body: Buffer.from('404 page not found') };
   }
@@ -343,5 +343,138 @@ describe('MemoryRelay through the API server', () => {
     const c = served();
     c.failBinary = new ResponseTooLargeError(10);
     await expect(read(c)).rejects.toThrow('The memory export is too large.');
+  });
+});
+
+describe('MemoryRelay.change', () => {
+  const reports = '/apis/reports.kubemoot.ai/v1alpha1';
+  const crewBase = `${reports}/namespaces/crew-demo/crews/demo`;
+  const config = { getCurrentContext: () => 'lab', applyToHTTPSOptions: async () => undefined } as unknown as KubeConfig;
+  const discovery = JSON.stringify({ groupVersion: 'reports.kubemoot.ai/v1alpha1' });
+
+  function served(): BinaryCluster {
+    const c = new BinaryCluster();
+    c.binaries.set(reports, { status: 200, body: Buffer.from(discovery) });
+    return c;
+  }
+  const change = (c: FakeCluster, what: MemoryChange, scope: 'crew' | 'moot' = 'crew') => new MemoryRelay(c, config, 'kubemoot').change('crew-demo', 'demo', scope, what);
+
+  it.each([
+    [{ kind: 'put', mode: 'edit', topic: 'hw', key: 'gpu0', text: 'RTX' } as MemoryChange, 'PUT', 'memory/hw/gpu0?scope=crew&mode=edit'],
+    [{ kind: 'put', mode: 'add', topic: 'hw', key: 'gpu0', text: 'RTX' } as MemoryChange, 'PUT', 'memory/hw/gpu0?scope=moot&mode=add'],
+    [{ kind: 'delete', topic: 'hw', key: 'gpu0' } as MemoryChange, 'DELETE', 'memory/hw/gpu0?scope=crew'],
+    [{ kind: 'clear' } as MemoryChange, 'DELETE', 'memory?scope=crew'],
+    [{ kind: 'import', zip: Buffer.from('PK'), dryRun: true } as MemoryChange, 'POST', 'memory-import?scope=crew&dryRun=true'],
+  ])('sends %j through the report API as kmctl does', async (what, method, route) => {
+    const c = served();
+    const scope = route.includes('scope=moot') ? 'moot' : 'crew';
+    c.binaries.set(`${crewBase}/${route}`, { status: 200, body: Buffer.from('{"counts":{"accepted":2}}') });
+    expect(await change(c, what, scope)).toBe('{"counts":{"accepted":2}}');
+    const sent = c.binaryCalls.at(-1)!;
+    expect(sent).toMatchObject({ path: `${crewBase}/${route}`, method });
+    if (what.kind === 'put') expect(JSON.parse(sent.body!.toString())).toEqual({ text: 'RTX', attributes: {} });
+    if (what.kind === 'import') expect(sent.headers?.['Content-Type']).toBe('application/zip');
+  });
+
+  it('explains a 403 as the right it needs, naming the Moot for the Moot scope, and a refusal in the operator words', async () => {
+    const c = served();
+    c.binaries.set(`${crewBase}/memory/hw/gpu0?scope=moot&mode=edit`, { status: 403, body: Buffer.from('no') });
+    await expect(change(c, { kind: 'put', mode: 'edit', topic: 'hw', key: 'gpu0', text: 'x' }, 'moot')).rejects.toThrow(/To save the fact you need update on the Moot in crew-demo and update on crews\/memory in the reports.kubemoot.ai group/);
+    c.binaries.set(`${crewBase}/memory?scope=crew`, { status: 403, body: Buffer.from('no') });
+    await expect(change(c, { kind: 'clear' })).rejects.toThrow(/To clear the memory you need update on the Crew demo in crew-demo and delete on crews\/memory/);
+    c.binaries.set(`${crewBase}/memory-import?scope=crew&dryRun=false`, { status: 422, body: Buffer.from('holds a credential') });
+    await expect(change(c, { kind: 'import', zip: Buffer.from('PK'), dryRun: false })).rejects.toThrow(/would not import the memory \(holds a credential\)/);
+    c.binaries.set(`${crewBase}/memory/hw/gpu0?scope=crew`, { status: 404, body: Buffer.from('no such fact') });
+    await expect(change(c, { kind: 'delete', topic: 'hw', key: 'gpu0' })).rejects.toThrow(/found no memory export/);
+  });
+
+  it('explains the forward 403 without the reports group, and refuses a crew name that is not a name', async () => {
+    const err = explainChange({ kind: 'import', zip: Buffer.alloc(0), dryRun: false }, 'crew')(403, 'x', { namespace: 'n', crew: 'c', context: 'l', sentToken: true });
+    expect(err.message).toBe('To import the memory you need update on the Crew c in n. Your account lacks one of them.');
+    await expect(new MemoryRelay(served(), config, 'kubemoot').change('crew-demo', '../x', 'crew', { kind: 'clear' })).rejects.toThrow(/not a valid Kubernetes name/);
+  });
+
+  it('reads the Moot scope of an export', async () => {
+    const c = served();
+    const base = `${crewBase}/memory-export`;
+    c.binaries.set(`${base}?scope=moot`, { status: 200, body: fixture('memory-export.zip') });
+    c.binaries.set(`${base}?report=true&scope=moot`, { status: 200, body: fixture('memory-report.json') });
+    expect((await new MemoryRelay(c, config, 'kubemoot').read('crew-demo', 'demo', 'moot')).parsed.facts).toHaveLength(3);
+  });
+
+  it('parses the import report and says when it cannot', () => {
+    const got = parseImportReport(JSON.stringify({ dryRun: true, counts: { accepted: 3, merged: 1, replaced: 2, refused: 1, tombstones: 4 }, results: [{ identifier: 'a', status: 'refused', reason: 'credential' }, { identifier: 'b', status: 'accepted' }] }));
+    expect(got).toEqual({ accepted: 3, merged: 1, replaced: 2, refused: 1, tombstones: 4, dryRun: true, refusals: [{ identifier: 'a', reason: 'credential' }] });
+    expect(parseImportReport('{}')).toMatchObject({ accepted: 0, dryRun: false, refusals: [] });
+    expect(() => parseImportReport('<html>')).toThrow(/not readable/);
+  });
+});
+
+describe('MemoryRelay.change through the port-forward', () => {
+  let server: http.Server;
+  let seen: { method?: string; url?: string; body: string; type?: string }[];
+
+  const tunnel: PodTunnel = {
+    async portForward(_ns: string, _pod: string, _ports: number[], output: Writable, _err: Writable | null, input: Readable) {
+      const upstream = net.connect((server.address() as net.AddressInfo).port, '127.0.0.1');
+      input.pipe(upstream);
+      upstream.pipe(output);
+      return { on: (_e: string, l: () => void) => upstream.on('close', l), close: () => upstream.destroy() };
+    },
+  };
+
+  beforeEach(async () => {
+    seen = [];
+    server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (b) => (body += b));
+      req.on('end', () => {
+        seen.push({ method: req.method, url: req.url, body, type: req.headers['content-type'] });
+        res.writeHead(req.url?.includes('refuse') ? 403 : 200);
+        res.end('{}');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  });
+  afterEach(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  function api(): FakeCluster {
+    const c = new FakeCluster();
+    c.bodies.set('/api/v1/namespaces/kubemoot/services/kubemoot-operator-report', JSON.stringify({ spec: { selector: { app: 'op' }, ports: [{ port: 8082, targetPort: 8082 }] } }));
+    c.bodies.set('/api/v1/namespaces/kubemoot/pods?labelSelector=app%3Dop', JSON.stringify({ items: [{ metadata: { name: 'op-1' }, status: { phase: 'Running', conditions: [{ type: 'Ready', status: 'True' }] } }] }));
+    return c;
+  }
+  const config = { applyToHTTPSOptions: async () => undefined, getCurrentContext: () => 'lab' } as unknown as KubeConfig;
+  const relay = () => new MemoryRelay(api(), config, 'kubemoot', { tunnel: () => tunnel });
+
+  it('sends the same changes to the forward routes of the report service', async () => {
+    await relay().change('crew-demo', 'demo', 'crew', { kind: 'put', mode: 'add', topic: 'hw', key: 'k', text: 'v' });
+    await relay().change('crew-demo', 'demo', 'moot', { kind: 'delete', topic: 'hw', key: 'k' });
+    await relay().change('crew-demo', 'demo', 'crew', { kind: 'clear' });
+    await relay().change('crew-demo', 'demo', 'crew', { kind: 'import', zip: Buffer.from('PKzip'), dryRun: false });
+    expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual([
+      'PUT /memory/crew-demo/demo/facts/hw/k?scope=crew&mode=add',
+      'DELETE /memory/crew-demo/demo/facts/hw/k?scope=moot',
+      'DELETE /memory/crew-demo/demo?scope=crew',
+      'POST /memory-import/crew-demo/demo?scope=crew&dryRun=false',
+    ]);
+    expect(JSON.parse(seen[0].body)).toEqual({ text: 'v', attributes: {} });
+    expect(seen[0].type).toBe('application/json');
+    expect(seen[3]).toMatchObject({ body: 'PKzip', type: 'application/zip' });
+  });
+
+  it('explains a refusal and closes the forward', async () => {
+    const c = api();
+    c.bodies.set('/api/v1/namespaces/kubemoot/pods?labelSelector=app%3Dop', JSON.stringify({ items: [{ metadata: { name: 'op-1' }, status: { phase: 'Running', conditions: [{ type: 'Ready', status: 'True' }] } }] }));
+    await expect(new MemoryRelay(c, config, 'kubemoot', { tunnel: () => tunnel }).change('crew-demo', 'demo', 'crew', { kind: 'put', mode: 'edit', topic: 'refuse', key: 'k', text: 'v' })).rejects.toThrow(/you need update on the Crew demo in crew-demo\. Your account lacks one of them/);
+  });
+
+  it('says what the forward needs when the service cannot be found', async () => {
+    const c = new FakeCluster();
+    c.failures.set('/api/v1/namespaces/kubemoot/services/kubemoot-operator-report', new KubeError('x', 403));
+    await expect(new MemoryRelay(c, config, 'kubemoot', { tunnel: () => tunnel }).change('crew-demo', 'demo', 'crew', { kind: 'clear' })).rejects.toThrow(/may not reach the Kubemoot operator's report service/);
   });
 });

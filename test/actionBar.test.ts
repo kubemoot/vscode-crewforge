@@ -62,8 +62,8 @@ describe('actionBar', () => {
 describe('the memory page actions', () => {
   it('keeps Export and Refresh in view, and Select Kubernetes Context when the failure calls for it', () => {
     const html = renderMemoryPage({ crew: 'c', title: 'C', namespace: 'n', context: 'x', error: 'down', contextProblem: true });
-    expect(html).not.toContain('<details');
-    for (const action of ['exportZip', 'refresh', 'selectContext']) expect(html).toContain(`data-action="${action}"`);
+    expect(html.match(/<details/g)).toHaveLength(1);
+    for (const action of ['exportZip', 'refresh', 'importZip', 'selectContext']) expect(html).toContain(`data-action="${action}"`);
   });
 });
 

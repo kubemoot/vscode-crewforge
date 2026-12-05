@@ -562,6 +562,16 @@ describe('the Moot, Crew Sources and run commands of the rework', () => {
     expect(recorded.panels.filter((p) => p.title.toLowerCase().includes('memory')).length).toBeGreaterThan(0);
   });
 
+  it('exports and imports memory from a right-click on a crew or a Moot, and does nothing for a row without memory', async () => {
+    recorded.openDialog = undefined;
+    await run('crewforge.exportMemory', { kind: 'crew', crew });
+    await run('crewforge.importMemory', { kind: 'crew', crew });
+    await run('crewforge.exportMemory', mootNode());
+    await run('crewforge.importMemory', mootNode());
+    await run('crewforge.exportMemory');
+    expect(recorded.panels.filter((p) => p.title.toLowerCase().includes('memory')).length).toBeGreaterThan(1);
+  });
+
   it('creates a crew in a Moot, and deploys a listed crew source to one', async () => {
     await run('crewforge.createCrewHere', mootNode());
     expect(PagePanel.find('add-crew')).toBeDefined();

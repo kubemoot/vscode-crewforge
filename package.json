@@ -370,6 +370,16 @@
         "icon": "$(database)"
       },
       {
+        "command": "crewforge.exportMemory",
+        "title": "Export Memory...",
+        "category": "CrewForge"
+      },
+      {
+        "command": "crewforge.importMemory",
+        "title": "Import Memory...",
+        "category": "CrewForge"
+      },
+      {
         "command": "crewforge.signIn",
         "title": "Sign In to a Crew Identity Provider...",
         "category": "CrewForge",
@@ -932,6 +942,16 @@
           "group": "1_actions@4"
         },
         {
+          "command": "crewforge.exportMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "group": "1_actions@5"
+        },
+        {
+          "command": "crewforge.importMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "group": "1_actions@6"
+        },
+        {
           "command": "crewforge.deleteMoot",
           "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "9_danger@5"
@@ -975,6 +995,16 @@
           "command": "crewforge.openCrewMemory",
           "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
           "group": "1_actions@6"
+        },
+        {
+          "command": "crewforge.exportMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "group": "1_actions@7"
+        },
+        {
+          "command": "crewforge.importMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "group": "1_actions@8"
         },
         {
           "command": "crewforge.removeDeployment",
@@ -1430,6 +1460,14 @@
         },
         {
           "command": "crewforge.openCrewMemory",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.exportMemory",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.importMemory",
           "when": "false"
         },
         {

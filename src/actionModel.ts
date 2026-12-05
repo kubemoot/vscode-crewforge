@@ -38,6 +38,8 @@ export const UNDEPLOY = 'Undeploy';
 export const RUN_FITNESS = 'Run Fitness';
 export const FITNESS = 'Show Fitness Results';
 export const MEMORY = 'Memory';
+export const EXPORT_MEMORY = 'Export Memory...';
+export const IMPORT_MEMORY = 'Import Memory...';
 
 const DEPLOYED = '^source-(helm|bundle)-deployed';
 
@@ -53,6 +55,8 @@ export const MOOT_ACTIONS: ObjectActions = {
     { command: 'crewforge.deploySourceHere', label: 'Deploy a Crew Source Here...', page: 'deploySource' },
     { command: 'crewforge.editMoot', label: 'Edit...', enabledOn: '^moot(-empty)?$', page: 'edit' },
     { command: 'crewforge.openCrewMemory', label: MEMORY, enabledOn: '^moot(-none)?$', page: 'memory' },
+    { command: 'crewforge.exportMemory', label: EXPORT_MEMORY, enabledOn: '^moot(-none)?$', page: 'exportMemory' },
+    { command: 'crewforge.importMemory', label: IMPORT_MEMORY, enabledOn: '^moot(-none)?$', page: 'importMemory' },
     { command: 'crewforge.signIn', label: SIGN_IN, page: 'signIn' },
     { command: 'crewforge.signOut', label: SIGN_OUT, page: 'signOut' },
     { command: 'crewforge.deleteMoot', label: 'Delete...', enabledOn: '^moot(-empty)?$', page: 'delete' },
@@ -70,6 +74,8 @@ export const CREW_ACTIONS: ObjectActions = {
     { command: 'crewforge.runFitness', label: RUN_FITNESS, enabledOn: '^crew(-flux)?$', page: 'fitness' },
     { command: 'crewforge.openFitnessDashboard', label: FITNESS, page: 'fitnessDashboard' },
     { command: 'crewforge.openCrewMemory', label: MEMORY, page: 'memory' },
+    { command: 'crewforge.exportMemory', label: EXPORT_MEMORY, page: 'exportMemory' },
+    { command: 'crewforge.importMemory', label: IMPORT_MEMORY, page: 'importMemory' },
     { command: 'crewforge.removeDeployment', label: UNDEPLOY, enabledOn: '^crew(-running)?$', page: 'undeploy' },
   ],
 };

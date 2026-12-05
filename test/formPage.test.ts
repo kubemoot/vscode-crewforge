@@ -9,6 +9,7 @@ const spec: FormSpec = {
   submit: 'Create',
   fields: [
     { key: 'name', type: 'text', label: 'Name', hint: 'Lowercase.', value: '', check: (v) => (/^[a-z]+$/.test(v) ? undefined : 'Use lowercase letters.') },
+    { key: 'note', type: 'area', label: 'Note', hint: 'Any text.', value: 'a\nb', check: (v) => (v.length > 20 ? 'Too long.' : undefined) },
     { key: 'kind', type: 'pick', label: 'Kind', items: [{ value: 'a', label: 'A', says: 'The first.' }, { value: 'b', label: 'B' }] },
     { key: 'extras', type: 'many', label: 'Extras', items: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }], values: ['x'] },
   ],
@@ -71,8 +72,12 @@ describe('the generic form page', () => {
     expect(page.error).toBe('Name: Use lowercase letters.');
     expect(await page.render()).toContain('Name: Use lowercase letters.');
     send('name', 'good');
+    send('note', 'x'.repeat(30));
+    expect(page.blocked).toBe('Note: Too long.');
+    expect(await page.render()).toContain('aria-invalid="true"');
+    send('note', 'two\nlines');
     await page.actions.submit();
-    expect(state.done).toEqual([{ name: 'good', kind: 'a', extras: ['x'] }]);
+    expect(state.done).toEqual([{ name: 'good', note: 'two\nlines', kind: 'a', extras: ['x'] }]);
     expect(state.closed).toBe(1);
     page.closed();
     expect(state.done).toHaveLength(1);
@@ -82,6 +87,16 @@ describe('the generic form page', () => {
     const gone = make();
     gone.page.closed();
     expect(gone.state.done).toEqual([undefined]);
+  });
+
+  it('renders a block of text first on a form with no other field, with no hint, and ignores a report with no argument', async () => {
+    const page = new FormPage({ title: 'T', submit: 'Go', fields: [{ key: 'body', type: 'area', label: 'Body' }] }, () => undefined, async () => undefined);
+    const html = await page.render();
+    expect(html).toMatch(/<textarea id="f-body"[^>]*data-autofocus>/);
+    expect(html).not.toContain('aria-invalid');
+    page.field();
+    expect(page.answers).toEqual({ body: '' });
+    expect(page.blocked).toBeUndefined();
   });
 
   it('opens as a page and resolves with the answers, or with nothing when the tab is closed', async () => {

@@ -122,6 +122,19 @@ describe('the dashboard page script', () => {
     expect(sent.at(-1)).toEqual({ type: 'action', action: 'cancel', arg: undefined });
   });
 
+  it('reports and keeps a block of text typed in a text area, and does not submit on Enter in it', () => {
+    deliver({ type: 'render', html: '<textarea id="a" data-field="text">x</textarea><button class="btn primary" data-action="go">Go</button>' });
+    const before = sent.length;
+    const a = document.getElementById('a') as HTMLTextAreaElement;
+    a.focus();
+    a.value = 'line one\nline two';
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+    a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(sent.slice(before)).toEqual([{ type: 'action', action: 'field', arg: JSON.stringify({ field: 'text', value: 'line one\nline two' }) }]);
+    deliver({ type: 'render', html: '<textarea id="a" data-field="text">x</textarea><p>more</p>' });
+    expect((document.getElementById('a') as HTMLTextAreaElement).value).toBe('line one\nline two');
+  });
+
   it('keeps the typed text, focus and cursor of the field in use across a render, and focuses the first field on the first render only', () => {
     deliver({ type: 'render', html: '<input type="text" id="t" data-field="name" value="a">' });
     const t = document.getElementById('t') as HTMLInputElement;

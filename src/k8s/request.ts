@@ -27,6 +27,12 @@ export class ResponseTooLargeError extends Error {
   }
 }
 
+/** A request that is not a plain GET: its method and its bytes (a zip to import, a fact to write). */
+export interface BinaryInit {
+  method: string;
+  body?: Buffer;
+}
+
 /** A response read as bytes. */
 export interface BinaryResponse {
   status: number;
@@ -44,7 +50,7 @@ export interface KubeTransport {
    * A GET whose whole response body is wanted as bytes (a zip), with the status whatever it
    * is: the caller explains a refusal. Optional because only the real client reads binary.
    */
-  requestBinary?(path: string, maxBytes: number, headers?: Record<string, string>): Promise<BinaryResponse>;
+  requestBinary?(path: string, maxBytes: number, headers?: Record<string, string>, init?: BinaryInit): Promise<BinaryResponse>;
   /** A long GET whose body arrives in chunks; resolves when the server ends it or `signal` aborts. */
   stream(path: string, onChunk: (text: string) => void, signal: AbortSignal): Promise<void>;
 }
@@ -70,8 +76,8 @@ export class KubeClient implements KubeTransport {
     }
   }
 
-  async requestBinary(path: string, maxBytes: number, headers?: Record<string, string>): Promise<BinaryResponse> {
-    const res = await this.once('GET', path, undefined, undefined, headers, maxBytes);
+  async requestBinary(path: string, maxBytes: number, headers?: Record<string, string>, init?: BinaryInit): Promise<BinaryResponse> {
+    const res = await this.once(init?.method ?? 'GET', path, init?.body, undefined, headers, maxBytes);
     return { status: res.status, body: res.bytes };
   }
 
@@ -83,7 +89,7 @@ export class KubeClient implements KubeTransport {
     extra?: Record<string, string>,
     maxBytes?: number,
   ): Promise<RawResponse> {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const payload = Buffer.isBuffer(body) || body === undefined ? body : JSON.stringify(body);
     const headers: Record<string, string> = {
       ...(payload ? { 'Content-Type': method === 'PATCH' ? 'application/merge-patch+json' : 'application/json' } : {}),
       ...extra,

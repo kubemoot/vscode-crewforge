@@ -187,7 +187,7 @@ describe('renderCrewPage', () => {
     for (const text of ['crew-demo in lab', 'Chart version differs: source 0.2.2, deployed 0.46.0-rc.0', '/w/demo', 'Helm chart', 'datetime="2026-09-29T10:00:00Z"', 'me@example.com', '1 coordinator, 1 tooler', 'AgentsReady', 'Which nodes?', 'Agent k8s failed', 'qwen-8b (qwen3:8b), bare']) {
       expect(html).toContain(text);
     }
-    expect(enabled(v)).toEqual(['deploy', 'ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'lint', 'addAgent', 'rename', 'undeploy', 'removeFromList', 'deleteFiles', 'refresh']);
+    expect(enabled(v)).toEqual(['deploy', 'ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'lint', 'addAgent', 'rename', 'undeploy', 'removeFromList', 'deleteFiles', 'refresh']);
   });
 
   it('offers Deploy for an undeployed source, and names why the other buttons are off', async () => {
@@ -247,7 +247,7 @@ describe('renderCrewPage', () => {
     expect(html).toContain('No failed turns or agent failures saved.');
     expect(html).toContain('badge warn');
     // The tree cannot know whether a live crew has a source, so its menu offers Redeploy and Run Fitness, and so does the page; the command says what is missing.
-    expect(enabled(v)).toEqual(['ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'undeploy', 'refresh']);
+    expect(enabled(v)).toEqual(['ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'undeploy', 'refresh']);
   });
 
   it('says when it cannot tell where the crew is deployed, and when the source failed to render', async () => {
