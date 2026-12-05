@@ -12,10 +12,13 @@ import { deleteMoot, patternProblem } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
-import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem } from './manifest';
+import { audienceProblem, editableMootYaml, editsOf, issuerProblem, mootObject, mootProblem, withEdits, type MootEdits } from './manifest';
+import type { FormAnswers, FormSpec } from '../create/formPage';
 import { said } from '../views/said';
 
 const DELETE = 'Delete Moot and Its Data';
+/** A safety net, not flow control: the delete is followed by state (the Moot is gone), and this only ends the wait. */
+const GONE_POLLS = 90;
 const EXPORT_FIRST = 'Export Memory First...';
 
 /** A context name as a folder name. */
@@ -35,6 +38,10 @@ export interface MootCommandDeps {
   openForm?: (context: string, create: (name: string) => Promise<{ name?: string; problem?: string }>) => void;
   /** Opens a Moot's page, as New Moot does once the Moot is applied. */
   openPage?: (name: string) => void;
+  /** Milliseconds between looks at a Moot being deleted; two seconds when not given. */
+  pollMs?: number;
+  /** Shows a form and resolves with its answers; when given, Edit Moot is a form page and not a file. */
+  askForm?: (key: string, spec: FormSpec) => Promise<FormAnswers | undefined>;
   /** Opens a crew's memory page, where it can be exported. */
   openMemory?: (crew: CrewSummary) => void;
 }
@@ -59,6 +66,21 @@ function specProblem(moot: Manifest): string | undefined {
   if (!oidc) return undefined;
   const text = (value: unknown): string => (typeof value === 'string' ? value : '');
   return issuerProblem(text(oidc.issuerURL)) ?? audienceProblem(text(oidc.audience));
+}
+
+/** The Edit Moot form: plain labels, plain help, and the checks the file editor made, as the person types. */
+export function editMootSpec(name: string, context: string, now: MootEdits): FormSpec {
+  return {
+    title: `Edit Moot ${name}`,
+    intro: `A Moot is a shared space in the cluster where crews run and keep their memory. This changes ${name} on ${context}; its name stays ${name}.`,
+    submit: 'Save',
+    fields: [
+      { key: 'pattern', type: 'text', label: 'Name pattern for its space', value: now.pattern, hint: "Where the Moot's crews run: the name of the space with one * for the Moot's name (for example moot-*). Leave it empty for the install's default.", check: (v) => patternProblem(v, name) },
+      { key: 'issuer', type: 'text', label: 'Sign-in address', value: now.issuer, hint: 'The https address of the provider people sign in with. Leave it empty and the door takes Kubernetes tokens.', check: (v) => (v.trim() ? issuerProblem(v) : undefined) },
+      { key: 'audience', type: 'text', label: 'Sign-in client id', value: now.audience, hint: 'The client id the door checks sign-ins for. Needed when there is a sign-in address.', check: () => undefined },
+    ],
+    validate: (a) => (String(a.issuer).trim() ? audienceProblem(String(a.audience)) : String(a.audience).trim() ? 'Enter the sign-in address too, or empty the client id.' : undefined),
+  };
 }
 
 /** What kubectl said when it failed: its error, else its output, else its exit code. */
@@ -138,6 +160,10 @@ export class MootCommands {
       void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster. New Moot makes one.`);
       return undefined;
     }
+    if (this.deps.askForm) {
+      await this.editInForm(name, moot, connection);
+      return name;
+    }
     const file = path.join(this.editRoot, safe(connection.context), `${name}.yaml`);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, editableMootYaml(moot, this.deps.yamlFormat()), 'utf8');
@@ -145,6 +171,14 @@ export class MootCommands {
     await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
     void vscode.window.showInformationMessage(`Edit the Moot ${name}, then save to apply it to ${connection.context}. metadata.name stays ${name}.`);
     return name;
+  }
+
+  /** Edit Moot as a form: what the Moot's door asks, the pattern for its space; Save applies it, Cancel changes nothing. */
+  private async editInForm(name: string, moot: MootObject, connection: Connection): Promise<void> {
+    const now = editsOf(moot);
+    const answers = await this.deps.askForm?.(`edit-moot:${name}`, editMootSpec(name, connection.context, now));
+    if (!answers) return;
+    await this.applyMoot(withEdits(moot, name, { pattern: String(answers.pattern), issuer: String(answers.issuer), audience: String(answers.audience) }), connection);
   }
 
   /** The Moot files open for editing, by path, with the cluster each one was read from. */
@@ -213,13 +247,27 @@ export class MootCommands {
     if (choice !== DELETE) return false;
     await deleteMoot(connection.client, name);
     this.deps.refresh();
-    said(`Deleting the Moot ${name}. The operator is removing its crews and its data.`);
+    await this.untilGone(name, connection);
     return true;
+  }
+
+  /** Shows "Deleting" with progress until the cluster no longer holds the Moot (the operator removes its crews and data first), then says it is gone. */
+  private async untilGone(name: string, connection: Connection): Promise<void> {
+    const gone = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Deleting the Moot ${name}: the operator is removing its crews and its data` }, async () => {
+      for (let i = 0; i < GONE_POLLS; i++) {
+        if (!(await readMootByName(connection.client, name).catch(() => ({})))) return true;
+        await new Promise((r) => setTimeout(r, this.deps.pollMs ?? 2000));
+      }
+      return false;
+    });
+    this.deps.refresh();
+    said(gone ? `Deleted the Moot ${name}.` : `The Moot ${name} is still being deleted; the operator is removing its crews and its data.`);
   }
 
   /** Asks the person to confirm: the crews, the data and the namespace named, and the memory export offered first. */
   private confirmDelete(moot: MootObject, name: string): Thenable<string | undefined> {
-    const crews = (moot.status?.crews ?? []).map((c) => c.name ?? '').filter(Boolean);
+    const listed = moot.status?.namespace ? (this.deps.crewsIn?.(moot.status.namespace) ?? []).map((c) => c.name) : [];
+    const crews = listed.length ? listed : (moot.status?.crews ?? []).map((c) => c.name ?? '').filter(Boolean);
     return vscode.window.showWarningMessage(
       `Delete the Moot ${name} from ${this.deps.connection().context}?`,
       { modal: true, detail: deleteDetail(name, crews) },

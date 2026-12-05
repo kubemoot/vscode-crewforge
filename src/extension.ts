@@ -196,6 +196,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       const key = 'new-moot';
       PagePanel.show(context.extensionUri, key, new NewMootPage(cluster, create, async () => PagePanel.find(key)?.close()));
     },
+    askForm: (key, spec) => askForm(context.extensionUri, key, spec),
     openPage: (name) => {
       dashboards.openMoot(name);
     },

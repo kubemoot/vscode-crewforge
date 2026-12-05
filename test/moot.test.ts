@@ -4,8 +4,8 @@ import * as path from 'node:path';
 import Ajv from 'ajv';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Connection } from '../src/connection';
-import { deleteDetail, MootCommands, type MootCommandDeps, mootNameOf } from '../src/moot/commands';
-import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem } from '../src/moot/manifest';
+import { deleteDetail, editMootSpec, MootCommands, type MootCommandDeps, mootNameOf } from '../src/moot/commands';
+import { audienceProblem, editableMootYaml, editsOf, issuerProblem, mootObject, mootProblem, withEdits } from '../src/moot/manifest';
 import { KubeError } from '../src/k8s/request';
 import { buildSchema } from '../src/schema/kubemootSchema';
 import { parseManifests } from '../src/source/manifests';
@@ -305,6 +305,56 @@ describe('MootCommands', () => {
     });
   });
 
+  describe('Edit as a form', () => {
+    const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
+    const kubectls = () => ran.filter((r) => r.command === 'kubectl');
+    let asked: ReturnType<typeof editMootSpec> | undefined;
+    const withAnswers = (answers?: Record<string, string>) => {
+      commands = new MootCommands({ ...deps, askForm: async (_key, spec) => { asked = spec as ReturnType<typeof editMootSpec>; return answers; } });
+    };
+    beforeEach(() => {
+      asked = undefined;
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door', caBundle: 'PEM' }, {}));
+    });
+
+    it('asks in plain words with the current values, and the Moot defined in one sentence', async () => {
+      withAnswers(undefined);
+      await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(asked?.title).toBe('Edit Moot team-a');
+      expect(asked?.intro).toContain('A Moot is a shared space in the cluster where crews run and keep their memory');
+      expect(asked?.fields.map((f) => f.label)).toEqual(['Name pattern for its space', 'Sign-in address', 'Sign-in client id']);
+      expect(JSON.stringify(asked?.fields)).not.toMatch(/namespace/i);
+      expect(asked?.fields.find((f) => f.key === 'issuer')).toMatchObject({ value: 'https://idp.test' });
+      expect(kubectls()).toEqual([]);
+    });
+
+    it('applies the answers on Save and keeps the rest of the spec', async () => {
+      withAnswers({ pattern: 'moot-*', issuer: 'https://idp2.test', audience: 'door2' });
+      await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(kubectls()).toHaveLength(1);
+      const sent = kubectls()[0].input ?? '';
+      expect(sent).toContain('idp2.test');
+      expect(sent).toContain('moot-*');
+      expect(sent).toContain('PEM');
+    });
+
+    it('checks the answers as they are typed', () => {
+      const spec = editMootSpec('team-a', 'lab', { pattern: '', issuer: '', audience: '' });
+      const check = (key: string, v: string) => (spec.fields.find((f) => f.key === key) as { check: (v: string) => string | undefined }).check(v);
+      expect(check('pattern', 'no-star')).toMatch(/exactly one \*/);
+      expect(check('issuer', 'http://x')).toMatch(/https/);
+      expect(spec.validate?.({ pattern: '', issuer: 'https://i.test', audience: '' })).toMatch(/Enter the audience/);
+      expect(spec.validate?.({ pattern: '', issuer: '', audience: 'x' })).toMatch(/sign-in address too/);
+      expect(spec.validate?.({ pattern: '', issuer: '', audience: '' })).toBeUndefined();
+    });
+
+    it('clears the pattern and the sign-in when they are emptied, and keeps nothing of an empty door', () => {
+      const live = JSON.parse(JSON.stringify(liveMoot('http://d', { issuerURL: 'https://i.test', audience: 'a' }))) as never;
+      expect(editsOf(live)).toEqual({ pattern: '', issuer: 'https://i.test', audience: 'a' });
+      expect(withEdits(live, 'team-a', { pattern: '', issuer: '', audience: '' }).spec).toEqual({});
+    });
+  });
+
   describe('delete', () => {
     const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
     const DELETE = 'Delete Moot and Its Data';
@@ -325,7 +375,30 @@ describe('MootCommands', () => {
       expect(recorded.warningDetails[0]).toContain('Everything the Moot stored');
       expect(deletes()).toEqual([`DELETE ${BY_NAME}`]);
       expect(api.calls.some((c) => c.includes('/namespaces'))).toBe(false);
-      expect(refreshed).toBe(1);
+      expect(refreshed).toBe(2);
+    });
+
+    it('shows progress until the Moot is gone, then says it was deleted', async () => {
+      recorded.warningAnswers.push(DELETE);
+      await commands.delete(node);
+      expect(api.calls.filter((c) => c === `GET ${BY_NAME}`).length).toBeGreaterThan(1);
+      expect(recorded.said.at(-1)).toBe('Deleted the Moot team-a.');
+    });
+
+    it('says it is still being deleted when the cluster still holds it after the wait', async () => {
+      api.keepOnDelete = true;
+      commands = new MootCommands({ ...deps, pollMs: 0 });
+      recorded.warningAnswers.push(DELETE);
+      await commands.delete(node);
+      expect(recorded.said.at(-1)).toContain('still being deleted');
+    });
+
+    it("names the crews the Moots view lists, not the Moot's last report", async () => {
+      commands = new MootCommands({ ...deps, crewsIn: () => [{ name: 'listed', namespace: 'team-a', ready: true, phase: 'Ready' }] });
+      recorded.warningAnswers.push(DELETE);
+      await commands.delete(node);
+      expect(recorded.warningDetails[0]).toContain('listed');
+      expect(recorded.warningDetails[0]).not.toContain('demo');
     });
 
     it('says in words when the Moot cannot be read, and deletes nothing', async () => {

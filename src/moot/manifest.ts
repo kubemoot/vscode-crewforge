@@ -76,3 +76,36 @@ export function audienceProblem(value: string): string | undefined {
   if (!v) return 'Enter the audience, the client id the door checks tokens for.';
   return /\s/.test(v) ? 'The audience has no spaces.' : undefined;
 }
+
+/** What the Edit Moot form holds: the three things a person sets on a Moot. */
+export interface MootEdits {
+  pattern: string;
+  issuer: string;
+  audience: string;
+}
+
+type OidcSpec = { issuerURL?: unknown; audience?: unknown };
+
+/** The form's starting answers, from the Moot as the cluster holds it. */
+export function editsOf(moot: MootObject): MootEdits {
+  const spec = (moot.spec ?? {}) as { namespacePattern?: unknown; door?: { access?: { oidc?: OidcSpec } } };
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+  const oidc = spec.door?.access?.oidc;
+  return { pattern: text(spec.namespacePattern), issuer: text(oidc?.issuerURL), audience: text(oidc?.audience) };
+}
+
+/** The Moot with the form's answers applied: blank clears the pattern or the sign-in; the rest of the spec (a private CA, for one) stays. */
+export function withEdits(moot: MootObject, name: string, edits: MootEdits): Manifest {
+  const spec = { ...((moot.spec ?? {}) as Record<string, unknown>) };
+  const pattern = edits.pattern.trim();
+  if (pattern) spec.namespacePattern = pattern;
+  else delete spec.namespacePattern;
+  const door = { ...((spec.door ?? {}) as { access?: Record<string, unknown> }) };
+  const access = { ...(door.access ?? {}) };
+  const issuer = edits.issuer.trim();
+  if (issuer) access.oidc = { ...((access.oidc ?? {}) as object), issuerURL: issuer, audience: edits.audience.trim() };
+  else delete access.oidc;
+  if (Object.keys(access).length > 0) spec.door = { ...door, access };
+  else delete spec.door;
+  return { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, metadata: { name }, spec } as Manifest;
+}
