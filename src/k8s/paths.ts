@@ -23,6 +23,7 @@ export function mootNameProblem(name: string): string | undefined {
 
 /** Why value is not a valid Kubernetes name, or undefined when it is; for input validation. The message states the rule in one line. */
 export function nameProblem(kind: string, value: string): string | undefined {
+  if (value.trim() === '') return 'Enter a name.';
   try {
     checkName(kind, value.trim());
     return undefined;

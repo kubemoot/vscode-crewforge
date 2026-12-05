@@ -125,3 +125,14 @@ describe('a dropdown field', () => {
     expect(page.answers.server).toBe('a');
   });
 });
+
+describe('one problem, said once', () => {
+  it('says "Fix the problem above" beside the button when the field already shows its problem, and the problem itself when it is not shown', async () => {
+    const page = new FormPage({ title: 'T', submit: 'Save', fields: [{ key: 'a', type: 'text', label: 'A', check: (v) => (v === 'bad' ? 'Not that.' : undefined) }] }, () => undefined, async () => undefined);
+    expect(await page.render()).not.toContain('disabled');
+    page.field(JSON.stringify({ field: 'a', value: 'bad' }));
+    const html = await page.render();
+    expect(html.match(/Not that\./g)).toHaveLength(1);
+    expect(html).toContain('Fix the problem above.');
+  });
+});

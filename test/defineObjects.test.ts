@@ -278,7 +278,7 @@ describe('Add <Kind> and Remove from Source', () => {
     expect(file).toBe(path.join(root, 'templates', 'skill-restart.yaml'));
     expect(recorded.inputOffers).toEqual([]);
     expect(await definitions().add('Skill', section(entryAt(root)), { name: 'Bad Name', description: 'x', order: '1' })).toBeUndefined();
-    expect(recorded.errors.at(-1)).toMatch(/^CrewForge: New Skill: Skill "Bad Name" is not a valid Kubernetes name/);
+    expect(recorded.errors.at(-1)).toMatch(/^CrewForge: Name: Skill "Bad Name" is not a valid Kubernetes name/);
     expect(await definitions().add('MCPServer', section(entryAt(root)), { name: 'm', from: 'image', where: 'img:1' })).toBe(path.join(root, 'templates', 'mcpserver-m.yaml'));
   });
 

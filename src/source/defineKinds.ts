@@ -107,7 +107,7 @@ export function newName(kind: string): Check {
   return (v, c) => nameProblem(kind, v) ?? (names(c, kind).includes(v.trim()) ? `The source already declares ${kind} ${v.trim()}.` : undefined);
 }
 
-const nameQuestion = (kind: string, value?: (c: DefineContext) => string): Question => ({ key: 'name', type: 'text', title: `New ${kind}`, prompt: `The ${kind}'s name: lowercase letters, digits, and hyphens.`, value, check: newName(kind) });
+const nameQuestion = (kind: string, value?: (c: DefineContext) => string): Question => ({ key: 'name', type: 'text', title: 'Name', prompt: `The ${kind}'s name: lowercase letters, digits, and hyphens.`, value, check: newName(kind) });
 
 const ROLES: PickItem[] = [
   { label: 'tooler', description: 'calls MCP tools and reports what it finds', value: 'tooler' },

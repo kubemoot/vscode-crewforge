@@ -11,7 +11,7 @@ import { KubeconfigWatch } from './connectionInfo';
 import { COPY_NAMES, copyNameId, nameOf } from './copyName';
 import type { CrewSummary } from './k8s/crews';
 import { canAnswer } from './k8s/crewState';
-import { titleOf } from './crew/displayName';
+import { crewTitle, titleOf } from './crew/displayName';
 import { crewPath } from './k8s/paths';
 import { ChatPanel, type ChatLinks } from './panels/chatPanel';
 import { selectionPrompt } from './panels/selectionPrompt';
@@ -329,6 +329,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       `add-agent:${entry.source.root}`,
       new AddAgentPage({
         crew,
+        crewTitle: crewTitle({ entry }),
         root: entry.source.root,
         kind: entry.source.kind,
         exec: execProgram,
