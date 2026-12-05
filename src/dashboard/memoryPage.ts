@@ -1,6 +1,8 @@
 import { ACTIONS, MEMORY_TOPIC, TERMS } from '../definitions';
 import { actionBar, banner, heading, escape, moment, note, section, SELECT_CONTEXT_BUTTON, table, type ButtonSpec } from './html';
-import { groupByTopic, leftOutByReason, type ParsedExport, type SelectionReport } from '../memory/ompi';
+import { leftOutByReason, type MemoryFact, type ParsedExport, type SelectionReport } from '../memory/ompi';
+import { factArg, filterChoices, filterFacts, unchangeable, type FactFilter } from '../memory/inspect';
+import type { MemoryScope } from '../memory/relay';
 import { META_SEPARATOR } from '../webview/render';
 
 /** What the memory page shows. */
@@ -10,6 +12,12 @@ export interface MemoryView {
   namespace: string;
   /** The context the memory was read through. */
   context: string;
+  /** Whose memory: the crew's own, or the Moot's, which every crew of the Moot shares. */
+  scope?: MemoryScope;
+  /** What the facts are filtered by; absent shows them all. */
+  filter?: FactFilter;
+  /** Why the facts cannot be changed (the cluster says the account lacks the right), or absent when they can. */
+  readOnly?: string;
   parsed?: ParsedExport;
   report?: SelectionReport;
   /** Why the memory could not be read, in plain words. */
@@ -20,20 +28,54 @@ export interface MemoryView {
   needsToken?: boolean;
 }
 
+const NO_FILTER: FactFilter = { search: '', topic: '', agent: '' };
+
 function when(iso: string, thread: string): string {
   if (!iso) return '<span class="muted">unknown</span>';
   const learned = thread ? ` title="Learned in the Moot ${escape(thread)}"` : '';
   return `<span${learned}>${escape(moment(iso))}</span>`;
 }
 
-function factRow(f: { key: string; value: string; learnedBy: string; learnedAt: string; thread: string }): string[] {
-  return [escape(f.key), `<pre class="memory-value">${escape(f.value)}</pre>`, f.learnedBy ? escape(f.learnedBy) : '<span class="muted">unknown</span>', when(f.learnedAt, f.thread)];
+/** The buttons of one fact: Copy always, Edit and Delete unless the account may not change memory or the fact cannot be named to the operator. */
+function factButtons(f: MemoryFact, readOnly: string | undefined): string {
+  const arg = escape(factArg(f));
+  const why = readOnly ?? unchangeable(f);
+  const change = (action: string, label: string, title: string) => {
+    const tip = why ? `${label} is off: ${why}` : title;
+    return `<button type="button" class="btn" data-action="${action}" data-arg="${arg}" title="${escape(tip)}"${why ? ' disabled' : ''}>${label}</button>`;
+  };
+  const copy = `<button type="button" class="btn" data-action="copyFact" data-arg="${arg}" title="${escape(ACTIONS.copyFact)}">Copy</button>`;
+  return `<span class="row-actions">${copy}${change('editFact', 'Edit', ACTIONS.editFact)}${change('deleteFact', 'Delete', ACTIONS.deleteFact)}</span>`;
 }
 
-function topics(parsed: ParsedExport): string {
-  if (parsed.facts.length === 0) return note('This crew has learned no facts yet.');
-  return groupByTopic(parsed.facts)
-    .map((g) => section(`${g.topic || '(no topic)'} (${g.facts.length})`, table(['Key', 'Value', 'Learned by', 'When'], g.facts.map(factRow)), MEMORY_TOPIC))
+function factRow(f: MemoryFact, readOnly: string | undefined): string[] {
+  return [escape(f.key), `<pre class="memory-value">${escape(f.value)}</pre>`, f.learnedBy ? escape(f.learnedBy) : '<span class="muted">unknown</span>', when(f.learnedAt, f.thread), factButtons(f, readOnly)];
+}
+
+function options(label: string, action: string, tip: string, all: string, values: string[], chosen: string): string {
+  const option = (value: string, text: string) => `<option value="${escape(value)}"${value === chosen ? ' selected' : ''}>${escape(text)}</option>`;
+  return `<label class="filter">${escape(label)} <select data-action="${action}" aria-label="${escape(label)}" title="${escape(tip)}">${option('', all)}${values.map((v) => option(v, v)).join('')}</select></label>`;
+}
+
+/** The search box and the topic and agent filters; the page keeps what was typed across its renders. */
+function filters(parsed: ParsedExport, filter: FactFilter): string {
+  const { topics, agents } = filterChoices(parsed.facts);
+  const search = `<label class="filter">Search <input type="text" id="f-search" title="Show only the facts with this text in their topic, key, text or agent" data-field="search" value="${escape(filter.search)}" autocomplete="off" spellcheck="false" placeholder="Text, topic, key or agent"></label>`;
+  return `<div class="filters">${search}${options('Topic', 'topic', 'Show only the facts under one topic', 'All topics', topics, filter.topic)}${options('Added by', 'agent', 'Show only the facts one agent added', 'All agents', agents, filter.agent)}</div>`;
+}
+
+function emptyMemory(scope: MemoryScope): string {
+  const who = scope === 'moot' ? 'The crews of this Moot share this memory' : 'This crew keeps this memory between discussions';
+  return note(`This memory holds no facts yet. ${who}: agents add to it as they work, and Import adds the facts of an export.`);
+}
+
+function topics(parsed: ParsedExport, view: MemoryView): string {
+  const scope = view.scope ?? 'crew';
+  if (parsed.facts.length === 0) return emptyMemory(scope);
+  const groups = filterFacts(parsed.facts, view.filter ?? NO_FILTER);
+  if (groups.length === 0) return note('No fact matches the search and filters.');
+  return groups
+    .map((g) => section(`${g.topic || '(no topic)'} (${g.facts.length})`, table(['Key', 'Value', 'Added by', 'When', 'Actions'], g.facts.map((f) => factRow(f, view.readOnly))), MEMORY_TOPIC))
     .join('');
 }
 
@@ -56,21 +98,38 @@ const TOKEN_BUTTONS: ButtonSpec[] = [
   { action: 'openTokenSetting', label: 'Open Setting', title: ACTIONS.openTokenSetting, primary: true },
 ];
 
-/** The memory page of one crew. Every value is escaped. */
-export function renderMemoryPage(view: MemoryView): string {
-  const head = heading('h1', `${escape(view.title)} memory`, TERMS.memory);
-  const actions = actionBar([
+/** The buttons of the page: what moves the memory out and in, and what the failure of a read calls for. */
+function pageActions(view: MemoryView): string {
+  const facts = view.parsed?.facts.length ?? 0;
+  const noFacts = facts === 0 ? 'There are no facts to clear' : undefined;
+  return actionBar([
     { action: 'exportZip', label: 'Export...', title: ACTIONS.exportMemory, disabled: view.parsed ? undefined : 'Nothing was read to export', primary: true },
     { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshMemory, primary: true },
+    { action: 'importZip', label: 'Import...', title: ACTIONS.importMemory, disabled: view.readOnly },
+    { action: 'clearAll', label: 'Clear All...', title: ACTIONS.clearMemory, disabled: view.readOnly ?? noFacts },
     ...(view.contextProblem ? [{ ...SELECT_CONTEXT_BUTTON, primary: true }] : []),
     ...(view.needsToken ? TOKEN_BUTTONS : []),
   ]);
-  if (view.error || !view.parsed) return head + actions + banner(view.error ?? 'The memory could not be read.');
-  const { manifest } = view.parsed;
-  const count = `${view.parsed.facts.length} ${view.parsed.facts.length === 1 ? 'fact' : 'facts'}`;
-  const detail = `${view.namespace}/${view.crew}, OMPI protocol ${manifest.protocolVersion || 'unknown'}, read through context ${view.context}`;
-  const exported = moment(manifest.exportedAt) ?? 'at an unknown time';
-  const line = [escape(count), 'read-only', `exported ${escape(exported)}`].join(META_SEPARATOR);
-  const meta = `<p class="muted" title="${escape(detail)}">${line}</p>`;
-  return head + actions + meta + topics(view.parsed) + section('Left out', leftOutSection(view.parsed, view.report));
+}
+
+/** The line under the heading: how many facts show, and when the export was made. */
+function countLine(view: MemoryView, parsed: ParsedExport): string {
+  const facts = parsed.facts.length;
+  const shown = filterFacts(parsed.facts, view.filter ?? NO_FILTER).reduce((n, g) => n + g.facts.length, 0);
+  const noun = facts === 1 ? 'fact' : 'facts';
+  const count = shown === facts ? `${facts} ${noun}` : `${shown} of ${facts} ${noun}`;
+  const detail = `${view.namespace}/${view.crew}, OMPI protocol ${parsed.manifest.protocolVersion || 'unknown'}, read through context ${view.context}`;
+  const line = [escape(count), `exported ${escape(moment(parsed.manifest.exportedAt) ?? 'at an unknown time')}`].join(META_SEPARATOR);
+  return `<p class="muted" title="${escape(detail)}" aria-live="polite">${line}</p>`;
+}
+
+/** The memory page of one crew or Moot: its facts to search, filter, copy, edit and delete, and what moves it in and out. Every value is escaped. */
+export function renderMemoryPage(view: MemoryView): string {
+  const head = heading('h1', `${escape(view.title)} memory`, TERMS.memory);
+  const actions = pageActions(view);
+  const { parsed } = view;
+  if (view.error || !parsed) return head + actions + banner(view.error ?? 'The memory could not be read.');
+  const why = view.readOnly ? `<p class="muted" id="why-readonly">${escape(view.readOnly)}</p>` : '';
+  const list = parsed.facts.length ? filters(parsed, view.filter ?? NO_FILTER) : '';
+  return head + actions + why + countLine(view, parsed) + list + topics(parsed, view) + section('Left out', leftOutSection(parsed, view.report));
 }

@@ -3,7 +3,7 @@ import { KubeConfig, PortForward } from '@kubernetes/client-node';
 import { listenForward, type LocalForward, type PodTunnel } from '../discussion/forward';
 import { TokenSource, type CallerSettings } from '../discussion/gateway';
 import { checkName } from '../k8s/paths';
-import { ConnectionError, KubeError, ResponseTooLargeError, type KubeTransport } from '../k8s/request';
+import { ConnectionError, KubeError, ResponseTooLargeError, type BinaryInit, type KubeTransport } from '../k8s/request';
 import { resolveReportTarget } from './operatorTarget';
 import { parseExport, parseReport, type ParsedExport, type SelectionReport } from './ompi';
 
@@ -123,10 +123,21 @@ interface Reply {
   body: Buffer;
 }
 
-function get(port: number, path: string, authorization: string | undefined, timeoutMs: number, maxBytes: number): Promise<Reply> {
+/** A request to the report service over the forward: a GET unless the call says otherwise. */
+interface Call {
+  path: string;
+  method?: string;
+  body?: Buffer;
+  contentType?: string;
+}
+
+function call(port: number, c: Call, authorization: string | undefined, timeoutMs: number, maxBytes: number): Promise<Reply> {
   return new Promise((resolve, reject) => {
-    const headers: Record<string, string> = authorization ? { Authorization: authorization } : {};
-    const req = http.request({ host: '127.0.0.1', port, path, method: 'GET', headers }, (res) => {
+    const headers: Record<string, string> = {
+      ...(authorization ? { Authorization: authorization } : {}),
+      ...(c.body ? { 'Content-Type': c.contentType ?? 'application/json', 'Content-Length': String(c.body.length) } : {}),
+    };
+    const req = http.request({ host: '127.0.0.1', port, path: c.path, method: c.method ?? 'GET', headers }, (res) => {
       const parts: Buffer[] = [];
       let size = 0;
       res.on('data', (b: Buffer) => {
@@ -138,7 +149,7 @@ function get(port: number, path: string, authorization: string | undefined, time
     });
     req.setTimeout(timeoutMs, () => req.destroy(new Error(`no response in ${timeoutMs / 1000} s`)));
     req.on('error', reject);
-    req.end();
+    req.end(c.body);
   });
 }
 
@@ -175,17 +186,17 @@ export class MemoryRelay {
   private readonly serviceAccount?: string;
 
   /** The export as a zip and its selection report. */
-  async read(namespace: string, crew: string): Promise<MemoryRead> {
+  async read(namespace: string, crew: string, scope: MemoryScope = 'crew'): Promise<MemoryRead> {
     const ns = checkName('namespace', namespace);
     const name = checkName('crew', crew);
     const fetchBytes = await this.reportsFetcher(ns, name);
-    if (fetchBytes) return this.readThroughApiServer(fetchBytes, ns, name);
+    if (fetchBytes) return this.readThroughApiServer(fetchBytes, ns, name, scope);
     const target = await resolveReportTarget(this.api, this.operatorNamespace).catch((err: unknown) => {
       throw explainForward(err, this.operatorNamespace);
     });
     const forward = await listenForward(this.parts.tunnel(this.config), this.operatorNamespace, target.pod, target.port);
     try {
-      return await this.fetchBoth(forward, ns, name);
+      return await this.fetchBoth(forward, ns, name, scope);
     } finally {
       await forward.close();
     }
@@ -216,40 +227,163 @@ export class MemoryRelay {
     return { namespace, crew, context: this.config.getCurrentContext(), sentToken: false, viaApiServer: true };
   }
 
-  private async readThroughApiServer(fetchBytes: BinaryFetcher, namespace: string, crew: string): Promise<MemoryRead> {
+  private async readThroughApiServer(fetchBytes: BinaryFetcher, namespace: string, crew: string, scope: MemoryScope): Promise<MemoryRead> {
     const base = `${REPORTS_PATH}/namespaces/${namespace}/crews/${encodeURIComponent(crew)}/memory-export`;
     const where = this.apiServerContext(namespace, crew);
-    const zip = await this.fetchBinary(fetchBytes, base, where);
-    const report = parseReport((await this.fetchBinary(fetchBytes, `${base}?report=true`, where)).toString('utf8')) ?? undefined;
+    const zip = await this.fetchBinary(fetchBytes, withQuery(base, readQuery(scope)), where);
+    const report = parseReport((await this.fetchBinary(fetchBytes, withQuery(base, readQuery(scope, true)), where)).toString('utf8')) ?? undefined;
     return { zip, parsed: parseExport(zip), report };
   }
 
-  private async fetchBinary(fetchBytes: BinaryFetcher, path: string, where: MemoryContext): Promise<Buffer> {
-    const reply = await fetchBytes(path, this.maxBytes, { Accept: 'application/zip, application/json' }).catch((err: unknown) => {
+  private async fetchBinary(fetchBytes: BinaryFetcher, path: string, where: MemoryContext, init?: BinaryInit, headers?: Record<string, string>, explain = explainStatus): Promise<Buffer> {
+    const reply = await fetchBytes(path, this.maxBytes, { Accept: 'application/zip, application/json', ...headers }, init).catch((err: unknown) => {
       throw err instanceof ResponseTooLargeError ? new MemoryError('The memory export is too large.', undefined, err.message) : err;
     });
     if (reply.status >= 200 && reply.status < 300) return reply.body;
-    throw explainStatus(reply.status, reply.body.toString('utf8'), where);
+    throw explain(reply.status, reply.body.toString('utf8'), where);
   }
 
-  private async fetchBoth(forward: LocalForward, namespace: string, crew: string): Promise<MemoryRead> {
+  private async fetchBoth(forward: LocalForward, namespace: string, crew: string, scope: MemoryScope): Promise<MemoryRead> {
     const base = `/memory-export/${namespace}/${encodeURIComponent(crew)}`;
-    const zip = await this.fetch(forward, base, namespace, crew);
-    const report = parseReport((await this.fetch(forward, `${base}?report=true`, namespace, crew)).toString('utf8')) ?? undefined;
+    const zip = await this.fetch(forward, { path: withQuery(base, readQuery(scope)) }, namespace, crew);
+    const report = parseReport((await this.fetch(forward, { path: withQuery(base, readQuery(scope, true)) }, namespace, crew)).toString('utf8')) ?? undefined;
     return { zip, parsed: parseExport(zip), report };
   }
 
-  private async fetch(forward: LocalForward, path: string, namespace: string, crew: string): Promise<Buffer> {
+  /**
+   * Changes the memory of a crew, or of its Moot, as `kmctl memory add|edit|delete|clear|import` does: the same
+   * report routes, with the caller's own credentials, so RBAC decides. Answers the operator's words (the import report).
+   */
+  async change(namespace: string, crew: string, scope: MemoryScope, change: MemoryChange): Promise<string> {
+    const ns = checkName('namespace', namespace);
+    const name = checkName('crew', crew);
+    const fetchBytes = await this.reportsFetcher(ns, name);
+    const route = changeRoute(change, scope);
+    if (fetchBytes) {
+      const where = this.apiServerContext(ns, name);
+      const path = `${REPORTS_PATH}/namespaces/${ns}/crews/${encodeURIComponent(name)}/${route.api}`;
+      const headers = route.body ? { 'Content-Type': route.contentType ?? 'application/json' } : undefined;
+      const answer = await this.fetchBinary(fetchBytes, path, where, { method: route.method, body: route.body }, headers, explainChange(change, scope));
+      return answer.toString('utf8');
+    }
+    const target = await resolveReportTarget(this.api, this.operatorNamespace).catch((err: unknown) => {
+      throw explainForward(err, this.operatorNamespace);
+    });
+    const forward = await listenForward(this.parts.tunnel(this.config), this.operatorNamespace, target.pod, target.port);
+    try {
+      const path = `/${route.forward.replace('{ns}', ns).replace('{crew}', encodeURIComponent(name))}`;
+      const answer = await this.fetch(forward, { path, method: route.method, body: route.body, contentType: route.contentType }, ns, name, explainChange(change, scope));
+      return answer.toString('utf8');
+    } finally {
+      await forward.close();
+    }
+  }
+
+  private async fetch(forward: LocalForward, c: Call, namespace: string, crew: string, explain = explainStatus): Promise<Buffer> {
     const authorization = await this.tokens.authorization();
     let reply: Reply;
     try {
-      reply = await get(forward.port, path, authorization, this.timeoutMs, this.maxBytes);
+      reply = await call(forward.port, c, authorization, this.timeoutMs, this.maxBytes);
     } catch (err) {
       throw new ConnectionError(`The connection to the Kubemoot operator (through a port-forward in context ${this.config.getCurrentContext()}) failed or was cut. ${(err as Error).message}`.trim(), (err as Error).message);
     }
     if (reply.status >= 200 && reply.status < 300) return reply.body;
-    throw explainStatus(reply.status, reply.body.toString('utf8'), { namespace, crew, context: this.config.getCurrentContext(), sentToken: authorization !== undefined, serviceAccount: this.serviceAccount });
+    throw explain(reply.status, reply.body.toString('utf8'), { namespace, crew, context: this.config.getCurrentContext(), sentToken: authorization !== undefined, serviceAccount: this.serviceAccount });
   }
+}
+
+/** Whose memory: the crew's own, or the Moot's, which every crew of the namespace shares. */
+export type MemoryScope = 'crew' | 'moot';
+
+/** One change to memory. */
+export type MemoryChange =
+  | { kind: 'put'; mode: 'add' | 'edit'; topic: string; key: string; text: string }
+  | { kind: 'delete'; topic: string; key: string }
+  | { kind: 'clear' }
+  | { kind: 'import'; zip: Buffer; dryRun: boolean };
+
+/** The operator's count of what an import did (or, on a dry run, would do). */
+export interface ImportCounts {
+  accepted: number;
+  merged: number;
+  replaced: number;
+  refused: number;
+  tombstones: number;
+  dryRun: boolean;
+  /** Each refusal with the operator's reason, as the operator words it. */
+  refusals: { identifier: string; reason: string }[];
+}
+
+/** A topic or a key the operator takes: 1 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit. */
+export const FACT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+function withQuery(path: string, query: string): string {
+  return query ? `${path}?${query}` : path;
+}
+
+function readQuery(scope: MemoryScope, report = false): string {
+  return [report ? 'report=true' : '', scope === 'crew' ? '' : `scope=${scope}`].filter(Boolean).join('&');
+}
+
+interface Route {
+  method: string;
+  /** The path under the report API of the crew, with its query. */
+  api: string;
+  /** The path of the report service over a forward; {ns} and {crew} stand for the crew's. */
+  forward: string;
+  body?: Buffer;
+  contentType?: string;
+}
+
+function changeRoute(change: MemoryChange, scope: MemoryScope): Route {
+  const query = `scope=${scope}`;
+  if (change.kind === 'clear') return { method: 'DELETE', api: `memory?${query}`, forward: `memory/{ns}/{crew}?${query}` };
+  if (change.kind === 'import') {
+    const q = `${query}&dryRun=${change.dryRun}`;
+    return { method: 'POST', api: `memory-import?${q}`, forward: `memory-import/{ns}/{crew}?${q}`, body: change.zip, contentType: 'application/zip' };
+  }
+  const fact = `${encodeURIComponent(change.topic)}/${encodeURIComponent(change.key)}`;
+  if (change.kind === 'delete') return { method: 'DELETE', api: `memory/${fact}?${query}`, forward: `memory/{ns}/{crew}/facts/${fact}?${query}` };
+  const body = Buffer.from(JSON.stringify({ text: change.text, attributes: {} }));
+  const q = `${query}&mode=${change.mode}`;
+  return { method: 'PUT', api: `memory/${fact}?${q}`, forward: `memory/{ns}/{crew}/facts/${fact}?${q}`, body, contentType: 'application/json' };
+}
+
+/** What a change is called in a refusal, the report right it needs through the API server, and where that right is checked. */
+const CHANGES: Record<MemoryChange['kind'], { words: string; verb: string; resource: string }> = {
+  put: { words: 'save the fact', verb: 'update', resource: 'memory' },
+  delete: { words: 'delete the fact', verb: 'delete', resource: 'memory' },
+  clear: { words: 'clear the memory', verb: 'delete', resource: 'memory' },
+  import: { words: 'import the memory', verb: 'create', resource: 'memory-import' },
+};
+
+/** The explanation of a failing status of a change: the right it needs, or the operator's own words. */
+export function explainChange(change: MemoryChange, scope: MemoryScope): (status: number, body: string, where: MemoryContext) => MemoryError {
+  const { words, verb, resource } = CHANGES[change.kind];
+  return (status, body, where) => {
+    const right = scope === 'moot' ? `update on the Moot in ${where.namespace}` : `update on the Crew ${where.crew} in ${where.namespace}`;
+    if (status === 403) {
+      const reports = where.viaApiServer ? ` and ${verb} on crews/${resource} in the ${REPORTS_GROUP} group, which the operator chart's reports-api ClusterRole grants` : '';
+      return new MemoryError(`To ${words} you need ${right}${reports}. Your account lacks one of them.`, 403, `${change.kind} returned 403: ${serverWords(body)}`);
+    }
+    if ([400, 409, 413, 422].includes(status)) {
+      return new MemoryError(`The operator would not ${words}${inParens(serverWords(body))}.`, status, `${change.kind} returned ${status}: ${serverWords(body)}`);
+    }
+    return explainStatus(status, body, where);
+  };
+}
+
+/** The counts of the operator's answer to an import. */
+export function parseImportReport(body: string): ImportCounts {
+  let parsed: { dryRun?: boolean; counts?: Record<string, number>; results?: { identifier?: string; status?: string; reason?: string }[] };
+  try {
+    parsed = JSON.parse(body) as typeof parsed;
+  } catch {
+    throw new MemoryError("The operator's answer to the import is not readable. The memory may have been changed; read it again to see.");
+  }
+  const counts = parsed.counts ?? {};
+  const refusals = (parsed.results ?? []).filter((r) => r.status === 'refused').map((r) => ({ identifier: r.identifier ?? '', reason: r.reason ?? '' }));
+  return { accepted: counts.accepted ?? 0, merged: counts.merged ?? 0, replaced: counts.replaced ?? 0, refused: counts.refused ?? 0, tombstones: counts.tombstones ?? 0, dryRun: parsed.dryRun === true, refusals };
 }
 
 /** A refusal to read the Service or its pods, said as what the port-forward needs. */

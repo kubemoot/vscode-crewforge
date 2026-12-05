@@ -440,17 +440,31 @@ describe("a Moot's page", () => {
     expect(await body(recorded.panels[1])).toMatch(/Cannot read the Moot broken|Starting/);
   });
 
-  it('opens the memory of a Moot with one crew, and asks which crew when it has several', async () => {
+  it('opens the memory of a Moot as one page of its own, read through its first crew, and nothing for a Moot with no crew', async () => {
     const dashboards = new Dashboards(parts);
     const crew = liveCrew();
-    const group = (crews: CrewSummary[]) => ({ kind: 'namespace' as const, group: { namespace: NS, crews } as never });
-    expect(await dashboards.openMootMemory(group([crew]))).toBeDefined();
-    recorded.quickPicks.push((items: { crew: CrewSummary }[]) => items[1]);
-    expect(await dashboards.openMootMemory(group([crew, { ...crew, name: 'second' }]))).toBeDefined();
-    recorded.quickPicks.push(undefined);
-    expect(await dashboards.openMootMemory(group([crew, { ...crew, name: 'second' }]))).toBeUndefined();
-    expect(recorded.panels.map((p) => p.title).filter((t) => t.includes('emory'))).toHaveLength(2);
-    expect(dashboards.openMemory({ kind: 'namespace', group: { namespace: NS, crews: [] } as never })).toBeUndefined();
+    const group = (crews: CrewSummary[], moot?: { name: string }) => ({ kind: 'namespace' as const, group: { namespace: NS, crews, moot } as never });
+    const first = await dashboards.openMootMemory(group([crew, { ...crew, name: 'second' }], { name: 'lab' }));
+    expect(first).toBeDefined();
+    expect(await dashboards.openMootMemory(group([crew]))).toBe(first);
+    expect(recorded.panels.map((p) => p.title).filter((t) => t.includes('emory'))).toHaveLength(1);
+    expect(await dashboards.openMootMemory(group([]))).toBeUndefined();
+    expect(dashboards.openMemory({ kind: 'namespace', group: { namespace: NS, crews: [crew] } as never })).toBeUndefined();
+  });
+
+  it('runs a memory button from a right-click on a crew or a Moot, and nothing for a row that has no memory', async () => {
+    const dashboards = new Dashboards(parts);
+    const crew = liveCrew();
+    const actions: string[] = [];
+    const spy = (panel: { model: { actions: Record<string, () => Promise<unknown>> } } | undefined, name: string) => {
+      if (panel) panel.model.actions[name] = async () => void actions.push(name);
+    };
+    spy(dashboards.openMemory({ kind: 'crew', crew }) as never, 'exportZip');
+    await dashboards.memoryAction({ kind: 'crew', crew }, 'exportZip');
+    spy((await dashboards.openMootMemory({ kind: 'namespace', group: { namespace: NS, crews: [crew] } as never })) as never, 'importZip');
+    await dashboards.memoryAction({ kind: 'namespace', group: { namespace: NS, crews: [crew] } as never }, 'importZip');
+    await dashboards.memoryAction({ kind: 'message', text: 'x' } as never, 'exportZip');
+    expect(actions).toEqual(['exportZip', 'importZip']);
   });
 
   it('lists each Moot on the Moots page and opens its page, and switches the page tab', async () => {

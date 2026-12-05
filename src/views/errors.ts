@@ -48,7 +48,7 @@ export interface MessageNode {
   id?: string;
   /** The file and line the message points at, which a click opens. */
   at?: SourceLocation;
-  command?: { command: string; title: string };
+  command?: { command: string; title: string; arguments?: unknown[] };
 }
 
 /**

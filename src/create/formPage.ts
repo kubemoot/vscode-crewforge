@@ -6,6 +6,7 @@ import { textField } from './addCrewPage';
 /** One control of a form: a line of text, one choice among radio buttons, or any number of checkboxes. */
 export type FormField =
   | { key: string; type: 'text'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
+  | { key: string; type: 'area'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
   | { key: string; type: 'pick'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; value?: string }
   | { key: string; type: 'many'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; values?: string[] };
 
@@ -71,7 +72,7 @@ export class FormPage implements PageModel {
   /** What is wrong with one field now, or undefined. */
   problemOf(f: FormField): string | undefined {
     const value = this.answers[f.key];
-    if (f.type === 'text') return f.check?.(String(value));
+    if (f.type === 'text' || f.type === 'area') return f.check?.(String(value));
     if (f.type === 'pick') return f.items.some((i) => i.value === value) ? undefined : 'Choose one.';
     return undefined;
   }
@@ -86,7 +87,7 @@ export class FormPage implements PageModel {
   }
 
   async render(): Promise<string> {
-    const first = this.spec.fields.find((f) => f.type === 'text')?.key;
+    const first = this.spec.fields.find((f) => f.type === 'text' || f.type === 'area')?.key;
     const fields = this.spec.fields.map((f) => this.control(f, f.key === first)).join('');
     const blocked = this.blocked;
     const submit = blocked
@@ -99,6 +100,13 @@ export class FormPage implements PageModel {
 
   private control(f: FormField, autofocus: boolean): string {
     const hint = f.hint ? escape(f.hint) : '';
+    if (f.type === 'area') {
+      const value = String(this.answers[f.key]);
+      const problem = value.trim() === '' ? undefined : this.problemOf(f);
+      const shown = problem ? `<p class="problem" id="f-${f.key}-problem" role="alert">${escape(problem)}</p>` : '';
+      const area = `<textarea id="f-${f.key}" rows="6" data-field="${escape(f.key)}" aria-describedby="f-${f.key}-hint"${problem ? ' aria-invalid="true"' : ''}${autofocus ? ' data-autofocus' : ''}>${escape(value)}</textarea>`;
+      return `<div class="field"><label for="f-${f.key}">${escape(f.label)}</label>${area}${shown}<p class="muted" id="f-${f.key}-hint">${hint}</p></div>`;
+    }
     if (f.type === 'text') {
       const value = String(this.answers[f.key]);
       const problem = value.trim() === '' ? undefined : this.problemOf(f);
@@ -142,7 +150,7 @@ export class FormPage implements PageModel {
     const spec = this.spec.fields.find((f) => f.key === key);
     if (!spec) return;
     if (spec.type === 'many') this.tick(key, item, value === 'true');
-    else if (spec.type === 'text' || spec.items.some((i) => i.value === value)) this.answers[key] = value;
+    else if (spec.type === 'text' || spec.type === 'area' || spec.items.some((i) => i.value === value)) this.answers[key] = value;
   }
 
   private tick(key: string, item: string | undefined, on: boolean): void {

@@ -222,16 +222,19 @@ function relatedStatus(r: Related, ready: boolean | undefined, shared: boolean):
 /** A word with its first letter capitalized. */
 const sentenceCase = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
+/** The name a related object shows: the crew's own drop the "<crew>-" prefix; a shared one keeps the name others know it by. */
+function relatedLabel(r: Related, crew?: string): string {
+  return crew && r.sharedBy === undefined ? shortName(crew, r.name, r.object?.metadata.annotations) : r.name;
+}
+
 /** A related object: its facts, marked shared with its owner when it is not the crew's own; a missing one warns. */
 export function relatedView(r: Related, crew?: string): MemberView {
   const facts = factsOf(r);
   const shared = r.sharedBy !== undefined;
   const state = facts.ready === undefined ? {} : readyIcon(facts.ready);
   const icon = r.object ? { icon: facts.icon, ...state } : { icon: 'warning', color: 'list.warningForeground' };
-  // Only the crew's own objects drop the "<crew>-" prefix; a shared object keeps the name others know it by.
-  const label = crew && !shared ? shortName(crew, r.name, r.object?.metadata.annotations) : r.name;
   return {
-    label,
+    label: relatedLabel(r, crew),
     description: [shared ? `${r.kind} · ${SHARED}` : r.kind, facts.description].filter(Boolean).join(' · '),
     status: relatedStatus(r, facts.ready, shared),
     tooltip: lines(`${r.kind} ${r.namespace ? r.namespace + '/' : ''}${r.name}`, `Why it is listed: ${r.reason}`, ...facts.lines, shared && sharedLine(r.sharedBy as string)),

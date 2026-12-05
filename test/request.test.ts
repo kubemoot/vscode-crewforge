@@ -100,6 +100,11 @@ describe('KubeClient.requestBinary', () => {
     expect(seen.at(-1)).toMatchObject({ method: 'GET', url: '/apis/zip', auth: 'Bearer secret-token', accept: 'application/zip' });
   });
 
+  it('sends the method and the bytes it is given, untouched, with the content type asked for', async () => {
+    await client().requestBinary('/apis/zip', 1024, { 'Content-Type': 'application/zip' }, { method: 'POST', body: Buffer.from('PK\x03\x04zip') });
+    expect(seen.at(-1)).toMatchObject({ method: 'POST', url: '/apis/zip', body: 'PK\x03\x04zip' });
+  });
+
   it('returns a refusal with its status and words instead of throwing', async () => {
     const reply = await client().requestBinary('/apis/refused-zip', 1024);
     expect(reply.status).toBe(403);
