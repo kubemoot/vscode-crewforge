@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { load, loadAll } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
 import { Deployer, isDeployable, KubeTools, toDocuments, type DeployRequest } from '../src/deploy/deployer';
@@ -12,7 +13,7 @@ import type { Exec, ExecOptions } from '../src/source/render';
 import type { SourceEntry } from '../src/source/service';
 import { FakeCluster, obj } from './fakeCluster';
 
-const chart: CrewSource = { kind: 'helm', root: '/w/demo-crew', label: 'demo-crew' };
+const chart: CrewSource = { kind: 'helm', root: path.join(__dirname, 'fixtures', 'sources', 'charts', 'demo-crew'), label: 'demo-crew' };
 const bundle: CrewSource = { kind: 'bundle', root: '/w/demo/crew', label: 'crew' };
 const me = { id: 'github.com/k/crews//demo-crew', owner: 'me@example.com', revision: 'abc1234' };
 
@@ -145,6 +146,7 @@ const request = (source: CrewSource, extra: Partial<DeployRequest> = {}): Deploy
   identity: { id: `local:${source.label}` },
   namespace: 'team-a',
   channel: source.kind,
+  version: '1.2.3',
   ...extra,
 });
 const deployment = (channel: Deployment['channel'], release?: string): Deployment => ({ namespace: 'team-a', crew: crew(), channel, release, linked: true });
@@ -154,7 +156,7 @@ describe('Deployer', () => {
     const { ran, api, deployer } = harness();
     const out = await deployer.deploy(request(chart));
     const helm = ran.find((r) => r.command === 'helm')!;
-    expect(helm.args).toEqual(['--kube-context', 'lab', 'upgrade', '--install', 'demo', '/w/demo-crew', '--namespace', 'team-a']);
+    expect(helm.args).toEqual(['--kube-context', 'lab', 'upgrade', '--install', 'demo', expect.stringMatching(/crewforge-stamp-.*demo-crew$/), '--namespace', 'team-a']);
     expect(helm.options?.env).toEqual({ KUBECONFIG: '/k/config' });
     expect(out).toBe('helm ok');
     expect(api.patches[0].path).toBe('/apis/kubemoot.ai/v1alpha1/namespaces/team-a/crews/demo');

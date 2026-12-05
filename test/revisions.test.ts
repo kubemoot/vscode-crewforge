@@ -41,6 +41,7 @@ beforeAll(() => {
   write('other/readme.md', 'unrelated');
   git('add', '.');
   git('commit', '-q', '-m', 'feat: first crew');
+  git('tag', 'v0.3.0');
   first = git('rev-parse', '--short', 'HEAD');
   write('crews/demo/templates/crew.yaml', crewYaml('second'));
   git('commit', '-q', '-am', 'fix: sharper description');
@@ -135,7 +136,8 @@ describe('deployRevision', () => {
     expect(offered.find((i) => i.label === older)?.description).toContain('deployed here before (2026-09-26T10:00:00Z)');
     const helm = ran.find((r) => r.command === 'helm')!;
     expect(helm.args.slice(2, 5)).toEqual(['upgrade', '--install', 'rel']);
-    expect(helm.args[5]).toContain(path.join(scratch, `demo-${first}-`));
+    expect(helm.args[5]).toContain(`demo-${first}-`);
+    expect(helm.args[5]).toContain('crewforge-stamp-');
     expect(recorded.warnings[0]).toContain(`as of ${first} (feat: first crew)`);
     expect(fs.readdirSync(scratch)).toEqual([]);
   });

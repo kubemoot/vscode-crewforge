@@ -1,3 +1,5 @@
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 import { dump } from 'js-yaml';
 import { crewPath } from '../k8s/paths';
 import { KubeError, type KubeTransport } from '../k8s/request';
@@ -7,6 +9,7 @@ import { discoverKinds, objectPath } from '../source/live';
 import { crewOf, isKubemoot, objectKey, type Manifest } from '../source/manifests';
 import { render, type Exec, type ExecResult, type RenderDeps } from '../source/render';
 import type { SourceEntry } from '../source/service';
+import { leftError, manifestImagesLeft, stampManifests, stampedChartCopy, stampVersion } from './stamp';
 
 /** helm and kubectl from the developer's PATH, pointed at the kubeconfig and context CrewForge uses. */
 export class KubeTools {
@@ -45,6 +48,8 @@ export interface DeployRequest {
    * changed set. The Crew is always applied too, so its annotations record this deploy.
    */
   only?: Set<string>;
+  /** The version to stamp where git holds 0.0.0; the newest final tag of the source's repository when not given. */
+  version?: string;
 }
 
 /**
@@ -118,14 +123,23 @@ export class Deployer {
   private async deployHelm(request: DeployRequest): Promise<string> {
     const crew = request.entry.crewName ?? request.entry.source.label;
     const release = request.release ?? crew;
-    const args = ['upgrade', '--install', release, request.entry.source.root, '--namespace', request.namespace];
-    const output = succeeded(await this.tools.helm(args), 'helm upgrade');
+    const version = request.version ?? (await stampVersion(this.deps.exec, request.entry.source.root, request.entry.source.label));
+    const chart = await stampedChartCopy(request.entry.source.root, version, request.entry.source.label);
+    let output: string;
+    try {
+      output = succeeded(await this.tools.helm(['upgrade', '--install', release, chart, '--namespace', request.namespace]), 'helm upgrade');
+    } finally {
+      await fs.rm(path.dirname(chart), { recursive: true, force: true });
+    }
     await this.client.request('PATCH', crewPath(request.namespace, crew), { metadata: { annotations: stamp(request.identity, 'helm') } });
     return output;
   }
 
   private async deployBundle(request: DeployRequest): Promise<string> {
-    const rendered = await render(request.entry.source, { namespace: request.namespace }, this.deps);
+    const version = request.version ?? (await stampVersion(this.deps.exec, request.entry.source.root, request.entry.source.label));
+    const rendered = stampManifests(await render(request.entry.source, { namespace: request.namespace }, this.deps), version);
+    const left = manifestImagesLeft(rendered);
+    if (left.length > 0) throw leftError(request.entry.source.label, left);
     const crew = crewOf(rendered);
     if (crew) crew.metadata.annotations = { ...crew.metadata.annotations, ...stamp(request.identity, 'bundle') };
     const objects = request.only ? rendered.filter((m) => request.only?.has(objectKey(m)) || m === crew) : rendered;
