@@ -156,7 +156,7 @@ describe('Deployer', () => {
     const { ran, api, deployer } = harness();
     const out = await deployer.deploy(request(chart));
     const helm = ran.find((r) => r.command === 'helm')!;
-    expect(helm.args).toEqual(['--kube-context', 'lab', 'upgrade', '--install', 'demo', expect.stringMatching(/crewforge-stamp-.*demo-crew$/), '--namespace', 'team-a']);
+    expect(helm.args).toEqual(['--kube-context', 'lab', 'upgrade', '--install', 'demo', expect.stringMatching(/charts\/demo-crew$/), '--namespace', 'team-a']);
     expect(helm.options?.env).toEqual({ KUBECONFIG: '/k/config' });
     expect(out).toBe('helm ok');
     expect(api.patches[0].path).toBe('/apis/kubemoot.ai/v1alpha1/namespaces/team-a/crews/demo');

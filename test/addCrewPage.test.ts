@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useErrorOutput } from '../src/views/notify';
 import { AddCrewPage, createProblem, LAST_FOLDER_KEY, renderForm, type AddCrewDeps } from '../src/create/addCrewPage';
 import type { CrewSource } from '../src/source/discover';
 import type { Exec } from '../src/source/render';
@@ -15,6 +16,8 @@ let opened: unknown[];
 let revealed: unknown[];
 let kmctl: { code: number; stdout: string; stderr: string };
 let existing: Set<string>;
+let lines: string[];
+let shown: number;
 
 function make(extra: Partial<AddCrewDeps> = {}): AddCrewPage {
   const exec: Exec = async (_c, args) => {
@@ -44,6 +47,9 @@ function make(extra: Partial<AddCrewDeps> = {}): AddCrewPage {
 const type = (page: AddCrewPage, field: string, value: string) => page.field(JSON.stringify({ field, value }));
 
 beforeEach(() => {
+  lines = [];
+  shown = 0;
+  useErrorOutput({ appendLine: (l) => void lines.push(l), show: () => void shown++ });
   resetFake();
   ran = [];
   roots = [];
@@ -175,7 +181,8 @@ describe('Create a new crew', () => {
     type(page, 'name', 'demo');
     await page.actions.create();
     expect(ran.at(-1)).toContain('demo');
-    expect(recorded.warnings).toEqual(['warning: no model']);
+    expect(lines).toEqual(['kmctl: warning: no model']);
+    expect(recorded.warnings).toEqual([]);
   });
 
   it('does nothing while the form is invalid, and says why on the page', async () => {
@@ -195,7 +202,12 @@ describe('Create a new crew', () => {
     const failing = make();
     type(failing, 'name', 'demo');
     await failing.actions.create();
-    expect(failing.state.error).toContain('boom');
+    expect(failing.state.error).toBe('kmctl could not create the crew demo.');
+    expect(failing.state.hasOutput).toBe(true);
+    expect(lines).toEqual(['kmctl failed: boom']);
+    expect(await failing.render()).toContain('data-action="showOutput"');
+    await failing.actions.showOutput();
+    expect(shown).toBe(1);
     expect(failing.state.kmctlError).toBe(false);
     expect(closed).toBe(0);
     expect(recorded.errors).toEqual([]);

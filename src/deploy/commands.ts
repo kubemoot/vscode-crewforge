@@ -97,7 +97,7 @@ export class DeployCommands {
     const { hash, subject } = choice.revision;
     if (!(await confirm([`Deploy ${entry.source.label} as of ${hash} (${subject}) to ${deployment.namespace} via ${deployment.channel}? It replaces what runs there now.`], 'Deploy revision'))) return;
     // The old revision is copied out of the repository, so the version comes from the repository's tags now.
-    const version = await stampVersion(this.deps.exec, entry.source.root, entry.source.label, hash);
+    const version = await stampVersion(this.deps.exec, entry.source.root, hash);
     const source = await materialize(this.deps.exec, entry.source, hash, this.scratch);
     try {
       const identity = { ...(await identify(entry.source, this.deps.exec)), revision: hash };
@@ -157,14 +157,19 @@ export class DeployCommands {
    * be ready, says so itself.
    */
   async apply(connection: Connection, request: DeployRequest, announce: boolean): Promise<void> {
-    const what = `${request.only ? 'Applying changes to' : 'Deploying'} ${request.entry.crewName} in ${request.namespace} via ${request.channel}`;
-    await this.withLog(what, () => this.deployer(connection).deploy(request), announce);
+    const what = `${request.only ? 'Applying changes to' : 'Deploying'} ${request.entry.crewName ?? request.entry.source.label} in ${request.namespace} via ${request.channel}`;
+    await this.withLog(what, (say) => this.deployer(connection).deploy(request, say), announce);
   }
 
-  private async withLog(title: string, action: () => Promise<string>, announce = true): Promise<void> {
+  private async withLog(title: string, action: (say: (text: string) => void) => Promise<string>, announce = true): Promise<void> {
     this.output.appendLine(`> ${title}`);
     try {
-      const text = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, action);
+      const text = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, (progress) =>
+        action((note) => {
+          progress.report({ message: note });
+          this.output.appendLine(note);
+        }),
+      );
       if (text) this.output.appendLine(text);
       if (announce) said(`${title}: done. The operator reconciles it now.`);
     } catch (err) {

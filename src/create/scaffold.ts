@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Connection } from '../connection';
+import { redact } from '../redact';
 import type { Exec } from '../source/render';
 
 export interface CreateCrewRequest {
@@ -18,10 +19,46 @@ export interface CreateCrewRequest {
  * server: its scheduling policy states what it needs, and the scheduler matches that
  * against the cluster's model catalog.
  */
-export function createArgs(request: CreateCrewRequest, context?: string, crewInit = false): string[] {
-  const args = [...(crewInit ? ['crew', 'init'] : ['create']), request.name, '--display-name', request.displayName, '--chart', '--no-input', '--members', String(request.members), '-o', request.parent];
+export function createArgs(request: CreateCrewRequest, context?: string, how: ScaffoldWay = {}): string[] {
+  const head = how.crewInit ? ['crew', 'init'] : ['create'];
+  // `crew init` writes one coordinator and takes no member count; the older `create` is asked for one specialist, as the starter crew has.
+  const size = how.crewInit ? [] : ['--members', String(request.members)];
+  const folder = how.crewInit || how.dirFlag ? '--dir' : '-o';
+  const args = [...head, request.name, '--display-name', request.displayName, '--chart', '--no-input', ...size, folder, request.parent];
   if (context) args.push('--context', context);
   return args;
+}
+
+/** What this kmctl can do: scaffold with `crew init`, and name the target folder with `--dir` (the replacement of the deprecated `-o`). */
+export interface ScaffoldWay {
+  crewInit?: boolean;
+  dirFlag?: boolean;
+}
+
+/** The ways of scaffolding the installed kmctl offers, found by asking its help. */
+export async function scaffoldWay(exec: Exec): Promise<ScaffoldWay> {
+  if (await supportsCrewInit(exec)) return { crewInit: true, dirFlag: true };
+  const help = await exec('kmctl', ['create', '--help']).catch(() => undefined);
+  return { dirFlag: help?.code === 0 && help.stdout.includes('--dir') };
+}
+
+/** A failure of kmctl while scaffolding: a plain message to show, and kmctl's own words, redacted, for the output channel. */
+export class ScaffoldError extends Error {
+  constructor(
+    message: string,
+    readonly detail: string,
+  ) {
+    super(message);
+    this.name = 'ScaffoldError';
+  }
+}
+
+/** What kmctl's refusal means, in plain words. */
+export function explainScaffoldFailure(stderr: string, request: CreateCrewRequest): string {
+  if (/already exists/i.test(stderr)) return `A folder named ${request.name} already exists in ${request.parent}. Pick another name or another folder.`;
+  if (/--members|archetype/i.test(stderr)) return 'This kmctl and CrewForge disagree about how many agents a new crew starts with. Install the current kmctl release and try again.';
+  if (/unknown (flag|command)/i.test(stderr)) return 'This kmctl does not understand the way CrewForge asked it to create the crew. Install the current kmctl release and try again.';
+  return `kmctl could not create the crew ${request.name}.`;
 }
 
 /** The kmctl release whose `create` takes `--display-name` and scaffolds crews that select models from the cluster's catalog, as named to the user. */
@@ -153,11 +190,14 @@ async function lacksDisplayNames(exec: Exec, found: string, place = ''): Promise
   return `Creating a crew needs a kmctl whose create command takes ${DISPLAY_NAME_FLAG}, which stores the name people read; found kmctl ${found}${place}. Install a current release from the kmctl releases page.`;
 }
 
-/** Runs kmctl create; returns the new chart's folder and kmctl's warnings. */
+/** Runs kmctl to scaffold the crew; returns the new chart's folder and kmctl's warnings (for the output channel, never a notification). */
 export async function scaffoldCrew(exec: Exec, request: CreateCrewRequest, connection?: Pick<Connection, 'source' | 'context'>): Promise<{ root: string; warnings: string }> {
   const env = connection ? { KUBECONFIG: connection.source } : undefined;
-  const result = await exec('kmctl', createArgs(request, connection?.context, await supportsCrewInit(exec)), { env, cwd: request.parent });
+  const result = await exec('kmctl', createArgs(request, connection?.context, await scaffoldWay(exec)), { env, cwd: request.parent });
   if (result.code === 127) throw new Error(missingKmctl());
-  if (result.code !== 0) throw new Error(`kmctl create failed: ${result.stderr.trim() || result.stdout.trim()}`);
-  return { root: path.join(request.parent, request.name), warnings: result.stderr.trim() };
+  if (result.code !== 0) {
+    const said = result.stderr.trim() || result.stdout.trim();
+    throw new ScaffoldError(explainScaffoldFailure(said, request), redact(said));
+  }
+  return { root: path.join(request.parent, request.name), warnings: redact(result.stderr.trim()) };
 }

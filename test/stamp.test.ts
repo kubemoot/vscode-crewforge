@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { execProgram } from '../src/source/nodeDeps';
 import { Deployer, KubeTools } from '../src/deploy/deployer';
-import { imagesLeft, manifestImagesLeft, newestFinalTag, stampChartYaml, stampImageTags, stampManifests, stampVersion, stampedChartCopy } from '../src/deploy/stamp';
+import { holdsPlaceholder, imagesLeft, manifestImagesLeft, newestFinalTag, stampChartYaml, stampImageTags, stampManifests, stampVersion, stampedChartCopy } from '../src/deploy/stamp';
 import type { Manifest } from '../src/source/manifests';
 import type { Exec } from '../src/source/render';
 import { FakeCluster } from './fakeCluster';
@@ -25,17 +25,17 @@ describe('the version a source deploy stamps', () => {
     expect(await newestFinalTag(tags('v1.0.0-rc.1', 'build-2'), '/r')).toBeUndefined();
   });
 
-  it('refuses with a clear message when the repository has no tag, or is no repository', async () => {
+  it('is none when the repository has no tag, or is no repository', async () => {
     const noTags: Exec = async (_c, args, o) => (args[0] === 'rev-parse' ? { code: 0, stdout: `${o?.cwd}\n`, stderr: '' } : { code: 1, stdout: '', stderr: 'bad rev' });
     expect(await newestFinalTag(noTags, '/r', 'nope')).toBeUndefined();
     const noTop: Exec = () => Promise.reject(new Error('git not found'));
     expect(await newestFinalTag(noTop, '/r')).toBeUndefined();
-    await expect(stampVersion(tags(), '/r', 'oguide')).rejects.toThrow(/oguide cannot be deployed from source: its own git repository has no release tag \(vX\.Y\.Z\)/);
+    expect(await stampVersion(tags(), '/r')).toBeUndefined();
     const notRepo: Exec = async () => ({ code: 128, stdout: '', stderr: 'not a git repository' });
-    await expect(stampVersion(notRepo, '/r', 'oguide')).rejects.toThrow('no release tag');
+    expect(await stampVersion(notRepo, '/r')).toBeUndefined();
     const missing: Exec = () => Promise.reject(new Error('git not found'));
-    await expect(stampVersion(missing, '/r', 'oguide')).rejects.toThrow('no release tag');
-    expect(await stampVersion(tags('v2.0.1'), '/r', 'oguide')).toBe('2.0.1');
+    expect(await stampVersion(missing, '/r')).toBeUndefined();
+    expect(await stampVersion(tags('v2.0.1'), '/r')).toBe('2.0.1');
   });
 });
 
@@ -113,10 +113,23 @@ describe('a deploy from source', () => {
     expect(applied.input).not.toContain('0.0.0');
   });
 
-  it('refuses a repository with no tag before it applies anything', async () => {
+  it('deploys as it is, and says once that no tag was found, when the repository has none', async () => {
     ran.length = 0;
-    await expect(deployer('').deploy(request)).rejects.toThrow('no release tag');
-    expect(ran.filter((r) => r.command === 'kubectl')).toEqual([]);
+    const said: string[] = [];
+    await deployer('').deploy(request, (text) => said.push(text));
+    expect(said).toEqual(["no release tag found, deployed the chart's own version"]);
+    expect(ran.find((r) => r.command === 'kubectl')?.input).toContain('code-sandbox:0.0.0');
+  });
+
+  it('says nothing about tags when the objects hold no placeholder, and does not even ask git', async () => {
+    const e = exec('');
+    const clean = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\nspec:\n  image: ghcr.io/kubemoot/x:1.0.0\n';
+    const d = new Deployer(new KubeTools(e, '/k', 'lab'), new FakeCluster(), { exec: e, readYamlFiles: async () => [{ file: 'a.yaml', text: clean }] });
+    ran.length = 0;
+    const said: string[] = [];
+    await d.deploy(request, (text) => said.push(text));
+    expect(said).toEqual([]);
+    expect(ran.filter((r) => r.command === 'git')).toEqual([]);
   });
 
   it('refuses when a placeholder is left in the rendered objects', async () => {
@@ -141,6 +154,48 @@ describe('a deploy from source', () => {
     const before = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('crewforge-stamp-')).length;
     await expect(stampedChartCopy(root, '1.2.3', 'demo')).rejects.toThrow('still has Odd:0.0.0');
     expect(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('crewforge-stamp-')).length).toBe(before);
+  });
+});
+
+describe('a chart deploy with no commit and no tag', () => {
+  const chartRoot = (values: string, version = '0.1.0') => {
+    const root = path.join(temp(), 'hello');
+    fs.mkdirSync(path.join(root, 'templates'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'Chart.yaml'), `name: hello\nversion: ${version}\n`);
+    fs.writeFileSync(path.join(root, 'values.yaml'), values);
+    return root;
+  };
+  const run = async (root: string) => {
+    const calls: string[][] = [];
+    const exec: Exec = async (command, args) => {
+      calls.push([command, ...args]);
+      return { code: command === 'git' ? 128 : 0, stdout: '', stderr: command === 'git' ? 'not a git repository' : '' };
+    };
+    const cluster = new FakeCluster();
+    const said: string[] = [];
+    const entry = { source: { kind: 'helm' as const, root, label: 'hello' }, crewName: 'hello' } as never;
+    await new Deployer(new KubeTools(exec, '/k', 'lab'), cluster, { exec } as never).deploy({ entry, identity: { id: 'local:hello' }, namespace: 'team-a', channel: 'helm' }, (t) => said.push(t));
+    return { calls, said };
+  };
+
+  it('deploys a scaffolded chart as it is: no placeholder, so no tag is looked for and nothing is said', async () => {
+    const root = chartRoot('image: ghcr.io/kubemoot/agent:1.2.3\n');
+    const { calls, said } = await run(root);
+    expect(calls.map((c) => c[0])).toEqual(['helm']);
+    expect(calls[0]).toContain(root);
+    expect(said).toEqual([]);
+  });
+
+  it('deploys a chart that holds the placeholder as it is when there is no tag, and says so once', async () => {
+    const root = chartRoot('image: ghcr.io/kubemoot/agent:0.0.0\n');
+    const { calls, said } = await run(root);
+    expect(calls.at(-1)).toContain(root);
+    expect(said).toEqual(["no release tag found, deployed the chart's own version"]);
+  });
+
+  it('knows a placeholder in the chart version too', async () => {
+    expect(await holdsPlaceholder(chartRoot('a: b\n', '0.0.0'))).toBe(true);
+    expect(await holdsPlaceholder(chartRoot('a: b\n'))).toBe(false);
   });
 });
 
@@ -176,7 +231,7 @@ describe('which repository the tags come from', () => {
     commit('umbrella', 'v9.0.0');
     fs.mkdirSync(path.join(umbrella, 'my-crew'));
     expect(await newestFinalTag(execProgram, path.join(umbrella, 'my-crew'))).toBeUndefined();
-    await expect(stampVersion(execProgram, path.join(umbrella, 'my-crew'), 'my-crew')).rejects.toThrow('no release tag');
+    expect(await stampVersion(execProgram, path.join(umbrella, 'my-crew'))).toBeUndefined();
   });
 
   it('takes the newest final tag reachable from the revision deployed, not a later one', async () => {
@@ -186,6 +241,6 @@ describe('which repository the tags come from', () => {
     commit('two', 'v0.2.0');
     expect(await newestFinalTag(execProgram, own, first)).toBe('0.1.0');
     expect(await newestFinalTag(execProgram, own)).toBe('0.2.0');
-    expect(await stampVersion(execProgram, own, 'x', first)).toBe('0.1.0');
+    expect(await stampVersion(execProgram, own, first)).toBe('0.1.0');
   });
 });

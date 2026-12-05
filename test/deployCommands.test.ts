@@ -83,7 +83,7 @@ describe('deploySource', () => {
     recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
     recorded.warningAnswers.push('Deploy');
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
-    expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', expect.stringMatching(/crewforge-stamp-.*demo-crew$/), '--namespace', 'team-a']);
+    expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', expect.stringMatching(/charts\/demo-crew$/), '--namespace', 'team-a']);
     expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab)']);
     expect(recorded.said[0]).toBe('Deploying demo in team-a via helm: done. The operator reconciles it now.');
     expect(recorded.output).toEqual(['> Deploying demo in team-a via helm', 'helm done']);

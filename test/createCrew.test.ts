@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { atLeast, compareVersions, createArgs, findOnPath, supportsCrewInit, KMCTL_MIN_BUILD, KMCTL_MIN_VERSION, kmctlProblem, parseVersion, scaffoldCrew } from '../src/create/scaffold';
+import { atLeast, compareVersions, createArgs, findOnPath, supportsCrewInit, KMCTL_MIN_BUILD, KMCTL_MIN_VERSION, kmctlProblem, parseVersion, scaffoldCrew, ScaffoldError } from '../src/create/scaffold';
 import type { Exec, ExecOptions } from '../src/source/render';
 import { resetFake } from './vscodeFake';
 
@@ -131,11 +131,14 @@ describe('where kmctl is found', () => {
 });
 
 describe('createArgs', () => {
-  it('asks kmctl for a chart without prompts, with the context when given, and names no model or model server', () => {
-    expect(createArgs({ name: 'demo', displayName: 'Demo', parent: '/w', members: 2 })).toEqual(['create', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '2', '-o', '/w']);
-    const args = createArgs({ name: 'demo', displayName: 'Demo', parent: '/w', members: 1 }, 'lab');
-    expect(args).toEqual(['create', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '1', '-o', '/w', '--context', 'lab']);
-    expect(args.filter((a) => /model|server/.test(a))).toEqual([]);
+  it('asks the older kmctl for a chart with one specialist, and the newer one for a coordinator only, each with the folder flag it has', () => {
+    const request = { name: 'demo', displayName: 'Demo', parent: '/w', members: 1 };
+    expect(createArgs(request, 'lab')).toEqual(['create', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '1', '-o', '/w', '--context', 'lab']);
+    expect(createArgs(request, undefined, { dirFlag: true })).toEqual(['create', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '1', '--dir', '/w']);
+    const init = createArgs(request, undefined, { crewInit: true });
+    expect(init).toEqual(['crew', 'init', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--dir', '/w']);
+    expect(init).not.toContain('--members');
+    expect(init.filter((a) => /model|server/.test(a))).toEqual([]);
   });
 });
 
@@ -151,8 +154,6 @@ describe('kmctl crew init', () => {
 
   it('puts crew init in front of the same flags, and scaffolds with it when supported', async () => {
     const request = { name: 'demo', displayName: 'Demo', parent: '/w', members: 1 };
-    expect(createArgs(request, undefined, true).slice(0, 3)).toEqual(['crew', 'init', 'demo']);
-    expect(createArgs(request, undefined, true).slice(3)).toEqual(createArgs(request).slice(2));
     help = { code: 0, stdout: 'kmctl crew init --display-name\n', stderr: '' };
     await scaffoldCrew(exec, request);
     expect(ran[0].args.slice(0, 3)).toEqual(['crew', 'init', 'demo']);
@@ -176,6 +177,30 @@ describe('scaffoldCrew', () => {
     answer = { code: 127, stdout: '', stderr: 'kmctl was not found on PATH' };
     await expect(scaffoldCrew(exec, { name: 'demo', displayName: 'demo', parent: '/w', members: 1 })).rejects.toThrow('needs kmctl 0.19.0 or later on your PATH, and none was found');
     answer = { code: 1, stdout: '', stderr: 'directory "/w/demo" already exists\n' };
-    await expect(scaffoldCrew(exec, { name: 'demo', displayName: 'demo', parent: '/w', members: 1 })).rejects.toThrow('kmctl create failed: directory "/w/demo" already exists');
+    await expect(scaffoldCrew(exec, { name: 'demo', displayName: 'demo', parent: '/w', members: 1 })).rejects.toThrow('A folder named demo already exists in /w. Pick another name or another folder.');
+  });
+
+  it('turns kmctl stderr into a plain message and keeps the redacted words for the output channel', async () => {
+    const request = { name: 'demo', displayName: 'demo', parent: '/w', members: 1 };
+    const failed = async (stderr: string): Promise<ScaffoldError> => {
+      answer = { code: 1, stdout: '', stderr };
+      return scaffoldCrew(exec, request).then(() => new ScaffoldError('none', ''), (e: unknown) => e as ScaffoldError);
+    };
+    expect((await failed('Error: --members needs --archetype=kubernetes-reader')).message).toMatch(/disagree about how many agents/);
+    expect((await failed('unknown flag: --dir')).message).toMatch(/does not understand/);
+    const other = await failed('boom token=hunter2');
+    expect(other.message).toBe('kmctl could not create the crew demo.');
+    expect(other.detail).toBe('boom token=[redacted]');
+    expect(other.message).not.toContain('boom');
+  });
+
+  it('uses --dir on a create that has it, and keeps its warnings out of the way, redacted', async () => {
+    help = { code: 1, stdout: '', stderr: '' };
+    answer = { code: 0, stdout: 'ok', stderr: 'warning: -o is deprecated, token=abc' };
+    await scaffoldCrew(exec, { name: 'demo', displayName: 'demo', parent: '/w', members: 1 });
+    expect(ran.at(-1)?.args).toContain('-o');
+    help = { code: 0, stdout: '--dir string', stderr: '' };
+    const out = await scaffoldCrew(exec, { name: 'demo', displayName: 'demo', parent: '/w', members: 1 });
+    expect(out.warnings).toBe('warning: -o is deprecated, token=[redacted]');
   });
 });
