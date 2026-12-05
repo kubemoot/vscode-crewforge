@@ -413,7 +413,7 @@
       },
       {
         "command": "crewforge.addAgent",
-        "title": "Add an Agent to the Crew...",
+        "title": "Add Agent...",
         "category": "CrewForge",
         "icon": "$(add)"
       },
@@ -1005,6 +1005,11 @@
           "command": "crewforge.lintCrew",
           "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
           "group": "1_actions@1"
+        },
+        {
+          "command": "crewforge.addAgent",
+          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
+          "group": "3_edit@0"
         },
         {
           "command": "crewforge.renameCrew",

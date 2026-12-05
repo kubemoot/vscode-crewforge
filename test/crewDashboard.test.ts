@@ -187,7 +187,7 @@ describe('renderCrewPage', () => {
     for (const text of ['crew-demo in lab', 'Chart version differs: source 0.2.2, deployed 0.46.0-rc.0', '/w/demo', 'Helm chart', 'datetime="2026-09-29T10:00:00Z"', 'me@example.com', '1 coordinator, 1 tooler', 'AgentsReady', 'Which nodes?', 'Agent k8s failed', 'qwen-8b (qwen3:8b), bare']) {
       expect(html).toContain(text);
     }
-    expect(enabled(v)).toEqual(['deploy', 'ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'lint', 'rename', 'undeploy', 'removeFromList', 'deleteFiles', 'refresh']);
+    expect(enabled(v)).toEqual(['deploy', 'ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'lint', 'addAgent', 'rename', 'undeploy', 'removeFromList', 'deleteFiles', 'refresh']);
   });
 
   it('offers Deploy for an undeployed source, and names why the other buttons are off', async () => {
@@ -196,7 +196,7 @@ describe('renderCrewPage', () => {
     expect(html).toContain('not deployed in lab');
     expect(html).toContain('Declared in the source; not deployed.');
     expect(html).not.toContain('Live status');
-    expect(enabled(v)).toEqual(['deploy', 'lint', 'rename', 'removeFromList', 'deleteFiles', 'refresh']);
+    expect(enabled(v)).toEqual(['deploy', 'lint', 'addAgent', 'rename', 'removeFromList', 'deleteFiles', 'refresh']);
     expect(crewButtons(v).find((b) => b.action === 'ask')?.disabled).toBe('demo is not deployed in lab.');
     // A greyed action keeps its reason as visible text, not only a title.
     expect(html).toContain('<span class="reason" id="why-ask">demo is not deployed in lab.</span>');

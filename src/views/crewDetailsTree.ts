@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { agentLine, agentTooltip, lines, missingPromptTooltip, promptLine, promptTooltip, usersText } from '../crew/describe';
 import type { AgentInfo, CrewDetails, McpServerInfo, PromptModuleInfo, SkillInfo, ToolInfo } from '../crew/details';
+import { shortName } from '../crew/displayName';
 import { COUNTS, emptyLine, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
 import { factsOf } from '../crew/kindFacts';
 import type { Related } from '../crew/related';
@@ -244,14 +245,24 @@ const ref = (crew: CrewSummary, kind: string, name: string): ObjectRef => ({ kin
 export const readyIcon = (ready?: boolean): Pick<MemberView, 'icon' | 'color'> =>
   ready ? { icon: 'pass-filled', color: 'testing.iconPassed' } : { icon: 'circle-large-outline', color: 'list.warningForeground' };
 
+/** The short name a per-crew object shows under its crew. */
+function shortOf(crew: CrewSummary, name: string, object?: { metadata?: { annotations?: Record<string, string> } }): string {
+  return shortName(crew.name, name, object?.metadata?.annotations);
+}
+
+/** A tooltip that names the object by its full Kubernetes name when the row shows a shorter one. */
+function withFullName(tooltip: string, crew: CrewSummary, name: string, object?: { metadata?: { annotations?: Record<string, string> } }): string {
+  return shortOf(crew, name, object) === name ? tooltip : `${tooltip}\nKubernetes name: ${name}`;
+}
+
 export function agentView(crew: CrewSummary, a: AgentInfo): MemberView {
   const state = a.ready ? 'ready' : (a.phase ?? 'not ready');
   const shownState = a.ready ? '' : ` · ${state}`;
   return {
-    label: a.name,
+    label: shortOf(crew, a.name, a.object),
     description: `${agentLine(a)}${shownState}`,
     status: a.ready ? 'Ready' : sentenceCase(state),
-    tooltip: agentTooltip(a, state),
+    tooltip: withFullName(agentTooltip(a, state), crew, a.name, a.object),
     ...readyIcon(a.ready),
     ref: ref(crew, 'Agent', a.name),
   };
@@ -263,9 +274,9 @@ export function promptView(crew: CrewSummary, m: PromptModuleInfo): MemberView {
     return { label: m.name, status: 'Missing', description: `missing · ${users}`, tooltip: missingPromptTooltip(m, 'does not exist'), icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'PromptModule', m.name) };
   }
   return {
-    label: m.name,
+    label: shortOf(crew, m.name, m.object),
     description: promptLine(m),
-    tooltip: promptTooltip(m, m.shared && 'Agents outside this crew compose it too.'),
+    tooltip: withFullName(promptTooltip(m, m.shared && 'Agents outside this crew compose it too.'), crew, m.name, m.object),
     icon: m.form === 'ADL' ? 'symbol-structure' : 'symbol-text',
     ref: ref(crew, 'PromptModule', m.name),
   };
@@ -273,7 +284,7 @@ export function promptView(crew: CrewSummary, m: PromptModuleInfo): MemberView {
 
 export function skillView(crew: CrewSummary, s: SkillInfo): MemberView {
   return {
-    label: s.name,
+    label: shortName(crew.name, s.name),
     description: `order ${s.order}${s.ready === false ? ' · not ready' : ''}`,
     status: s.ready === false ? 'Not ready' : undefined,
     tooltip: lines(`Skill ${s.name}`, `Order: ${s.order}`, s.description),

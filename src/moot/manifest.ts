@@ -58,15 +58,15 @@ export function mootProblem(text: string): { problem: string } | { moot: Manifes
 /** An issuer URL a door can be signed in at: https, with a host, no credentials. */
 export function issuerProblem(value: string): string | undefined {
   const v = value.trim();
-  if (!v) return 'Enter the issuer URL, such as https://dex.example.org.';
+  if (!v) return 'Enter the issuer URL, with its scheme and host.';
   if (/[\n\r]/.test(v)) return 'The issuer URL is one line.';
   try {
     const url = new URL(v);
-    if (url.protocol !== 'https:') return 'The issuer URL starts with https://.';
+    if (url.protocol !== 'https:') return 'The issuer URL uses https.';
     if (url.username || url.password) return 'The issuer URL carries no credentials.';
     return undefined;
   } catch {
-    return 'Enter a full URL, such as https://dex.example.org.';
+    return 'Enter a full URL, with its scheme and host.';
   }
 }
 

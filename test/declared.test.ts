@@ -353,6 +353,10 @@ describe('Crew Sources declarations', () => {
     expect(await provider.getChildren(tooler)).toEqual([]);
     provider.stateOf = () => ({ text: 'deployed in crew-demo, changed', changed: true });
     expect(provider.getTreeItem(source)).toMatchObject({ description: 'deployed in crew-demo, changed', contextValue: 'source-helm-changed' });
+    expect((provider.getTreeItem(source).iconPath as { id: string }).id).toBe('diff');
+    provider.stateOf = () => ({ text: 'Deployed to Moot x', changed: false });
+    expect((provider.getTreeItem(source).iconPath as { id: string }).id).toBe('package');
+    provider.stateOf = () => ({ text: 'deployed in crew-demo, changed', changed: true });
     const redrawn: unknown[] = [];
     provider.onDidChangeTreeData((n) => redrawn.push(n));
     provider.refreshSource(ROOT);

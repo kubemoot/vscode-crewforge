@@ -82,6 +82,7 @@ export const SOURCE_ACTIONS: ObjectActions = {
     { command: 'crewforge.redeploy', label: REDEPLOY, enabledOn: DEPLOYED, page: 'redeploy' },
     { command: 'crewforge.runFitness', label: RUN_FITNESS, enabledOn: `${DEPLOYED}(-changed)?$`, page: 'fitness' },
     { command: 'crewforge.lintCrew', label: 'Lint', page: 'lint' },
+    { command: 'crewforge.addAgent', label: 'Add Agent...', page: 'addAgent' },
     { command: 'crewforge.renameCrew', label: 'Rename...', page: 'rename' },
     { command: 'crewforge.removeFromList', label: 'Remove from List', page: 'removeFromList' },
     { command: 'crewforge.deleteSource', label: 'Delete Files...', page: 'deleteFiles' },

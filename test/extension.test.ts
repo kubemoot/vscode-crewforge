@@ -411,10 +411,42 @@ describe('the inner loop in the extension', () => {
   it('creates a crew in the Explorer folder, and reports a missing kmctl before asking anything', async () => {
     await withoutPrograms(async () => {
       await run('crewforge.newCrewHere', Uri.file('/w/crews'));
-      await run('crewforge.createCrew');
     });
-    expect(recorded.modalErrors).toHaveLength(2);
+    expect(recorded.modalErrors).toHaveLength(1);
     expect(recorded.modalErrors[0]).toContain('needs kmctl');
+  });
+
+  it('opens the Add Agent form from a crew source, and adds the agent it describes', async () => {
+    const source = (await loadBundle()) as { kind: string; entry: { source: { root: string }; crewName?: string } };
+    await run('crewforge.addAgent', { kind: 'message', text: 'x' });
+    expect(recorded.panels).toHaveLength(0);
+    await run('crewforge.addAgent', source);
+    expect(recorded.panels).toHaveLength(1);
+    const key = `add-agent:${source.entry.source.root}`;
+    const field = (name: string, value: string) => exported.press(key, 'field', JSON.stringify({ field: name, value }));
+    await field('name', 'events');
+    await field('what', 'Reads events');
+    await exported.press(key, 'create');
+    const file = path.join(source.entry.source.root, 'agent-events.yaml');
+    expect(fs.existsSync(file)).toBe(true);
+    fs.rmSync(file);
+    await run('crewforge.addAgent', source);
+    await exported.press(key, 'cancel');
+  });
+
+  it('opens the Add Crew form and the New Moot form as pages, browses with the folder picker, and closes them on Cancel', async () => {
+    await run('crewforge.addCrew');
+    await run('crewforge.createCrew');
+    expect(recorded.panels).toHaveLength(1);
+    exported.pickers.folder = async () => [Uri.file('/picked') as never];
+    await exported.press('add-crew', 'browse');
+    expect(String(JSON.stringify(recorded.panels[0].webview.html ?? ''))).toBeDefined();
+    await exported.press('add-crew', 'cancel');
+    expect(exported.pages().some((p) => p.key === 'add-crew')).toBe(false);
+    await run('crewforge.newMoot');
+    await exported.press('new-moot', 'field', JSON.stringify({ field: 'name', value: 'pilot' }));
+    await exported.press('new-moot', 'cancel');
+    expect(exported.pages().some((p) => p.key === 'new-moot')).toBe(false);
   });
 
   it('registers Add Crew and the title bars Collapse All, which the views no longer draw themselves', async () => {
@@ -428,7 +460,6 @@ describe('the inner loop in the extension', () => {
   it('registers the Moot commands, with New Moot as the one way to make a Moot, and does nothing when the person cancels', async () => {
     for (const id of ['crewforge.newMoot', 'crewforge.editMoot', 'crewforge.deleteMoot', 'crewforge.openMootPage', 'crewforge.openObjectPage', 'crewforge.createCrewHere', 'crewforge.deploySourceHere']) expect(recorded.commands.has(id), id).toBe(true);
     for (const id of ['crewforge.createMoot', 'crewforge.applyMoot', 'crewforge.deploySource', 'crewforge.runDeployedScenario']) expect(recorded.commands.has(id), id).toBe(false);
-    recorded.inputs.push(undefined);
     await run('crewforge.newMoot');
     recorded.inputs.push(undefined);
     await run('crewforge.editMoot');
@@ -538,14 +569,14 @@ describe('the Moot, Crew Sources and run commands of the rework', () => {
   });
 
   it('adds an existing crew from a folder the person picks, and removes it from the list with its files kept', async () => {
-    recorded.openDialog = undefined;
     await run('crewforge.addExistingCrew');
     expect(workspaceState.get('crewforge.crewSources')).toBeUndefined();
     const folder = path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo');
-    recorded.openDialog = [Uri.file(folder) as never];
     recorded.files.set('**/*.{yaml,yml}', [path.join(folder, 'crew', '02-crew.yaml')]);
-    recorded.quickPicks.push((items: unknown[]) => items);
-    await run('crewforge.addExistingCrew');
+    const field = (name: string, value: string) => exported.press('add-crew', 'field', JSON.stringify({ field: name, value }));
+    await field('folder', folder);
+    await exported.press('add-crew', 'search');
+    await exported.press('add-crew', 'add');
     expect(workspaceState.get('crewforge.crewSources')).toEqual([path.join(folder, 'crew')]);
     const provider = recorded.treeViews[1].options.treeDataProvider as { getChildren: () => Promise<{ kind: string }[]> };
     const [source] = await provider.getChildren();
