@@ -10,6 +10,11 @@ export class ReadingNotice {
   private inflight = 0;
   private timer?: ReturnType<typeof setTimeout>;
 
+  /** Whether a read is under way, so a timer can skip a tick instead of piling a read on a read. */
+  get busy(): boolean {
+    return this.inflight > 0;
+  }
+
   /** `from` names what the view reads from, as the person knows it (a context name). */
   constructor(
     private readonly show: (text: string | undefined) => void,

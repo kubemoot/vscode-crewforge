@@ -1,14 +1,16 @@
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { execProgram } from '../src/source/nodeDeps';
 import { Deployer, KubeTools } from '../src/deploy/deployer';
 import { imagesLeft, manifestImagesLeft, newestFinalTag, stampChartYaml, stampImageTags, stampManifests, stampVersion, stampedChartCopy } from '../src/deploy/stamp';
 import type { Manifest } from '../src/source/manifests';
 import type { Exec } from '../src/source/render';
 import { FakeCluster } from './fakeCluster';
 
-const tags = (...names: string[]): Exec => async () => ({ code: 0, stdout: names.join('\n'), stderr: '' });
+const tags = (...names: string[]): Exec => async (_c, args, o) => ({ code: 0, stdout: args[0] === 'rev-parse' ? `${o?.cwd}\n` : names.join('\n'), stderr: '' });
 const dirs: string[] = [];
 const temp = () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-stamptest-'));
@@ -24,7 +26,11 @@ describe('the version a source deploy stamps', () => {
   });
 
   it('refuses with a clear message when the repository has no tag, or is no repository', async () => {
-    await expect(stampVersion(tags(), '/r', 'oguide')).rejects.toThrow(/oguide cannot be deployed from source: its git repository has no release tag \(vX\.Y\.Z\)/);
+    const noTags: Exec = async (_c, args, o) => (args[0] === 'rev-parse' ? { code: 0, stdout: `${o?.cwd}\n`, stderr: '' } : { code: 1, stdout: '', stderr: 'bad rev' });
+    expect(await newestFinalTag(noTags, '/r', 'nope')).toBeUndefined();
+    const noTop: Exec = () => Promise.reject(new Error('git not found'));
+    expect(await newestFinalTag(noTop, '/r')).toBeUndefined();
+    await expect(stampVersion(tags(), '/r', 'oguide')).rejects.toThrow(/oguide cannot be deployed from source: its own git repository has no release tag \(vX\.Y\.Z\)/);
     const notRepo: Exec = async () => ({ code: 128, stdout: '', stderr: 'not a git repository' });
     await expect(stampVersion(notRepo, '/r', 'oguide')).rejects.toThrow('no release tag');
     const missing: Exec = () => Promise.reject(new Error('git not found'));
@@ -46,6 +52,12 @@ describe('stamping images and charts', () => {
 
   it('sets the chart version and appVersion, adding appVersion when there is none, and leaves indented versions', () => {
     expect(stampChartYaml('name: x\nversion: 0.0.0\nappVersion: 0.0.0\n', '1.2.3')).toBe('name: x\nversion: 1.2.3\nappVersion: "1.2.3"\n');
+    // A chart that already carries a real version is left as it is, appVersion included.
+    const real = 'name: x\nversion: 1.4.0\nappVersion: "1.4.0"\n';
+    expect(stampChartYaml(real, '9.9.9')).toBe(real);
+    expect(stampChartYaml('name: x\nversion: 1.4.0\n', '9.9.9')).toBe('name: x\nversion: 1.4.0\n');
+    expect(stampChartYaml('name: x\nversion: 0.0.0\nappVersion: "1.0.0"\n', '9.9.9')).toBe('name: x\nversion: 9.9.9\nappVersion: "1.0.0"\n');
+    expect(stampChartYaml("name: x\nversion: '0.0.0'\nappVersion: '0.0.0'\n", '9.9.9')).toBe('name: x\nversion: 9.9.9\nappVersion: "9.9.9"\n');
     expect(stampChartYaml('name: x\nversion: 0.0.0\ndependencies:\n  - name: d\n    version: 0.0.0\n', '1.2.3')).toBe('name: x\nversion: 1.2.3\nappVersion: "1.2.3"\ndependencies:\n  - name: d\n    version: 0.0.0\n');
   });
 
@@ -64,6 +76,7 @@ describe('stamping images and charts', () => {
     fs.mkdirSync(path.join(root, '.git'));
     fs.writeFileSync(path.join(root, '.git', 'config'), 'x');
     fs.writeFileSync(path.join(root, 'Chart.yaml'), 'apiVersion: v2\nname: demo\nversion: 0.0.0\nappVersion: 0.0.0\n');
+    fs.writeFileSync(path.join(root, 'README.md'), 'not yaml: a/b:0.0.0\n');
     fs.writeFileSync(path.join(root, 'values.yaml'), 'image: ghcr.io/kubemoot/code-sandbox:0.0.0\n');
     fs.writeFileSync(path.join(root, 'templates', 'a.yaml'), 'image: "x/agent:0.0.0"\n');
     const copy = await stampedChartCopy(root, '1.2.3', 'demo');
@@ -73,6 +86,7 @@ describe('stamping images and charts', () => {
     expect(fs.readFileSync(path.join(copy, 'values.yaml'), 'utf8')).toContain('code-sandbox:1.2.3');
     expect(fs.readFileSync(path.join(copy, 'templates', 'a.yaml'), 'utf8')).toContain('x/agent:1.2.3');
     expect(fs.existsSync(path.join(copy, '.git'))).toBe(false);
+    expect(fs.readFileSync(path.join(copy, 'README.md'), 'utf8')).toContain('a/b:0.0.0');
     expect(fs.readFileSync(path.join(root, 'values.yaml'), 'utf8')).toContain(':0.0.0');
   });
 });
@@ -127,5 +141,51 @@ describe('a deploy from source', () => {
     const before = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('crewforge-stamp-')).length;
     await expect(stampedChartCopy(root, '1.2.3', 'demo')).rejects.toThrow('still has Odd:0.0.0');
     expect(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('crewforge-stamp-')).length).toBe(before);
+  });
+});
+
+describe('which repository the tags come from', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const repo = (dir: string) => {
+    fs.mkdirSync(dir, { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 'd@example.com');
+    git(dir, 'config', 'user.name', 'D');
+    return (message: string, newTag?: string) => {
+      fs.writeFileSync(path.join(dir, `${message}.txt`), message);
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', message);
+      if (newTag) git(dir, 'tag', newTag);
+      return git(dir, 'rev-parse', 'HEAD');
+    };
+  };
+
+  it('takes the tags of the crew\'s own repository, from its folder or a subfolder', async () => {
+    const own = path.join(temp(), 'crews');
+    const commit = repo(own);
+    commit('first', 'v0.3.0');
+    fs.mkdirSync(path.join(own, 'oguide'));
+    expect(await newestFinalTag(execProgram, own)).toBe('0.3.0');
+    expect(await newestFinalTag(execProgram, path.join(own, 'oguide'))).toBe('0.3.0');
+  });
+
+  it('refuses a crew inside an umbrella repository, whose tags are the umbrella\'s', async () => {
+    const umbrella = temp();
+    const commit = repo(umbrella);
+    fs.writeFileSync(path.join(umbrella, '.gitmodules'), '[submodule "crews"]\n');
+    commit('umbrella', 'v9.0.0');
+    fs.mkdirSync(path.join(umbrella, 'my-crew'));
+    expect(await newestFinalTag(execProgram, path.join(umbrella, 'my-crew'))).toBeUndefined();
+    await expect(stampVersion(execProgram, path.join(umbrella, 'my-crew'), 'my-crew')).rejects.toThrow('no release tag');
+  });
+
+  it('takes the newest final tag reachable from the revision deployed, not a later one', async () => {
+    const own = temp();
+    const commit = repo(own);
+    const first = commit('one', 'v0.1.0');
+    commit('two', 'v0.2.0');
+    expect(await newestFinalTag(execProgram, own, first)).toBe('0.1.0');
+    expect(await newestFinalTag(execProgram, own)).toBe('0.2.0');
+    expect(await stampVersion(execProgram, own, 'x', first)).toBe('0.1.0');
   });
 });

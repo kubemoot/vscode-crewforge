@@ -7,17 +7,36 @@ import type { Exec } from '../source/render';
 /** The version git holds in place of the real one; a build stamps it from the tags. */
 export const PLACEHOLDER = '0.0.0';
 
-/** An image reference whose tag is the placeholder: the name after a delimiter, `:0.0.0`, then a delimiter or the end of the line. */
-const IMAGE_PLACEHOLDER = /(^|["' /])([a-z0-9][a-z0-9._-]*):0\.0\.0(?=["' ]|$)/gm;
+const BEFORE = '(^|["\' /])';
+const AFTER = '(?=["\' ]|$)';
+const TAGGED = String.raw`:0\.0\.0`;
 
-/** Any reference at the placeholder, however its name is spelled: what must not be left once the stamp has run. */
-const ANY_PLACEHOLDER = /([^\s"':]{1,200}):0\.0\.0(?=["' ]|$)/gm;
+/** An image reference whose tag is the placeholder: the name after a delimiter, `:0.0.0`, then a delimiter or the end of the line. */
+const IMAGE_PLACEHOLDER = new RegExp(`${BEFORE}([a-z0-9][a-z0-9._-]*)${TAGGED}${AFTER}`, 'gm');
+
+/** Any reference at the placeholder, however its name is spelled (the same delimiters, a wider name): what must not be left once the stamp has run. */
+const ANY_PLACEHOLDER = new RegExp(String.raw`${BEFORE}([^\s"':]{1,200})${TAGGED}${AFTER}`, 'gm');
 
 const FINAL_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 
-/** The newest final tag (vX.Y.Z, no suffix) of the git repository a source lives in, as X.Y.Z; undefined when it has none or is no repository. */
-export async function newestFinalTag(exec: Exec, root: string): Promise<string | undefined> {
-  const listed = await exec('git', ['tag', '--list', 'v*'], { cwd: root }).catch(() => undefined);
+/** Whether a git toplevel is an umbrella that gathers other repositories as submodules, whose tags say nothing of a crew inside it. */
+async function isUmbrella(toplevel: string): Promise<boolean> {
+  return fs.access(path.join(toplevel, '.gitmodules')).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * The newest final tag (vX.Y.Z, no suffix) reachable from `rev` (HEAD when not given) in the git repository a source lives in, as X.Y.Z;
+ * undefined when it has none, is no repository, or lives inside an umbrella repository (its toplevel gathers submodules), since
+ * those tags belong to the umbrella and not to the crew. A crew in a subfolder of its own repository, such as crews/<crew>, takes that repository's tags.
+ */
+export async function newestFinalTag(exec: Exec, root: string, rev = 'HEAD'): Promise<string | undefined> {
+  const top = await exec('git', ['rev-parse', '--show-toplevel'], { cwd: root }).catch(() => undefined);
+  const toplevel = top?.code === 0 ? top.stdout.trim() : '';
+  if (!toplevel || (path.resolve(toplevel) !== path.resolve(root) && (await isUmbrella(toplevel)))) return undefined;
+  const listed = await exec('git', ['tag', '--merged', rev, '--list', 'v*'], { cwd: root }).catch(() => undefined);
   if (!listed || listed.code !== 0) return undefined;
   const versions = listed.stdout
     .split('\n')
@@ -34,11 +53,11 @@ function compare(a: number[], b: number[]): number {
 }
 
 /** The version a source deploy stamps, as the release build would: the newest final tag of the source's repository. Refuses when there is none. */
-export async function stampVersion(exec: Exec, root: string, label: string): Promise<string> {
-  const version = await newestFinalTag(exec, root);
+export async function stampVersion(exec: Exec, root: string, label: string, rev?: string): Promise<string> {
+  const version = await newestFinalTag(exec, root, rev);
   if (version) return version;
   throw new Error(
-    `${label} cannot be deployed from source: its git repository has no release tag (vX.Y.Z), so there is no version to stamp on its images, which git holds as ${PLACEHOLDER}. Tag a release in the repository (for example git tag v0.1.0) and deploy again.`,
+    `${label} cannot be deployed from source: its own git repository has no release tag (vX.Y.Z) reachable from the revision, so there is no version to stamp on its images, which git holds as ${PLACEHOLDER}. Tag a release in the repository (for example git tag v0.1.0) and deploy again.`,
   );
 }
 
@@ -49,14 +68,23 @@ export function stampImageTags(text: string, version: string): string {
 
 /** The images in a text that still carry the placeholder, by name. */
 export function imagesLeft(text: string): string[] {
-  return [...text.matchAll(ANY_PLACEHOLDER)].map((m) => `${m[1].split('/').pop()}:${PLACEHOLDER}`);
+  return [...text.matchAll(ANY_PLACEHOLDER)].map((m) => `${m[2].split('/').pop()}:${PLACEHOLDER}`);
 }
 
-/** Chart.yaml with the top-level version and appVersion set to the version, adding appVersion after version when there is none. */
+const PLACEHOLDER_VALUE = /^["']?0\.0\.0["']?\s*$/;
+
+/** Chart.yaml with the top-level version and appVersion set to the version, only where git holds the placeholder; a real version is left alone. */
 export function stampChartYaml(text: string, version: string): string {
-  const withVersion = text.replace(/^version:.*$/m, `version: ${version}`);
-  if (/^appVersion:/m.test(withVersion)) return withVersion.replace(/^appVersion:.*$/m, `appVersion: "${version}"`);
-  return withVersion.replace(/^version:.*$/m, `version: ${version}\nappVersion: "${version}"`);
+  const lines = text.split('\n');
+  const at = (key: string) => lines.findIndex((l) => l.startsWith(`${key}:`));
+  const holds = (i: number) => i >= 0 && PLACEHOLDER_VALUE.test(lines[i].slice(lines[i].indexOf(':') + 1).trim());
+  const v = at('version');
+  const a = at('appVersion');
+  const addApp = holds(v) && a < 0;
+  if (holds(v)) lines[v] = `version: ${version}`;
+  if (holds(a)) lines[a] = `appVersion: "${version}"`;
+  if (addApp) lines.splice(v + 1, 0, `appVersion: "${version}"`);
+  return lines.join('\n');
 }
 
 /** A rendered manifest with every image tag of the placeholder stamped; a bundle's images are stamped here, as a chart's are in its copy. */

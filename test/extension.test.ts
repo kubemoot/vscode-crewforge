@@ -387,6 +387,8 @@ describe('the inner loop in the extension', () => {
     // Two save listeners: the inner loop and the Moot being edited.
     expect(recorded.saveListeners).toHaveLength(2);
     expect(() => recorded.saveListeners.forEach((l) => l({ uri: Uri.file('/nowhere/x.yaml') }))).not.toThrow();
+    // Closing a document that is no Moot being edited is none of the Moot command's business.
+    expect(() => recorded.documentListeners.close.forEach((l) => l({ uri: Uri.file('/nowhere/x.yaml') }))).not.toThrow();
   });
 
   it('lints a bundle source from its node, without helm', async () => {

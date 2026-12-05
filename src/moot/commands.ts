@@ -135,7 +135,7 @@ export class MootCommands {
       void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster. New Moot makes one.`);
       return undefined;
     }
-    const file = path.join(this.deps.editDir ?? path.join(os.tmpdir(), 'crewforge-moots'), safe(connection.context), `${name}.yaml`);
+    const file = path.join(this.editRoot, safe(connection.context), `${name}.yaml`);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, editableMootYaml(moot, this.deps.yamlFormat()), 'utf8');
     this.editing.set(path.resolve(file), { name, connection });
@@ -147,10 +147,30 @@ export class MootCommands {
   /** The Moot files open for editing, by path, with the cluster each one was read from. */
   private readonly editing = new Map<string, { name: string; connection: Connection }>();
 
-  /** A file was saved: when it is a Moot being edited, applies it to the cluster it was read from. Anything else is none of this command's business. */
+  private get editRoot(): string {
+    return path.resolve(this.deps.editDir ?? path.join(os.tmpdir(), 'crewforge-moots'));
+  }
+
+  /** A Moot file was closed: forgets it and deletes the temporary file, so a later save of a file like it applies nothing by surprise. */
+  async closed(file: string): Promise<boolean> {
+    const key = path.resolve(file);
+    if (!this.editing.delete(key)) return false;
+    await fs.rm(key, { force: true });
+    return true;
+  }
+
+  /**
+   * A file was saved: when it is a Moot being edited, applies it to the cluster it was read from. A file of the Moot folder with no live
+   * entry (its editor was closed, or the window restarted) says so and applies nothing. Any other file is none of this command's business.
+   */
   async saved(file: string): Promise<boolean> {
-    const open = this.editing.get(path.resolve(file));
-    if (!open) return false;
+    const key = path.resolve(file);
+    const open = this.editing.get(key);
+    if (!open) {
+      if (!key.startsWith(this.editRoot + path.sep)) return false;
+      void vscode.window.showErrorMessage('CrewForge: this Moot file is no longer open for editing, so nothing was applied. Run Edit Moot again to change the Moot.');
+      return true;
+    }
     const text = await fs.readFile(file, 'utf8');
     const { problem, moot } = this.problemWith(text, open.name);
     if (!moot) {

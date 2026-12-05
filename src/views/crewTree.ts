@@ -8,7 +8,7 @@ import { titleOf } from '../crew/displayName';
 import { isConnectionProblem } from '../k8s/request';
 import { ALL_MOOTS, listCrewsEach, type CrewListing, type CrewSummary } from '../k8s/crews';
 import { listMoots, mootsServed, NO_MOOTS, type MootSummary } from '../k8s/moot';
-import { canAnswer } from '../k8s/crewState';
+import { canAnswer, CAPACITY_CONDITION, conditionOf } from '../k8s/crewState';
 import { channelOf } from '../source/deployments';
 import { discoverKinds, type KubemootKind } from '../source/live';
 import { mootContext } from '../actionModel';
@@ -97,7 +97,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
 
   /** True while a Moot or a crew of the last read is not Ready yet, so the view reads again soon instead of waiting for Refresh. */
   get settling(): boolean {
-    return this.moots.some((m) => !m.ready) || this.crews.some((c) => !c.ready);
+    return this.moots.some((m) => !m.ready) || this.crews.some((c) => !c.ready && !crewSettled(c));
   }
 
   async getChildren(node?: CrewNode): Promise<CrewNode[]> {
@@ -259,6 +259,11 @@ function namespaceItem(group: NamespaceGroup, mootsServed = true): vscode.TreeIt
   item.contextValue = mootContext(group.moot !== undefined, crews);
   item.command = { command: 'crewforge.openMootPage', title: 'Open', arguments: [{ kind: 'namespace', group }] };
   return item;
+}
+
+/** A crew that waits on something polling will not change: an accelerator it is waiting for, or a failure it reported. */
+function crewSettled(crew: CrewSummary): boolean {
+  return crew.phase === 'Error' || crew.phase === 'WaitingForCapacity' || conditionOf(crew, CAPACITY_CONDITION)?.status === 'False';
 }
 
 /** What a group with no Moot object says: starting where Moots exist, else how many crews it holds. */

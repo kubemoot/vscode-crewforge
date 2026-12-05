@@ -29,9 +29,15 @@ let ran: { command: string; args: string[]; options?: ExecOptions }[];
 let changes: number;
 let failTools: boolean;
 
+/** The git a stamped deploy asks: the repository's toplevel (the folder itself) and its tags. */
+const gitAnswer = (args: string[], cwd?: string) => {
+  if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return { code: 0, stdout: `${cwd}\n`, stderr: '' };
+  return args[0] === 'tag' ? { code: 0, stdout: 'v0.9.0\nv1.2.3\n', stderr: '' } : { code: 128, stdout: '', stderr: '' };
+};
+
 const exec: Exec = async (command, args, options) => {
   ran.push({ command, args, options });
-  if (command === 'git') return args[0] === 'tag' ? { code: 0, stdout: 'v0.9.0\nv1.2.3\n', stderr: '' } : { code: 128, stdout: '', stderr: '' };
+  if (command === 'git') return gitAnswer(args, options?.cwd);
   return failTools ? { code: 1, stdout: '', stderr: 'tool broke' } : { code: 0, stdout: `${command} done`, stderr: '' };
 };
 
@@ -135,7 +141,7 @@ describe('deploySource', () => {
     cluster.namespaces.add('team-a');
     cluster.add({
       ...obj('Crew', 'demo', 'team-a'),
-      metadata: { name: 'demo', namespace: 'team-a', labels: { 'app.kubernetes.io/managed-by': 'Helm' }, annotations: { 'meta.helm.sh/release-name': 'rel', [ANNOTATIONS.source]: 'local:demo-crew' } },
+      metadata: { name: 'demo', namespace: 'team-a', labels: { 'app.kubernetes.io/managed-by': 'Helm' }, annotations: { 'meta.helm.sh/release-name': 'rel', [ANNOTATIONS.source]: 'local:demo-crew//' } },
     });
     recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
     recorded.warningAnswers.push('Deploy');

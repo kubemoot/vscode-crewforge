@@ -97,7 +97,7 @@ export class DeployCommands {
     const { hash, subject } = choice.revision;
     if (!(await confirm([`Deploy ${entry.source.label} as of ${hash} (${subject}) to ${deployment.namespace} via ${deployment.channel}? It replaces what runs there now.`], 'Deploy revision'))) return;
     // The old revision is copied out of the repository, so the version comes from the repository's tags now.
-    const version = await stampVersion(this.deps.exec, entry.source.root, entry.source.label);
+    const version = await stampVersion(this.deps.exec, entry.source.root, entry.source.label, hash);
     const source = await materialize(this.deps.exec, entry.source, hash, this.scratch);
     try {
       const identity = { ...(await identify(entry.source, this.deps.exec)), revision: hash };
