@@ -96,7 +96,7 @@ describe('Add Crew', () => {
     list = new SourceList(workspaceState as never);
     reloaded = 0;
     const find = vi.fn(async () => sources);
-    return { find, commands: new SourceListCommands({ list, find, reload: async () => void reloaded++ }) };
+    return { find, commands: new SourceListCommands({ list, find, reload: async () => (reloaded++, []) }) };
   };
 
   it('searches the folder the person picks, and adds the crews the person ticks', async () => {
@@ -113,7 +113,7 @@ describe('Add Crew', () => {
     list = new SourceList(workspaceState as never);
     const revealed: string[] = [];
     const nodes = ['/w/crews/alpha', '/w/crews/beta'].map((root) => ({ kind: 'source', entry: { source: { root } } }));
-    const c = new SourceListCommands({ list, find: async () => found, reload: async () => nodes, reveal: async (n) => void revealed.push((n as never as { entry: { source: { root: string } } }).entry.source.root) });
+    const c = new SourceListCommands({ list, find: async () => found, reload: async () => nodes as never, reveal: async (n) => void revealed.push((n as never as { entry: { source: { root: string } } }).entry.source.root) });
     recorded.openDialog = [Uri.file('/w/crews') as never];
     recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[1], items[0]]);
     await c.addExisting();
@@ -130,11 +130,11 @@ describe('Add Crew', () => {
 
   it('adds without a view to reveal in, and when the list did not return the rows', async () => {
     list = new SourceList(workspaceState as never);
-    const c = new SourceListCommands({ list, find: async () => found, reload: async () => undefined, reveal: async () => Promise.reject(new Error('not asked')) });
+    const c = new SourceListCommands({ list, find: async () => found, reload: async () => [], reveal: async () => Promise.reject(new Error('not asked')) });
     recorded.openDialog = [Uri.file('/w/crews') as never];
     recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[0]]);
     expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
-    const none = new SourceListCommands({ list, find: async () => found, reload: async () => [] , reveal: async () => Promise.reject(new Error('not asked')) });
+    const none = new SourceListCommands({ list, find: async () => found, reload: async () => [], reveal: async () => Promise.reject(new Error('not asked')) });
     recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[0]]);
     expect(await none.addExisting()).toEqual(['/w/crews/alpha']);
   });
@@ -143,7 +143,7 @@ describe('Add Crew', () => {
     list = new SourceList(workspaceState as never);
     const find = vi.fn(async () => found);
     const pick = vi.fn(async () => [Uri.file('/w/other') as never]);
-    const c = new SourceListCommands({ list, find, reload: async () => undefined, pickFolder: pick });
+    const c = new SourceListCommands({ list, find, reload: async () => [], pickFolder: pick });
     recorded.openDialog = [Uri.file('/w/dialog') as never];
     recorded.quickPicks.push((items: { label: string; source: CrewSource }[]) => [items[0]]);
     expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
@@ -205,7 +205,7 @@ describe('Remove from List', () => {
     const list = new SourceList(workspaceState as never);
     await list.add(['/w/crews/alpha', '/w/crews/beta']);
     let reloaded = 0;
-    const commands = new SourceListCommands({ list, find: async () => [], reload: async () => void reloaded++ });
+    const commands = new SourceListCommands({ list, find: async () => [], reload: async () => (reloaded++, []) });
     expect(await commands.removeFromList({ kind: 'source', entry: entryAt('/w/crews/alpha') })).toBe(true);
     expect(list.roots()).toEqual(['/w/crews/beta']);
     expect(reloaded).toBe(1);
@@ -216,7 +216,7 @@ describe('Remove from List', () => {
   it('does nothing for a row that is no crew source', async () => {
     const list = new SourceList(workspaceState as never);
     await list.add(['/w/crews/alpha']);
-    const commands = new SourceListCommands({ list, find: async () => [], reload: async () => undefined });
+    const commands = new SourceListCommands({ list, find: async () => [], reload: async () => [] });
     expect(await commands.removeFromList({ kind: 'message', text: 'x' })).toBe(false);
     expect(await commands.removeFromList()).toBe(false);
     expect(list.roots()).toEqual(['/w/crews/alpha']);

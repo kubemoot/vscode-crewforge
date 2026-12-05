@@ -10,7 +10,7 @@ export interface ListDeps {
   /** The crew sources inside a folder. */
   find: (folder: string) => Promise<CrewSource[]>;
   /** Loads Crew Sources again after the list changed. */
-  reload: () => Promise<SourceNode[] | unknown>;
+  reload: () => Promise<SourceNode[]>;
   /** Shows a source row in the Crew Sources view and selects it. */
   reveal?: (node: SourceNode) => Thenable<void>;
   /** The folder the search starts in: the workspace's first folder, when there is one. */
@@ -77,9 +77,9 @@ export class SourceListCommands {
   }
 
   /** Selects the row of the crew source just added, so the person sees where it went. */
-  private async revealAdded(nodes: unknown, root: string): Promise<void> {
-    if (!this.deps.reveal || !Array.isArray(nodes)) return;
-    const node = (nodes as SourceNode[]).find((n) => n.kind === 'source' && n.entry.source.root === root);
+  private async revealAdded(nodes: SourceNode[], root: string): Promise<void> {
+    if (!this.deps.reveal) return;
+    const node = nodes.find((n) => n.kind === 'source' && n.entry.source.root === root);
     if (node) await this.deps.reveal(node);
   }
 

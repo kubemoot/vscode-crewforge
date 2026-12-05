@@ -171,7 +171,8 @@ describe('DevLoop', () => {
       sources: { entries: async () => [entry], known: [entry], loadDeployments, refresh: () => void refreshed++ },
       service: { kinds: async () => new Map([['Agent', { kind: 'Agent', plural: 'agents', namespaced: true }]]) },
       deploy: {
-        apply: async (_c, request) => {
+        apply: async (c, request) => {
+          appliedOn.push(c.context);
           calls.push(`apply ${request.namespace} ${request.channel} ${request.release ?? ''}`);
           onApply();
         },
@@ -213,6 +214,7 @@ describe('DevLoop', () => {
   };
   const withMoots = (c: FakeCluster) => c.add(...['crew-demo', 'team-demo', 'team-two'].map((n) => mootFor(n)));
   let offered: string[] = [];
+  let appliedOn: string[] = [];
 
   beforeEach(() => {
     resetFake();
@@ -220,6 +222,7 @@ describe('DevLoop', () => {
     states = new LoopStates();
     memory = new LoopMemory(workspaceState as never);
     calls = [];
+    appliedOn = [];
     drift = [];
     refreshed = 0;
     saved = undefined;
@@ -269,6 +272,19 @@ describe('DevLoop', () => {
     expect(recorded.warnings[0]).toBe(`Deploy demo to ${names[index]} (lab)`);
     expect(calls[0]).toBe(`apply ${spaces[index]} helm `);
     expect(memory.redeployNamespace(ROOT)).toBe(spaces[index]);
+  });
+
+  it('keeps the cluster the pick named when the context changes while a question is open', async () => {
+    let context = 'lab';
+    const switching = (items: { label: string }[]) => {
+      context = 'other';
+      return items.find((i) => i.label === 'crew-demo');
+    };
+    recorded.quickPicks.push(switching, (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
+    recorded.warningAnswers.push('Deploy');
+    await loop({ connectTo: () => ({ source: '/k', context, client: cluster as unknown as KubeClient }) }).deployToNamespace(source);
+    expect(recorded.warnings[0]).toBe('Deploy demo to crew-demo (lab)');
+    expect(appliedOn).toEqual(['lab']);
   });
 
   it('applies nothing when the last question is cancelled, in Deploy to Moot and in Deploy a Crew Source Here', async () => {

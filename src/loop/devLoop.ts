@@ -112,7 +112,7 @@ export class DevLoop {
    * deployed may go to another namespace too; each deployment shows under its source.
    */
   deployToNamespace(target?: LoopTarget): Promise<void> {
-    return this.shipTo(target, (entry, last) => askMoot(entry, this.connectTo(), last), true);
+    return this.shipTo(target, (entry, last, connection) => askMoot(entry, connection, last), true);
   }
 
   /** Deploys to the Moot the caller names, such as the Moot a Moot's own Deploy a Crew Source Here acts on, without asking which. */
@@ -122,20 +122,23 @@ export class DevLoop {
 
   /** Redeploys to the namespace the source was last deployed to from here (asked when there is none) and waits until the crew is ready. */
   redeploy(target?: LoopTarget): Promise<void> {
-    return this.shipTo(target, async (entry, last) => last ?? (await askMoot(entry, this.connectTo())));
+    return this.shipTo(target, async (entry, last, connection) => last ?? (await askMoot(entry, connection)));
   }
 
   /**
    * Deploys the target's source to the namespace `pick` settles on, given the one Redeploy goes to; none stops.
    * `chooseChannel` makes the channel a step of the deploy (Deploy to Moot); a Redeploy keeps the source's own channel.
    */
-  private async shipTo(target: LoopTarget | undefined, pick: (entry: Deployable, last?: string) => Promise<string | undefined>, chooseChannel = false): Promise<void> {
+  private async shipTo(target: LoopTarget | undefined, pick: (entry: Deployable, last: string | undefined, connection: Connection) => Promise<string | undefined>, chooseChannel = false): Promise<void> {
     const entry = deployable(await this.entryFor(target));
-    const namespace = entry && (await pick(entry, this.deps.memory.redeployNamespace(entry.source.root)));
-    if (!entry || !namespace) return;
+    if (!entry) return;
+    // One cluster for the whole deploy: the one the pick names, whatever the context becomes while a question is open.
+    const connection = this.connectTo();
+    const namespace = await pick(entry, this.deps.memory.redeployNamespace(entry.source.root), connection);
+    if (!namespace) return;
     // A deploy ends in one question that names the crew, the Moot and the cluster; a Redeploy goes where it went before.
-    if (chooseChannel && !(await confirmDeploy(this.connectTo(), entry.crewName, namespace))) return;
-    await this.ship(entry, namespace, chooseChannel);
+    if (chooseChannel && !(await confirmDeploy(connection, entry.crewName, namespace))) return;
+    await this.ship(connection, entry, namespace, chooseChannel);
   }
 
   /** Lints the source's chart and every object it renders; findings go to the Problems panel. */
@@ -234,8 +237,7 @@ export class DevLoop {
     return undefined;
   }
 
-  private async ship(entry: Deployable, namespace: string, chooseChannel = false): Promise<void> {
-    const connection = this.connectTo();
+  private async ship(connection: Connection, entry: Deployable, namespace: string, chooseChannel = false): Promise<void> {
     const target = await readTarget(connection.client, namespace);
     const request = await this.request(entry, target, chooseChannel);
     if (!request) return;
