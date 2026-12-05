@@ -6,7 +6,7 @@ import type { CrewSource } from '../src/source/discover';
 import type { Exec, ExecResult } from '../src/source/render';
 import type { SourceEntry } from '../src/source/service';
 import { fixture } from './fakes';
-import { FakeDiagnostics, recorded, resetFake } from './vscodeFake';
+import { FakeDiagnostics, recorded, resetFake, window } from './vscodeFake';
 
 const ROOT = '/w/demo';
 const chart: CrewSource = { kind: 'helm', root: ROOT, label: 'demo' };
@@ -176,6 +176,14 @@ describe('CrewLinter', () => {
   beforeEach(() => (collection = new FakeDiagnostics('crewforge')));
   afterEach(() => vi.useRealTimers());
 
+  it('ends the command when the lint has run, even if the notification is never answered', async () => {
+    lintAnswer = { code: 0, stdout: '[WARNING] Chart.yaml: odd', stderr: '' };
+    const spy = vi.spyOn(window, 'showInformationMessage').mockReturnValue(new Promise(() => undefined) as never);
+    await linter().lintCommand(entry);
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('Lint: demo has'), 'Show Problems');
+    spy.mockRestore();
+  });
+
   it('shows findings in the Problems panel by file, replacing the source\'s earlier ones, and says how many', async () => {
     const l = linter();
     await l.lintCommand(entry);
@@ -195,7 +203,7 @@ describe('CrewLinter', () => {
     lintAnswer = { code: 0, stdout: '[WARNING] Chart.yaml: odd', stderr: '' };
     recorded.infoAnswers.push('Show Problems');
     await l.lintCommand(entry);
-    expect(recorded.executed.at(-1)?.id).toBe('workbench.actions.view.problems');
+    await vi.waitFor(() => expect(recorded.executed.at(-1)?.id).toBe('workbench.actions.view.problems'));
     lintAnswer = { code: 0, stdout: '', stderr: '' };
     await l.lintCommand(entry);
     expect(recorded.said.at(-1)).toBe('Lint: demo has no problems.');

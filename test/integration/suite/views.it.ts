@@ -53,7 +53,11 @@ describe('CrewForge views and commands in a real VS Code', () => {
     await vscode.commands.executeCommand('workbench.view.extension.kubemoot');
     await addFixtureSource(api, workspace);
   });
-  afterEach(closeAll);
+  afterEach(async () => {
+    await closeAll();
+    // Each test starts grouped by Moot, so a test that fails while the list is flat cannot change what the next one reads.
+    if (!api.crews.grouped) await vscode.commands.executeCommand('crewforge.groupByNamespace');
+  });
 
   it('Moots lists each Moot with its crews, Show as a Flat List lists the crews by the name people read, and Group by Moot brings the Moots back', async () => {
     await vscode.commands.executeCommand('crewforge.listFlat');
@@ -64,7 +68,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     assert.deepEqual(rows.map((i) => i.label), ['Demo Crew', 'lab-ops']);
     // A row is the Moot and a short status; the agent counts live on the crew's page.
     assert.deepEqual(rows.map((i) => i.description), ['somewhere · Ready', 'team-a · Ready']);
-    assert.deepEqual(rows.map((i) => String(i.tooltip)), ['Demo Crew: Ready', 'lab-ops: Ready']);
+    assert.deepEqual(rows.map((i) => String(i.tooltip)), ['Demo Crew (Crew): somewhere · Ready', 'lab-ops (Crew): team-a · Ready']);
     await vscode.commands.executeCommand('crewforge.openCrewDashboard', await liveCrew(api, 'team-a', 'lab-ops'));
     await pageShows(api, 'crew:team-a/lab-ops', ['Agents (2)']);
     await vscode.commands.executeCommand('crewforge.groupByNamespace');
@@ -158,7 +162,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     // The row is a name and a short status; the kind and model facts are on the object's page.
     assert.equal(shared?.description, 'Shared');
     // A tooltip is one line; the Shared line is on the object's page.
-    assert.equal(shared?.tooltip, 'Model team-a/big');
+    assert.equal(shared?.tooltip, 'big (Model): Shared');
     const sharedNode = models.find((n) => api.crews.getTreeItem(n).label === 'big');
     assert.ok(sharedNode);
     await vscode.commands.executeCommand('crewforge.openObjectPage', sharedNode);
