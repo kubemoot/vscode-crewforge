@@ -1769,7 +1769,7 @@
     "@kubernetes/client-node": "^2.0.2",
     "ajv": "^8.20.0",
     "js-yaml": "^5.5.0",
-    "marked": "^18.3.0",
+    "marked": "^18.4.0",
     "oauth4webapi": "3.8.9"
   },
   "overrides": {
@@ -1799,6 +1799,6 @@
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.1",
     "vscode-oniguruma": "2.0.1",
-    "vscode-textmate": "9.3.2"
+    "vscode-textmate": "9.4.0"
   }
 }
