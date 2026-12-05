@@ -57,7 +57,7 @@ describe('an undeployed kmctl scaffold in Crew Sources', () => {
     const children = await provider.getChildren(source);
     expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Not deployed in dev']);
     const agents = await provider.getChildren(children[1]);
-    expect(labels(provider, agents)).toEqual(['test-coordinator', 'test-events', 'test-workloads']);
+    expect(labels(provider, agents)).toEqual(['coordinator', 'events', 'workloads']);
     const click = provider.getTreeItem(agents[1]).command!;
     expect(click.command).toBe('crewforge.openObjectPage');
     const item = (click.arguments![0] as Extract<SourceNode, { kind: 'declared' }>).item;
@@ -67,11 +67,11 @@ describe('an undeployed kmctl scaffold in Crew Sources', () => {
     // The crew ships no Models: the cluster's model catalog supplies them.
     expect(await provider.getChildren(children[4])).toEqual([]);
     expect(provider.getTreeItem(children[4]).description).toBe("the cluster's model catalog");
-    expect(labels(provider, await provider.getChildren(children[7]))).toEqual(['test-scheduling', 'consent-3']);
+    expect(labels(provider, await provider.getChildren(children[7]))).toEqual(['scheduling', 'consent-3']);
     expect(provider.getTreeItem(children[5]).description).toBe('none');
     // Tools lists the MCP servers and what they relate to, then the tools the agents enable.
     const tools = (await provider.getChildren(children[6])).map((n) => provider.getTreeItem(n));
-    expect(tools.slice(0, 2).map((i) => `${String(i.label)}|${String(i.description)}`)).toEqual(['test-kubernetes-mcp|undefined', 'test-gateway|undefined']);
+    expect(tools.slice(0, 2).map((i) => `${String(i.label)}|${String(i.description)}`)).toEqual(['kubernetes-mcp|undefined', 'gateway|undefined']);
     expect(tools.slice(2).map((i) => String(i.label))).toEqual(['events_list', 'pods_get', 'pods_list_in_namespace', 'pods_log', 'resources_get', 'resources_list']);
     expect(labels(provider, await provider.getChildren(children[9]))).toEqual(['pods-in-namespace', 'coordinator-deployment', 'refuse-delete', 'warnings-and-restarts']);
     const crewItem = provider.getTreeItem(children[0]);

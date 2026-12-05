@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { shortName } from '../crew/displayName';
 import { connect, namespaceScope, type Connection } from '../connection';
 import { listCrewsEach } from '../k8s/crews';
 import type { Deployment } from '../source/deployments';
@@ -359,10 +360,14 @@ function declSectionItem(node: Extract<SourceNode, { kind: 'declSection' }>): vs
 function declaredItem(node: Extract<SourceNode, { kind: 'declared' }>): vscode.TreeItem {
   const declared = node.item;
   const root = node.entry.source.root;
-  const item = new vscode.TreeItem(declared.label, vscode.TreeItemCollapsibleState.None);
+  const crew = node.entry.crewName;
+  const named = declared.object && declared.object.kind !== 'Crew' ? declared.object.name : undefined;
+  // The same short name as under a live crew; the Kubernetes name is in the tooltip, and is what Copy Name copies.
+  const shown = crew && named && declared.label === named ? shortName(crew, named) : declared.label;
+  const item = new vscode.TreeItem(shown, vscode.TreeItemCollapsibleState.None);
   item.id = declaredId(root, declared, node.occurrence);
   item.description = declared.status;
-  item.tooltip = rowTip(declared.tooltip);
+  item.tooltip = rowTip(shown === declared.label ? declared.tooltip : `${declared.tooltip}\nKubernetes name: ${named}`);
   item.iconPath = new vscode.ThemeIcon(declared.icon, declared.warn ? new vscode.ThemeColor('list.warningForeground') : undefined);
   item.contextValue = declaredContext(declared);
   if (declared.object) item.command = { command: 'crewforge.openObjectPage', title: 'Open', arguments: [node] };

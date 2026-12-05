@@ -137,7 +137,7 @@ describe('deployRevision', () => {
     const helm = ran.find((r) => r.command === 'helm')!;
     expect(helm.args.slice(2, 5)).toEqual(['upgrade', '--install', 'rel']);
     expect(helm.args[5]).toContain(`demo-${first}-`);
-    expect(helm.args[5]).toContain('crewforge-stamp-');
+    expect(helm.args[5]).toContain('crewforge-scratch-');
     expect(recorded.warnings[0]).toContain(`as of ${first} (feat: first crew)`);
     expect(fs.readdirSync(scratch)).toEqual([]);
   });
