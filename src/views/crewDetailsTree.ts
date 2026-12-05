@@ -112,8 +112,8 @@ export function toolServerItem(node: Extract<DetailNode, { kind: 'toolServer' }>
   item.description = serverWords(node.server);
   item.tooltip = shortLine(`${view.label}: ${item.description}`);
   item.iconPath = new vscode.ThemeIcon(view.icon, view.color ? new vscode.ThemeColor(view.color) : undefined);
-  item.contextValue = view.ref ? 'liveObject' : undefined;
-  if (view.ref) item.command = { command: 'crewforge.showLiveYaml', title: 'Open', arguments: [{ kind: 'member', crew: node.crew, view }] };
+  item.contextValue = memberContext(view);
+  if (view.ref ?? view.missing) item.command = { command: 'crewforge.openObjectPage', title: 'Open', arguments: [{ kind: 'member', crew: node.crew, view }] };
   return item;
 }
 
@@ -177,8 +177,9 @@ function memberContext(view: MemberView): string | undefined {
   if (view.tool) return 'tool';
   if (view.scenario) return 'liveScenario';
   if (view.run) return `liveObject${runContext(view.run)}`;
+  if (view.missing) return `liveObject-missing:${view.missing.kind}`;
   if (!view.ref) return undefined;
-  return view.shared ? 'liveObject-shared' : 'liveObject';
+  return `${view.shared ? 'liveObject-shared' : 'liveObject'}:${view.ref.kind}`;
 }
 
 /** What a leaf without an object is: a tool, a scenario, or a fact. */

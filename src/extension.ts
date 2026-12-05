@@ -7,6 +7,7 @@ import { MootCommands, type MootTarget } from './moot/commands';
 import { registerIdentity } from './identity/register';
 import { kubeconfigStartDir, loadKubeconfig, resolveKubeconfigSource } from './k8s/kubeconfig';
 import { KubeconfigWatch } from './connectionInfo';
+import { COPY_NAMES, copyNameId, nameOf } from './copyName';
 import type { CrewSummary } from './k8s/crews';
 import { canAnswer } from './k8s/crewState';
 import { titleOf } from './crew/displayName';
@@ -183,6 +184,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   const moots = new MootCommands({ connection: () => tree.connection ?? connect(), exec: execProgram, yamlFormat,
     refresh: () => tree.refresh(),
     crewsIn: (namespace) => tree.known.filter((c) => c.namespace === namespace),
+    openPage: (name) => {
+      dashboards.openMoot(name);
+    },
     openMemory: (crew) => {
       dashboards.openMemory({ kind: 'crew', crew });
     },
@@ -245,7 +249,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   updateStatus();
   followConnection = () => void dashboards.status.update();
   const settings = () => vscode.workspace.getConfiguration('crewforge').get<string>('kubeconfig', '');
-  const kubeconfigWatch = new KubeconfigWatch(updateStatus);
+  const kubeconfigWatch = new KubeconfigWatch(() => {
+    tree.connection = undefined;
+    PagePanel.refreshAll();
+    updateStatus();
+  });
   kubeconfigWatch.watch(resolveKubeconfigSource(settings(), process.env));
   const explorer = new ExplorerCrews({
     sources,
@@ -258,7 +266,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     await sourceList.add([root]);
     await showCreatedCrew(root, { reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: true }) });
   };
-  /** Create Crew, which Add Crew... offers too: one flow for both. */
+  /** The new-crew flow, which Add Crew... offers and the hidden createCrew command runs. */
   const createNewCrew = () => createCrewCommand(execProgram, currentConnection(tree), created);
   /** A lifecycle command from either view: a live crew goes through the adapter, a Crew Sources node straight on. */
   const either = (onCrew: (crew: CrewSummary) => Promise<void>, onSource: (node?: SourceNode) => Promise<void>) => (node?: SourceNode | CrewNode) =>
@@ -277,7 +285,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     { dispose: () => timer && clearInterval(timer) },
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('crewforge')) {
+        // The connection was made from the settings that just changed: make it again, so the status bar and the pages read the new context.
+        tree.connection = undefined;
         tree.refresh();
+        PagePanel.refreshAll();
         sources.refresh();
         kubeconfigWatch.watch(resolveKubeconfigSource(settings(), process.env));
         updateStatus();
@@ -356,7 +367,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.deploySourceHere', (node?: MootTarget) =>
       guard(async () => {
         const namespace = namespaceOf(node);
-        const entry = namespace && (await pickSource((await sources.entries()).filter((e) => e.crewName), `Deploy which crew source to ${namespace}?`, 'No crew sources on the list; Add Existing Crew or Create Crew first.'));
+        const entry = namespace && (await pickSource((await sources.entries()).filter((e) => e.crewName), `Deploy which crew source to ${namespace}?`, 'No crew sources on the list; Add Crew... first.'));
         if (entry) await loop.deployToMoot({ kind: 'source', entry }, namespace);
       }),
     ),
@@ -376,11 +387,13 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
         dashboards.openObject(node);
       }),
     ),
-    vscode.commands.registerCommand('crewforge.copyName', (node?: SourceNode | CrewNode) =>
-      guard(async () => {
-        const name = nameOf(node);
-        if (name) await vscode.env.clipboard.writeText(name);
-      }),
+    ...COPY_NAMES.map((c) =>
+      vscode.commands.registerCommand(copyNameId(c), (node?: SourceNode | CrewNode) =>
+        guard(async () => {
+          const name = nameOf(node);
+          if (name) await vscode.env.clipboard.writeText(name);
+        }),
+      ),
     ),
     vscode.commands.registerCommand('crewforge.editSource', (node?: SourceNode) =>
       guard(async () => {
@@ -633,15 +646,4 @@ async function guard(action: () => Promise<void>): Promise<void> {
   } catch (err) {
     void showError(err);
   }
-}
-
-
-/** The name a leaf row shows: a member's label, a declared object's or a resource's name, a run's or deployment's name. */
-export function nameOf(node?: SourceNode | CrewNode): string | undefined {
-  if (!node) return undefined;
-  if (node.kind === 'member') return node.view.label;
-  if (node.kind === 'declared') return node.item.object?.name ?? node.item.label;
-  if (node.kind === 'resource') return node.drift.name;
-  if (node.kind === 'run') return node.run.name;
-  return undefined;
 }

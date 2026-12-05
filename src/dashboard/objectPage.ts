@@ -47,7 +47,7 @@ export function runtimeTarget(t: ObjectTarget): RuntimeTarget | undefined {
 /** The page's buttons: the source object's action set, greyed with its reason when the object has no file in a source. */
 export function objectButtons(v: ObjectView): ButtonSpec[] {
   const hasFile = (v.located ?? []).some((l) => l.file);
-  const context = hasFile ? 'declared-object' : 'declared';
+  const context = hasFile ? 'declared-object:' : 'declared';
   const titles: Record<string, string> = ACTIONS;
   const why = v.noSource ?? 'No source file declares this object.';
   const specs = SOURCE_OBJECT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: enabledOn(a, context) ? undefined : why, primary: a.page === 'editSource' }));

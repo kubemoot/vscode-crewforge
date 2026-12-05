@@ -57,7 +57,7 @@ export async function closeAll(): Promise<void> {
 }
 
 /**
- * Puts the fixture crew into Crew Sources the way a person does: Add Existing Crew, with the
+ * Puts the fixture crew into Crew Sources the way a person does: Add Crew..., with the
  * folder dialog answered by the fixture folder and the pick accepted as Enter would. Crew
  * Sources starts empty, so each suite that reads it calls this once; a second call adds nothing.
  */

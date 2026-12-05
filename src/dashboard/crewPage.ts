@@ -33,7 +33,7 @@ const blocked = (...reasons: (string | undefined)[]) => reasons.find((r) => r !=
 /** Why each kind of action does not apply to this crew now; undefined where it does. */
 function reasons(v: CrewVitals): { noSource?: string; notDeployed?: string; flux?: string; notFlux?: string; running?: string } {
   return {
-    noSource: v.source?.crewName ? undefined : 'No workspace source renders this crew; add it with Add Existing Crew.',
+    noSource: v.source?.crewName ? undefined : 'No workspace source renders this crew; add it with Add Crew...',
     notDeployed: v.deployment ? undefined : `${v.title} is not deployed in ${v.context}.`,
     flux: v.deployment?.channel === 'flux' ? 'Flux manages this crew; change it through git.' : undefined,
     notFlux: v.deployment?.channel === 'flux' ? undefined : 'Flux does not manage this crew.',

@@ -38,8 +38,8 @@ CrewForge says so and names the command.
    in progress) and then lists the Moots you may view: Moot, then its crews, then each crew's
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
-   the object's page, where the detail lives. **New Moot...** in the title bar makes a Moot; it asks only for the name, and the
-   manifest it opens (with comments that show the lines to add) is where you set its sign-in before you apply it; **Edit Moot** changes it later.
+   the object's page, where the detail lives. **New Moot...** in the title bar makes a Moot; it asks only for the name, applies the Moot with
+   the install's defaults, and opens its page; **Edit Moot** sets its sign-in later, in a manifest with comments that show the lines to add.
    **Crew Sources** lists the crews you added: it starts empty, **Add Crew...** either adds an
    existing crew from a folder you pick or creates a new one, and **Remove from List** forgets one
    and keeps its files. Each crew shows by its display name, such as "Help Desk".
@@ -158,10 +158,9 @@ CrewForge writes only Kubemoot resources and Helm releases of them. It never cre
 changes or deletes anything else: a Moot is cluster scoped, and the operator sets up the space it
 owns and removes it, with the crews and data in it, when the Moot is deleted.
 
-**New Moot...** is one flow: it asks for a name (the project's, a valid Kubernetes name), an optional
-pattern for the Moot's space in the cluster (`spec.namespacePattern`; one `*` stands for the name; empty uses the install's default)
-and whether the door signs people in at an OpenID Connect provider, then shows the manifest. Apply it to the
-cluster, or choose **Apply and Save a Copy...** to keep a file as well. **Edit...** opens the live Moot as a
+**New Moot...** asks for a name (the project's, a valid Kubernetes name), applies the Moot with the install's defaults, and
+opens its page. The pattern for the Moot's space in the cluster (`spec.namespacePattern`; one `*` stands for the name) and
+whether the door signs people in at an OpenID Connect provider are set afterwards: **Edit...** opens the live Moot as a
 manifest, and **Delete...** names the Moot's crews and says its crews and data go with it, and offers to open each
 crew's memory page first so you can export it; it then deletes only the Moot resource, and the operator
 removes the rest. Deleting needs `delete` on that Moot.

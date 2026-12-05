@@ -18,7 +18,7 @@ export function mootObject(draft: MootDraft): Manifest {
 
 const HEADER = '# A Moot: a project\'s door, who may ask, and what its crews share. It is cluster scoped and named for the project;\n# the operator sets it up. Crews narrow who may ask; they never widen it.\n';
 
-/** What a new manifest says in comments about the two things a person may add before applying it. */
+/** What the manifest of a Moot with no sign-in says in comments about the two things a person may add: the sign-in, and the pattern for its space. */
 const NEW_HINT = `# To make the door ask people to sign in, replace spec: {} with:
 # spec:
 #   door:
@@ -30,15 +30,12 @@ const NEW_HINT = `# To make the door ask people to sign in, replace spec: {} wit
 # To name the Moot's own space, set spec.namespacePattern, with one * for the name (for example moot-*).
 `;
 
-/** A new Moot manifest as YAML, with a comment that says what it is and how to add a sign-in. */
-export function mootYaml(draft: MootDraft, format: YamlFormat = 'yaml'): string {
-  return format === 'kyaml' ? dumpYaml(mootObject(draft), format) : HEADER + NEW_HINT + dumpYaml(mootObject(draft), format);
-}
-
-/** A live Moot as an editable manifest: the server's fields and status dropped, as Compare with Live shows it. */
+/** A live Moot as an editable manifest: the server's fields and status dropped, as Compare with Live shows it; one without a sign-in carries comments that show how to add it. */
 export function editableMootYaml(moot: MootObject, format: YamlFormat = 'yaml'): string {
   const manifest: Manifest = { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, ...(moot as object), metadata: { ...(moot.metadata as object) } } as Manifest;
-  return (format === 'kyaml' ? '' : HEADER) + dumpYaml(normalizeForDiff(manifest), format);
+  const door = (moot.spec as { door?: unknown } | undefined)?.door;
+  const hint = door ? '' : NEW_HINT;
+  return (format === 'kyaml' ? '' : HEADER + hint) + dumpYaml(normalizeForDiff(manifest), format);
 }
 
 /** The Moot a text holds, or why it cannot be applied: it must hold one Moot with a name and no namespace (a Moot is cluster scoped). */

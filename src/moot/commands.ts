@@ -10,7 +10,7 @@ import { deleteMoot, patternProblem } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
-import { audienceProblem, editableMootYaml, issuerProblem, mootProblem, mootYaml } from './manifest';
+import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem } from './manifest';
 import { said } from '../views/said';
 
 /** The file name a Moot manifest is first offered under. */
@@ -29,6 +29,8 @@ export interface MootCommandDeps {
   refresh: () => void;
   /** The crews the Moots view knows in a namespace, so Delete Moot can offer their memory first. */
   crewsIn?: (namespace: string) => CrewSummary[];
+  /** Opens a Moot's page, as New Moot does once the Moot is applied. */
+  openPage?: (name: string) => void;
   /** Opens a crew's memory page, where it can be exported. */
   openMemory?: (crew: CrewSummary) => void;
 }
@@ -77,14 +79,15 @@ export class MootCommands {
   constructor(private readonly deps: MootCommandDeps) {}
 
   /**
-   * New Moot, one flow: asks for a name and nothing else, shows the manifest in an editor (where the namespace
-   * pattern and the sign-in are a later edit, checked when applied), then applies it to the cluster; a copy of the
-   * manifest can be saved too. Returns the Moot's name; undefined when the person cancels.
+   * New Moot: asks for a name and nothing else, applies the Moot with the install's defaults, and opens its page. The sign-in
+   * and the pattern for its space are set later with Edit Moot. Returns the Moot's name; undefined when the person cancels.
    */
   async newMoot(): Promise<string | undefined> {
     const name = await askMootName();
     if (!name) return undefined;
-    return this.review(mootYaml({ name }, this.deps.yamlFormat()), `New Moot ${name}`);
+    await this.applyMoot(mootObject({ name }));
+    this.deps.openPage?.(name);
+    return name;
   }
 
   /** One Moot by name, or undefined when there is none; a refusal is said in words, not as the raw 403. */

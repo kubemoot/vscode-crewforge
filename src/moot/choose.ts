@@ -1,16 +1,29 @@
 import * as vscode from 'vscode';
-import type { Connection } from '../connection';
+import { namespaceScope, type Connection } from '../connection';
+import { listCrewsEach, type CrewSummary } from '../k8s/crews';
+import { groupByNamespace, type NamespaceGroup } from '../views/treeModel';
 import { nameProblem } from '../k8s/paths';
-import { listMoots, mootState, type MootSummary } from '../k8s/moot';
+import { listMoots, mootState } from '../k8s/moot';
 import { said } from '../views/said';
 
 /** The pick that makes a new Moot instead of choosing one. */
 export const NEW_MOOT = 'New Moot...';
 
-/** The Moots the account may view, by their own names; none when it may not list them. */
-async function clusterMoots(connection: Connection): Promise<MootSummary[]> {
-  const moots = await listMoots(connection.client, []).catch((): MootSummary[] => []);
-  return [...moots].sort((a, b) => a.name.localeCompare(b.name));
+/**
+ * Where a crew can go: each Moot the account may view, and each space that holds crews and has no Moot object yet (the Moots view
+ * lists those too), by name and sorted; none when neither can be read.
+ */
+async function targets(connection: Connection): Promise<NamespaceGroup[]> {
+  const moots = await listMoots(connection.client, []);
+  const crews = await listCrewsEach(connection.client, namespaceScope(connection)).then((l) => l.crews).catch((): CrewSummary[] => []);
+  const label = (g: NamespaceGroup): string => g.moot?.name ?? g.namespace;
+  return groupByNamespace(crews, moots).sort((a, b) => label(a).localeCompare(label(b)));
+}
+
+/** What a pick says after the name: how the Moot stands and its space when that is another name, or that the Moot object is not made yet. */
+function pickDescription(g: NamespaceGroup): string {
+  if (!g.moot) return 'no Moot made yet';
+  return [mootState(g.moot), g.namespace === g.moot.name ? '' : g.namespace].filter(Boolean).join(' · ');
 }
 
 /** Asks for the name of a Moot (a valid Kubernetes name); undefined when cancelled. */
@@ -19,7 +32,8 @@ export async function askMootName(preset?: string): Promise<string | undefined> 
     title: 'Name of the Moot',
     prompt: 'The name of the Moot: a valid Kubernetes name that exists on the cluster.',
     value: preset,
-    validateInput: (v) => nameProblem('Moot name', v.trim()),
+    // Nothing typed yet is not an error: the problem shows as the person types a name that cannot be one.
+    validateInput: (v) => (v.trim() === '' ? undefined : nameProblem('Moot name', v.trim())),
   });
   return value?.trim() || undefined;
 }
@@ -30,13 +44,13 @@ export async function askMootName(preset?: string): Promise<string | undefined> 
  * Moot's namespace (its status.namespace).
  */
 export async function chooseMoot(connection: Connection, title: string, current?: string): Promise<string | undefined> {
-  const moots = await clusterMoots(connection);
-  const items = moots.map((m) => ({ label: m.name, description: [mootState(m), m.namespace === m.name ? '' : m.namespace].filter(Boolean).join(' · '), moot: m as MootSummary | undefined }));
-  const first = items.findIndex((i) => i.label === current || i.moot?.namespace === current);
+  const groups = await targets(connection);
+  const items = groups.map((g) => ({ label: g.moot?.name ?? g.namespace, description: pickDescription(g), namespace: g.namespace as string | undefined }));
+  const first = items.findIndex((i) => i.label === current || i.namespace === current);
   if (first > 0) items.unshift(...items.splice(first, 1));
-  const pick = await vscode.window.showQuickPick([...items, { label: NEW_MOOT, description: 'make a Moot for this crew', moot: undefined }], { title, placeHolder: 'Deploy to which Moot?' });
+  const pick = await vscode.window.showQuickPick([...items, { label: NEW_MOOT, description: 'make a Moot for this crew', namespace: undefined }], { title, placeHolder: 'Deploy to which Moot?' });
   if (!pick) return undefined;
-  if (pick.moot) return pick.moot.namespace;
+  if (pick.namespace) return pick.namespace;
   await vscode.commands.executeCommand('crewforge.newMoot');
   said('Deploy again once the new Moot is Ready.');
   return undefined;

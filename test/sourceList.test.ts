@@ -84,7 +84,7 @@ describe('Crew Sources loads only what was added', () => {
   });
 });
 
-describe('Add Existing Crew', () => {
+describe('Add Crew', () => {
   const found: CrewSource[] = [
     { kind: 'helm', root: '/w/crews/alpha', label: 'alpha' },
     { kind: 'bundle', root: '/w/crews/beta', label: 'beta' },

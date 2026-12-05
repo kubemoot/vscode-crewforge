@@ -121,7 +121,11 @@ describe('the commands and views in package.json', () => {
     expect(text('crewforge.crews', "crewforge.crewsState == 'empty'")).toContain('command:crewforge.newMoot');
     expect(text('crewforge.sources', '!crewforge.sourcesLoaded')).toContain('Reading');
     expect(text('crewforge.sources', 'crewforge.sourcesLoaded')).toContain('command:crewforge.addCrew');
-    expect(text('crewforge.sources', 'crewforge.sourcesLoaded')).toContain('command:crewforge.createCrew');
+    expect(text('crewforge.sources', 'crewforge.sourcesLoaded')).not.toContain('createCrew');
+    // One button per welcome view; the other ways out are links in a sentence, which VS Code does not draw as buttons.
+    for (const w of welcome.filter((x) => x.view === 'crewforge.crews' && /unreachable|empty/.test(x.when))) {
+      expect(w.contents.split('\n').filter((l) => /^\[[^\]]+\]\(command:[^)]+\)$/.test(l)), w.when).toEqual(['[Select Kubernetes Context](command:crewforge.selectContext)']);
+    }
   });
 
   it('describes every view CrewForge adds', () => {
@@ -329,9 +333,21 @@ describe('the context menus are grouped', () => {
   const menus = (manifest.contributes.menus['view/item/context'] as { command: string; group?: string }[]).filter((m) => m.group && !m.group.startsWith('inline'));
 
   it('uses ordered groups, with the destructive commands last and Copy Name with the leaf actions', () => {
-    for (const m of menus) expect(m.group, m.command).toMatch(/^[1-9]_(actions|open|edit|copy|danger)@\d+$/);
+    for (const m of menus) expect(m.group, m.command).toMatch(/^[1-9]_(actions|deploy|run|open|edit|copy|danger)@\d+$/);
     for (const m of menus.filter((x) => /delete|remove/i.test(x.command))) expect(m.group, m.command).toMatch(/^9_danger/);
-    expect(menus.filter((m) => m.command === 'crewforge.copyName').every((m) => m.group === '4_copy@0')).toBe(true);
+    expect(menus.filter((m) => m.command.startsWith('crewforge.copyName.')).every((m) => m.group === '4_copy@0')).toBe(true);
     expect(menus.some((m) => m.command === 'crewforge.openObjectPage' && m.group === '2_open@0')).toBe(true);
+  });
+
+  it('puts Ask and Lint first on a crew source, Deploy and Redeploy together after them, and the destructive commands last', () => {
+    const rows = manifest.contributes.menus['view/item/context'] as { command: string; when: string; group?: string }[];
+    const on = (c: string) => rows.find((m) => m.command === c && m.when.startsWith('view == crewforge.sources && viewItem =~ /^source-(helm|bundle)') && !m.group?.startsWith('inline'))?.group ?? '';
+    const [ask, lint, deploy, redeploy, remove, del] = ['askSource', 'lintCrew', 'deployToNamespace', 'redeploy', 'removeFromList', 'deleteSource'].map((c) => on(`crewforge.${c}`));
+    expect(ask).toMatch(/^1_/);
+    expect(lint.split('@')[0]).toBe(ask.split('@')[0]);
+    expect(deploy.split('@')[0]).toBe(redeploy.split('@')[0]);
+    expect(deploy.split('@')[0] > ask.split('@')[0]).toBe(true);
+    expect(remove).toMatch(/^9_danger/);
+    expect(del).toMatch(/^9_danger/);
   });
 });

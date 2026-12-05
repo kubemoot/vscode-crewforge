@@ -217,7 +217,7 @@ export class SourceTreeProvider implements vscode.TreeDataProvider<SourceNode> {
     this.roots = this.loadedEntries.map((entry) => ({ kind: 'source', entry }));
     this.everLoaded = true;
     this.sourcesLoaded.fire();
-    return this.roots.length ? this.roots : [{ kind: 'message', text: 'No crew charts or bundles in this workspace', icon: 'info' }];
+    return this.roots;
   }
 
   /** What a source declares, then where it is deployed. */
@@ -384,7 +384,7 @@ export function declaredId(root: string, declared: DeclaredItem, occurrence = 0)
 /** A scenario has its own menu; an object the source declares in a file can be removed from it. */
 function declaredContext(declared: DeclaredItem): string {
   if (declared.scenario) return 'declared-scenario';
-  return declared.object && declared.file ? 'declared-object' : 'declared';
+  return declared.object && declared.file ? `declared-object:${declared.object.kind}` : 'declared';
 }
 
 /** The command that opens a file with the cursor at the start of a line. */

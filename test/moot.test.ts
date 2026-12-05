@@ -5,7 +5,7 @@ import Ajv from 'ajv';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Connection } from '../src/connection';
 import { deleteDetail, MootCommands, type MootCommandDeps, MOOT_FILE, mootNameOf } from '../src/moot/commands';
-import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem, mootYaml } from '../src/moot/manifest';
+import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem } from '../src/moot/manifest';
 import { KubeError } from '../src/k8s/request';
 import { buildSchema } from '../src/schema/kubemootSchema';
 import { parseManifests } from '../src/source/manifests';
@@ -19,18 +19,14 @@ const validate = new Ajv({ strict: false, allErrors: true }).compile(buildSchema
 describe('a Moot manifest', () => {
   it('is a cluster-scoped Moot named for the project, with no namespace, and empty when nothing is chosen', () => {
     expect(mootObject({ name: 'pilot' })).toEqual({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'pilot' }, spec: {} });
-    expect(mootYaml({ name: 'pilot' })).toContain('# A Moot: a project');
-    expect(mootYaml({ name: 'pilot' })).toContain('cluster scoped');
-    expect(mootYaml({ name: 'pilot' }, 'kyaml')).not.toContain('# A Moot');
   });
 
-  it('tells a person, in comments, how to add the sign-in and the pattern for its own space', () => {
-    const text = mootYaml({ name: 'pilot' });
-    expect(text).toContain('issuerURL');
-    expect(text).toContain('audience');
-    expect(text).toContain('caBundle');
-    expect(text).toContain('namespacePattern');
-    expect(parseManifests(text)[0]).toMatchObject({ spec: {} });
+  it('is written for editing with comments that show how to add the sign-in and the pattern for its own space, until it has a sign-in', () => {
+    const text = editableMootYaml(liveMoot('http://door', undefined as never));
+    for (const word of ['issuerURL', 'audience', 'caBundle', 'namespacePattern']) expect(text).toContain(word);
+    expect(parseManifests(text)[0]).toMatchObject({ kind: 'Moot' });
+    expect(editableMootYaml(liveMoot('http://door', { issuerURL: 'https://idp.test', audience: 'door' }))).not.toContain('caBundle');
+    expect(editableMootYaml(liveMoot('http://door', undefined as never), 'kyaml')).not.toContain('#');
   });
 
   it("validates against the Moot CRD's schema as the cluster serves it, and a mistyped field does not", () => {
@@ -148,123 +144,122 @@ describe('MootCommands', () => {
     commands = new MootCommands(deps);
   });
 
-  describe('New Moot, one flow', () => {
+  describe('New Moot', () => {
     const applied = () => ran.filter((r) => r.command === 'kubectl');
 
-    it('asks only for the name, shows the manifest, and applies it on Apply, with no file picker', async () => {
+    it('asks only for the name, applies the Moot with defaults, and opens its page, with no editor and no choice', async () => {
+      const opened: string[] = [];
+      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
       recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply');
       expect(await commands.newMoot()).toBe('pilot');
       expect(recorded.inputTitles).toHaveLength(1);
       expect(recorded.quickPickPlaceholders).toEqual([]);
-      expect(recorded.shownDocuments[0]).toContain('kind: Moot');
-      expect(recorded.info[0]).toContain('New Moot pilot');
+      expect(recorded.shownDocuments).toEqual([]);
+      expect(recorded.info).toEqual([]);
       expect(applied()).toHaveLength(1);
       expect(applied()[0].args).toEqual(['--context', 'lab', 'apply', '--server-side', '--field-manager=crewforge', '-f', '-']);
-      expect(applied()[0].input).toContain('name: pilot');
+      const [moot] = parseManifests(applied()[0].input ?? '');
+      expect(moot).toMatchObject({ kind: 'Moot', metadata: { name: 'pilot' }, spec: {} });
+      expect(opened).toEqual(['pilot']);
       expect(refreshed).toBe(1);
-      expect(fs.existsSync(path.join(dir, 'out'))).toBe(false);
+      expect(recorded.said.at(-1)).toContain('Applied the Moot pilot');
     });
 
-    it('leaves the namespace pattern and the sign-in to a later edit of the manifest', async () => {
-      recorded.inputs.push('team-b');
-      await commands.newMoot();
-      const [shown] = parseManifests(recorded.shownDocuments[0]);
-      expect(shown).toMatchObject({ metadata: { name: 'team-b' } });
-      expect(JSON.stringify((shown as { spec?: unknown }).spec)).not.toMatch(/namespacePattern|oidc/);
-    });
-
-    it('applies what the editor holds when the person changed the manifest', async () => {
+    it('works without a page to open', async () => {
       recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply');
-      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\nspec:\n  namespacePattern: moot-*\n';
-      await commands.newMoot();
-      expect(applied()[0].input).toContain('namespacePattern: moot-*');
-    });
-
-    it.each([
-      ['a namespace pattern without exactly one *', 'spec:\n  namespacePattern: moot\n', /exactly one \*/],
-      ['a sign-in with no audience', 'spec:\n  door:\n    access:\n      oidc:\n        issuerURL: https://idp.test\n', /Enter the audience/],
-      ['a sign-in with a bad issuer', 'spec:\n  door:\n    access:\n      oidc:\n        issuerURL: idp\n        audience: door\n', /./],
-    ])('refuses to apply an edited manifest with %s, and says why', async (_what, spec, message) => {
-      recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply');
-      recorded.editedText = `apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\n${spec}`;
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(recorded.errors.at(-1)).toMatch(message);
-      expect(applied()).toEqual([]);
-    });
-
-    it('accepts an edited manifest with no spec, a non-text pattern, or a sign-in with non-text fields only to refuse the last', async () => {
-      recorded.inputs.push('pilot', 'pilot');
-      recorded.infoAnswers.push('Apply', 'Apply');
-      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\n';
       expect(await commands.newMoot()).toBe('pilot');
-      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\nspec:\n  namespacePattern: 5\n  door:\n    access:\n      oidc:\n        issuerURL: 7\n';
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(recorded.errors.at(-1)).toMatch(/issuer|Enter/i);
     });
 
-    it('accepts an edited manifest that sets a valid sign-in', async () => {
-      recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply');
-      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: pilot\nspec:\n  door:\n    access:\n      oidc:\n        issuerURL: https://idp.test\n        audience: door\n';
-      expect(await commands.newMoot()).toBe('pilot');
-      expect(applied()[0].input).toContain('audience: door');
-    });
-
-    it('offers to save a copy after applying, and writes it where the person says', async () => {
-      recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply and Save a Copy...');
-      expect(await commands.newMoot()).toBe('pilot');
-      expect(applied()).toHaveLength(1);
-      const [saved] = parseManifests(fs.readFileSync(path.join(dir, 'out', MOOT_FILE), 'utf8'));
-      expect(saved).toMatchObject({ kind: 'Moot', metadata: { name: 'pilot' } });
-    });
-
-    it('applies nothing when the person closes the message instead of choosing', async () => {
-      recorded.inputs.push('pilot');
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(applied()).toEqual([]);
-      expect(refreshed).toBe(0);
-    });
-
-    it('applies and writes nothing when the person cancels the name', async () => {
+    it('applies nothing and opens nothing when the person cancels the name', async () => {
+      const opened: string[] = [];
+      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
       recorded.inputs.push(undefined as never);
       expect(await commands.newMoot()).toBeUndefined();
-      expect(recorded.shownDocuments).toEqual([]);
       expect(applied()).toEqual([]);
+      expect(opened).toEqual([]);
     });
 
     it('refuses a name that is not a name', async () => {
       recorded.inputs.push('Team A');
       expect(await commands.newMoot()).toBeUndefined();
-    });
-
-    it('says why an edited manifest cannot be applied, and applies nothing', async () => {
-      recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply');
-      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: c\n';
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(recorded.errors.at(-1)).toContain('holds no Moot');
       expect(applied()).toEqual([]);
     });
 
-    it('reports a failed kubectl with what it said', async () => {
+    it('reports a failed kubectl with what it said, and opens no page', async () => {
+      const opened: string[] = [];
+      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
       recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply');
       answer = { code: 1, stdout: '', stderr: 'forbidden\n' };
       await expect(commands.newMoot()).rejects.toThrow('kubectl apply failed: forbidden');
-      expect(refreshed).toBe(0);
       recorded.inputs.push('pilot');
-      recorded.infoAnswers.push('Apply');
       answer = { code: 127, stdout: '', stderr: '' };
       await expect(commands.newMoot()).rejects.toThrow('exit 127');
+      expect(refreshed).toBe(0);
+      expect(opened).toEqual([]);
     });
   });
 
   describe('Edit', () => {
     const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
+
+    const editing = async (spec: string) => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      recorded.infoAnswers.push('Apply');
+      recorded.editedText = `apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: team-a\n${spec}`;
+      return commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+    };
+    const kubectls = () => ran.filter((r) => r.command === 'kubectl');
+
+    it.each([
+      ['a namespace pattern without exactly one *', 'spec:\n  namespacePattern: moot\n', /exactly one \*/],
+      ['a sign-in with no audience', 'spec:\n  door:\n    access:\n      oidc:\n        issuerURL: https://idp.test\n', /Enter the audience/],
+      ['a sign-in with a bad issuer', 'spec:\n  door:\n    access:\n      oidc:\n        issuerURL: idp\n        audience: door\n', /./],
+      ['a non-text pattern and issuer', 'spec:\n  namespacePattern: 5\n  door:\n    access:\n      oidc:\n        issuerURL: 7\n', /issuer|Enter/i],
+    ])('refuses to apply an edit with %s, and says why', async (_what, spec, message) => {
+      expect(await editing(spec)).toBeUndefined();
+      expect(recorded.errors.at(-1)).toMatch(message);
+      expect(kubectls()).toEqual([]);
+    });
+
+    it('says why an edit that is not a Moot cannot be applied, and refuses to rename the Moot', async () => {
+      expect(await editing('')).toBe('team-a');
+      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: c\n';
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      recorded.infoAnswers.push('Apply');
+      expect(await commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).toBeUndefined();
+      expect(recorded.errors.at(-1)).toContain('holds no Moot');
+      recorded.editedText = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Moot\nmetadata:\n  name: other\n';
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      recorded.infoAnswers.push('Apply');
+      expect(await commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).toBeUndefined();
+      expect(recorded.errors.at(-1)).toContain('metadata.name stays team-a');
+      expect(kubectls()).toHaveLength(1);
+    });
+
+    it('offers to save a copy after applying an edit, and writes it where the person says', async () => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      recorded.infoAnswers.push('Apply and Save a Copy...');
+      expect(await commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).toBe('team-a');
+      const [saved] = parseManifests(fs.readFileSync(path.join(dir, 'out', MOOT_FILE), 'utf8'));
+      expect(saved).toMatchObject({ kind: 'Moot', metadata: { name: 'team-a' } });
+    });
+
+    it('applies the edit and writes no copy when the save dialog is cancelled', async () => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      recorded.infoAnswers.push('Apply and Save a Copy...');
+      recorded.saveDialog = undefined;
+      expect(await commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).toBe('team-a');
+      expect(kubectls()).toHaveLength(1);
+      expect(fs.existsSync(path.join(dir, 'out'))).toBe(false);
+    });
+
+    it('applies an edit with no spec, or with a valid sign-in', async () => {
+      expect(await editing('')).toBe('team-a');
+      recorded.errors.length = 0;
+      expect(await editing('spec:\n  door:\n    access:\n      oidc:\n        issuerURL: https://idp.test\n        audience: door\n')).toBe('team-a');
+      expect(recorded.errors).toEqual([]);
+      expect(kubectls()).toHaveLength(2);
+    });
 
     it('opens the live Moot to change and applies it, with no file picker', async () => {
       api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));

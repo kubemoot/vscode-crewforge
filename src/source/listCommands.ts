@@ -17,10 +17,10 @@ export interface ListDeps {
   pickFolder?: () => Promise<vscode.Uri[] | undefined> | undefined;
 }
 
-/** What Add Existing Crew offers for each crew source it found. */
+/** What Add Crew... offers for each crew source it found. */
 type Found = vscode.QuickPickItem & { source: CrewSource };
 
-/** The crew sources in the Crew Sources list: Add Existing Crew searches a folder the person picks, Remove from List forgets one. */
+/** The crew sources in the Crew Sources list: Add Crew... searches a folder the person picks, Remove from List forgets one. */
 export class SourceListCommands {
   constructor(private readonly deps: ListDeps) {}
 
@@ -48,7 +48,7 @@ export class SourceListCommands {
         canSelectFiles: false,
         canSelectMany: false,
         openLabel: 'Search This Folder',
-        title: 'Add Existing Crew: the folder to search',
+        title: 'Add Crew: the folder to search',
         ...(start ? { defaultUri: vscode.Uri.file(start) } : {}),
       })
     );
@@ -61,7 +61,7 @@ export class SourceListCommands {
     if (!folder) return [];
     const found = await this.deps.find(folder);
     if (found.length === 0) {
-      void vscode.window.showInformationMessage(`No crew chart or bundle of manifests found in ${folder}. Create Crew makes a new one.`);
+      void vscode.window.showInformationMessage(`No crew chart or bundle of manifests found in ${folder}. Add Crew... makes a new one.`);
       return [];
     }
     const items = found.map((source): Found => ({ label: source.title ?? source.label, description: source.kind === 'helm' ? 'Helm chart' : 'bundle of manifests', detail: source.root, source, picked: found.length === 1 }));

@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activate, Commands, deactivate, nameOf, type CrewForgeApi } from '../src/extension';
+import { activate, Commands, deactivate, type CrewForgeApi } from '../src/extension';
 import { PagePanel } from '../src/dashboard/pagePanel';
 import { newConversation } from '../src/store/conversation';
 import { ConversationStore } from '../src/store/conversations';
@@ -335,7 +335,7 @@ describe('commands', () => {
     expect(refreshed).toBe(2);
     recorded.files.set('**/*.{yaml,yml}', [path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo', 'crew', '02-crew.yaml'), '/w/Chart.yaml']);
     // The list starts empty: nothing in the workspace is picked up on its own.
-    expect((await provider.getChildren()).map((r) => r.kind)).toEqual(['message']);
+    expect((await provider.getChildren()).map((r) => r.kind)).toEqual([]);
     await addToList(path.join(__dirname, 'fixtures', 'sources', 'bundles', 'demo', 'crew'));
     run('crewforge.refreshSources');
     expect((await provider.getChildren()).map((r) => r.kind)).toEqual(['source']);
@@ -439,17 +439,38 @@ describe('the inner loop in the extension', () => {
     expect(recorded.shownDocuments).toHaveLength(1);
   });
 
-  it('Copy Name puts the name of a leaf row on the clipboard, and does nothing for a row without one', async () => {
-    await run('crewforge.copyName', { kind: 'member', crew: {}, view: { label: 'demo-coordinator' } });
+  it('Copy Name commands put the name of a row on the clipboard, and do nothing for a row without one', async () => {
+    await run('crewforge.copyName.Agent', { kind: 'member', crew: {}, view: { label: 'demo-coordinator' } });
     expect(recorded.clipboard).toEqual(['demo-coordinator']);
-    expect(nameOf({ kind: 'declared', item: { label: 'x', object: { kind: 'Agent', name: 'agent-x' } } } as never)).toBe('agent-x');
-    expect(nameOf({ kind: 'declared', item: { label: 'plain' } } as never)).toBe('plain');
-    expect(nameOf({ kind: 'resource', drift: { name: 'r' } } as never)).toBe('r');
-    expect(nameOf({ kind: 'run', run: { name: 'run-1' } } as never)).toBe('run-1');
-    expect(nameOf({ kind: 'crew', crew: {} } as never)).toBeUndefined();
-    expect(nameOf(undefined)).toBeUndefined();
-    await run('crewforge.copyName');
+    await run('crewforge.copyName.Crew', { kind: 'crew', crew: { name: 'lab-ops' } });
+    expect(recorded.clipboard.at(-1)).toBe('lab-ops');
+    await run('crewforge.copyName.Crew');
+    expect(recorded.clipboard).toHaveLength(2);
     expect(recorded.errors).toEqual([]);
+  });
+
+  it('follows a context switch: the status bar and the open pages read the context the setting now names', async () => {
+    const two = await startFakeApi({ otherContexts: [{ name: 'down', server: 'http://127.0.0.1:1' }] });
+    try {
+      recorded.settings.set('crewforge.kubeconfig', two.kubeconfig);
+      const changed = () => recorded.configListeners.forEach((l) => l({ affectsConfiguration: (x) => x === 'crewforge' }));
+      changed();
+      const status = recorded.statusBarItems.find((i) => i.command?.command === 'crewforge.selectContext')!;
+      await vi.waitFor(() => expect(status.text).toContain('fake'));
+      // The Moots view has read the cluster, so it holds a connection made from the old setting.
+      await (recorded.treeViews[0].options.treeDataProvider as { getChildren: () => Promise<unknown> }).getChildren();
+      let reads = 0;
+      PagePanel.show(Uri.file('/ext') as never, 'overview', { title: () => 'Moots', render: async () => `<p>${++reads}</p>`, actions: {}, refreshMs: () => undefined });
+      await recorded.panels[0].webview.receive({ type: 'ready' });
+      await vi.waitFor(() => expect(reads).toBeGreaterThan(0));
+      const before = reads;
+      recorded.settings.set('crewforge.context', 'down');
+      changed();
+      await vi.waitFor(() => expect(status.text).toContain('down'), { timeout: 10_000 });
+      await vi.waitFor(() => expect(reads).toBeGreaterThan(before), { timeout: 10_000 });
+    } finally {
+      await two.close();
+    }
   });
 
   it('links a chat to the agents of the crew source open in the workspace', async () => {

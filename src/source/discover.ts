@@ -11,7 +11,7 @@ export interface CrewSource {
   root: string;
   /** The folder name, for display. */
   label: string;
-  /** The name people read: the Crew's display name when its file sets one, else the folder name. */
+  /** The name people read: the Crew's display name when its file sets one, else the Crew's name (a bundle) or the folder name. */
   title?: string;
 }
 
@@ -64,7 +64,8 @@ async function definesCrew(file: string, read: ReadText): Promise<FoundCrew | un
   const found = crewIn(text);
   if (!found) return undefined;
   try {
-    return crewOf(parseManifests(text)) ? found : undefined;
+    const crew = crewOf(parseManifests(text));
+    return crew ? { title: found.title ?? crew.metadata.name } : undefined;
   } catch {
     return undefined;
   }
