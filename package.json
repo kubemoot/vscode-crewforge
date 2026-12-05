@@ -377,6 +377,12 @@
         "icon": "$(database)"
       },
       {
+        "command": "crewforge.signIn",
+        "title": "Sign In to a Crew Identity Provider...",
+        "category": "CrewForge",
+        "icon": "$(sign-in)"
+      },
+      {
         "command": "crewforge.signOut",
         "title": "Sign Out of a Crew Identity Provider...",
         "category": "CrewForge",
@@ -1301,6 +1307,16 @@
           "command": "crewforge.copyName.Run",
           "when": "view == crewforge.sources && viewItem =~ /^run$/",
           "group": "4_copy@0"
+        },
+        {
+          "command": "crewforge.signIn",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "group": "5_identity@0"
+        },
+        {
+          "command": "crewforge.signOut",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "group": "5_identity@1"
         }
       ],
       "editor/context": [

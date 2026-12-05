@@ -145,6 +145,19 @@ describe('MemoryDashboard', () => {
 });
 
 describe('Dashboards.openMemory', () => {
+  it('reuses the one tab of a crew whichever row opens it: the crew, its deployment under a source, or its Moot', () => {
+    resetFake();
+    const dashboards = new Dashboards({ extensionUri: { fsPath: '/ext' }, crewforgeVersion: '0', connect: () => ({}) } as never);
+    const crew = { name: 'demo', namespace: 'crew-demo', ready: true, phase: 'Ready' } as never;
+    const first = dashboards.openMemory({ kind: 'crew', crew });
+    dashboards.openMemory({ kind: 'deployment', deployment: { crew: { ...(crew as object), phase: 'Unknown' } } } as never);
+    dashboards.openMemory({ kind: 'namespace', group: { namespace: 'crew-demo', crews: [crew] } } as never);
+    expect(recorded.panels.filter((p) => p.title === 'demo memory')).toHaveLength(1);
+    expect(recorded.panels[0].revealed).toBe(2);
+    expect(dashboards.openMemory({ kind: 'crew', crew })).toBe(first);
+    for (const p of recorded.panels) p.dispose();
+  });
+
   it('opens one page per crew from a crew node and ignores a node that is not a crew', () => {
     resetFake();
     const dashboards = new Dashboards({ extensionUri: { fsPath: '/ext' }, crewforgeVersion: '0', connect: () => ({}) } as never);

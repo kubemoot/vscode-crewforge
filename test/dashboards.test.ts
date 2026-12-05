@@ -403,6 +403,26 @@ describe("a Moot's page", () => {
     await press(panel, 'refresh');
   });
 
+  it('says who CrewForge acts as on the Moot page, and runs Sign In and Sign Out from it', async () => {
+    withMoot();
+    new Dashboards(parts).openMoot('moot-demo');
+    const [panel] = recorded.panels;
+    expect(await body(panel)).toContain('Acting as your kubeconfig user');
+    await press(panel, 'signIn');
+    await press(panel, 'signOut');
+    expect(recorded.executed.map((e) => e.id).slice(-2)).toEqual(['crewforge.signIn', 'crewforge.signOut']);
+  });
+
+  it('still shows the Moot when the sign-in cannot be read, with no identity line', async () => {
+    withMoot();
+    parts.connect = (): Connection => ({ source: '/k', context: 'lab', client: cluster as never, identity: { viewOf: () => Promise.reject(new Error('keychain locked')) } as never });
+    new Dashboards(parts).openMoot('moot-demo');
+    const html = await body(recorded.panels[0]);
+    expect(html).toContain('moot-demo');
+    expect(html).not.toContain('Acting as');
+    expect(html).not.toContain('keychain');
+  });
+
   it('shows a Moot the operator has not made, and says when the cluster cannot be read', async () => {
     new Dashboards(parts).openMoot('nobody');
     const html = await body(recorded.panels[0]);

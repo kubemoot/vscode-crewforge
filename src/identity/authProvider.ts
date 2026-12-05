@@ -96,12 +96,16 @@ export class OidcAuthenticationProvider implements vscode.AuthenticationProvider
    * audience for this crew. One sign-in at a time runs for a provider, client and audience.
    */
   async signIn(target: OidcTarget, clientId: string, crew: string, signal?: AbortSignal): Promise<vscode.AuthenticationSession> {
-    if (!(await this.isApproved(target))) {
-      const ok = await this.approve({ crew, issuerURL: target.issuerURL, audience: target.audience, privateCA: Boolean(target.caBundle) });
-      if (!ok) throw new OidcError('The sign-in was not approved.');
-      await this.store.approve({ issuerURL: target.issuerURL, audience: target.audience, ...(target.caBundle ? { caBundle: target.caBundle } : {}) });
-    }
+    await this.ensureApproved(target, crew);
     return asSession(await this.signInAt(target, clientId, signal));
+  }
+
+  /** Asks the person to approve the provider and audience a crew names, unless they did; throws when they do not. */
+  async ensureApproved(target: OidcTarget, crew: string): Promise<void> {
+    if (await this.isApproved(target)) return;
+    const ok = await this.approve({ crew, issuerURL: target.issuerURL, audience: target.audience, privateCA: Boolean(target.caBundle) });
+    if (!ok) throw new OidcError('The sign-in was not approved.');
+    await this.store.approve({ issuerURL: target.issuerURL, audience: target.audience, ...(target.caBundle ? { caBundle: target.caBundle } : {}) });
   }
 
   private async isApproved(target: OidcTarget): Promise<boolean> {

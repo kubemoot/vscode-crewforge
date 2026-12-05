@@ -109,6 +109,36 @@ describe('Add Crew', () => {
     expect(reloaded).toBe(1);
   });
 
+  it('selects the row of the crew it added, and shows nothing when the dialog or the pick is cancelled', async () => {
+    list = new SourceList(workspaceState as never);
+    const revealed: string[] = [];
+    const nodes = ['/w/crews/alpha', '/w/crews/beta'].map((root) => ({ kind: 'source', entry: { source: { root } } }));
+    const c = new SourceListCommands({ list, find: async () => found, reload: async () => nodes, reveal: async (n) => void revealed.push((n as never as { entry: { source: { root: string } } }).entry.source.root) });
+    recorded.openDialog = [Uri.file('/w/crews') as never];
+    recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[1], items[0]]);
+    await c.addExisting();
+    expect(revealed).toEqual(['/w/crews/beta']);
+    recorded.openDialog = undefined as never;
+    expect(await c.addExisting()).toEqual([]);
+    recorded.openDialog = [Uri.file('/w/crews') as never];
+    recorded.quickPicks.push(undefined);
+    expect(await c.addExisting()).toEqual([]);
+    expect(revealed).toEqual(['/w/crews/beta']);
+    expect(recorded.info).toEqual([]);
+    expect(recorded.errors).toEqual([]);
+  });
+
+  it('adds without a view to reveal in, and when the list did not return the rows', async () => {
+    list = new SourceList(workspaceState as never);
+    const c = new SourceListCommands({ list, find: async () => found, reload: async () => undefined, reveal: async () => Promise.reject(new Error('not asked')) });
+    recorded.openDialog = [Uri.file('/w/crews') as never];
+    recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[0]]);
+    expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
+    const none = new SourceListCommands({ list, find: async () => found, reload: async () => [] , reveal: async () => Promise.reject(new Error('not asked')) });
+    recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[0]]);
+    expect(await none.addExisting()).toEqual(['/w/crews/alpha']);
+  });
+
   it('takes the folder from a picker the host sets instead of opening the dialog', async () => {
     list = new SourceList(workspaceState as never);
     const find = vi.fn(async () => found);

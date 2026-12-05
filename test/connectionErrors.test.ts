@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { crewButtons } from '../src/dashboard/crewPage';
 import type { CrewVitals } from '../src/dashboard/crewVitals';
 import { renderFitnessPage } from '../src/dashboard/fitnessPage';
@@ -110,7 +110,7 @@ describe('an unreachable cluster, everywhere', () => {
     recorded.errorAnswers.push('Select Kubernetes Context');
     await showError(refused);
     expect(recorded.errors).toEqual([`CrewForge: ${refused.message}`]);
-    expect(recorded.executed.map((e) => e.id)).toEqual(['crewforge.selectContext']);
+    await vi.waitFor(() => expect(recorded.executed.map((e) => e.id)).toEqual(['crewforge.selectContext']));
     recorded.errorAnswers.push(undefined);
     await showError(new KubeError('who', 401));
     await showError(new Error('plain'));

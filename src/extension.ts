@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { connect, yamlFormat, type Connection } from './connection';
 import { MootCommands, type MootTarget } from './moot/commands';
+import { PROVIDER_ID } from './identity/authProvider';
 import { registerIdentity } from './identity/register';
 import { kubeconfigStartDir, loadKubeconfig, resolveKubeconfigSource } from './k8s/kubeconfig';
 import { KubeconfigWatch } from './connectionInfo';
@@ -58,7 +59,7 @@ import { ReferenceIndex } from './language/referenceIndex';
 import { registerReferenceLanguage } from './language/register';
 import { SourceTreeProvider, type SourceNode } from './views/sourceTree';
 import { YamlCommands, type YamlTarget } from './views/yamlCommands';
-import { showError } from './views/notify';
+import { showError, useErrorOutput } from './views/notify';
 
 const REFRESH_MS = 30_000;
 
@@ -96,7 +97,7 @@ export interface CrewForgeApi {
 }
 
 export function activate(context: vscode.ExtensionContext): CrewForgeApi {
-  registerIdentity(context);
+  registerIdentity(context, () => tree.connection ?? connect());
   const store = new ConversationStore(path.join(context.globalStorageUri.fsPath, 'conversations'));
   const tree = new CrewTreeProvider();
   void guard(() => setGrouping(context, tree, context.workspaceState.get<boolean>(GROUP_BY_NAMESPACE, true)));
@@ -145,6 +146,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   void vscode.commands.executeCommand('setContext', SOURCES_LOADED, false);
   const documents = new ManifestDocuments();
   const output = vscode.window.createOutputChannel('CrewForge');
+  useErrorOutput(output);
   PagePanel.useHost({ log: (line) => output.appendLine(line), readingFrom: () => (tree.connection ?? connect()).context });
   const schemas = new SchemaProvider(() => currentConnection(tree)?.client);
   void schemas.register();
@@ -153,7 +155,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     tree.refresh();
   });
   const pickers: CrewForgeApi['pickers'] = {};
-  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload(), pickFolder: () => pickers.folder?.() });
+  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true }), pickFolder: () => pickers.folder?.() });
   const actions = new SourceActions({
     sources,
     deploy,
@@ -287,6 +289,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     view,
     view.onDidChangeVisibility(followVisibility),
     { dispose: () => timer && clearInterval(timer) },
+    // A sign-in made, renewed or ended here or in the Accounts menu: every open page says who CrewForge acts as now.
+    vscode.authentication.onDidChangeSessions((e) => {
+      if (e.provider.id === PROVIDER_ID) PagePanel.refreshAll();
+    }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('crewforge')) {
         followContext();

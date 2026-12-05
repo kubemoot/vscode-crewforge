@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as vscode from 'vscode';
 import { connect, type Connection } from '../connection';
 import { chooseMoot } from '../moot/choose';
+import { confirmDeploy } from './confirmDeploy';
 import { deployedAtByRevision, stripDirty, type Channel, type Deployment } from '../source/deployments';
 import { confirmModal } from '../views/confirm';
 import { identify } from '../source/identity';
@@ -42,7 +43,7 @@ export class DeployCommands {
     if (!entry?.crewName) return;
     const connection = this.connectTo();
     const namespace = await chooseMoot(connection, `Deploy ${entry.crewName} from ${entry.source.label}`, entry.crewName);
-    if (!namespace) return;
+    if (!namespace || !(await confirmDeploy(connection, entry.crewName, namespace))) return;
     const target = await readTarget(connection.client, namespace);
     const channel = await pickChannel(channelOptions(entry.source, entry.crewName, target));
     if (!channel) return;

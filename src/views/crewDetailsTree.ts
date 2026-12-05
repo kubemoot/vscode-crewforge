@@ -260,7 +260,7 @@ export function agentView(crew: CrewSummary, a: AgentInfo): MemberView {
 export function promptView(crew: CrewSummary, m: PromptModuleInfo): MemberView {
   const users = usersText(m);
   if (!m.object) {
-    return { label: m.name, status: 'Missing', description: `missing · ${users}`, tooltip: missingPromptTooltip(m, 'does not exist'), icon: 'warning', color: 'list.warningForeground' };
+    return { label: m.name, status: 'Missing', description: `missing · ${users}`, tooltip: missingPromptTooltip(m, 'does not exist'), icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'PromptModule', m.name) };
   }
   return {
     label: m.name,

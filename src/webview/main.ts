@@ -14,6 +14,7 @@ import { enableFocusTooltips } from './tooltip';
 import { reportErrors } from './reportErrors';
 import { shownText } from './shown';
 import { Keeper, observeSize, openKeys, ScrollPlace, type Scroller } from './keptState';
+import { identityLine } from '../identity/line';
 
 interface VsCodeApi {
   postMessage(message: WebviewMessage): void;
@@ -79,6 +80,7 @@ const els = {
   send: $<HTMLButtonElement>('send'),
   note: $<HTMLParagraphElement>('note'),
   signIn: $<HTMLDivElement>('signin'),
+  identity: $<HTMLParagraphElement>('identity-line'),
   signInHelp: $<HTMLButtonElement>('signin-help'),
   menu: $<HTMLDetailsElement>('menu'),
   copy: $<HTMLButtonElement>('copy'),
@@ -233,6 +235,13 @@ function freshNote(): string | undefined {
   return state.links.dashboard ? 'The crew has something new in this conversation. Read it under Conversations in the Kubemoot dashboard.' : 'The crew has something new in this conversation.';
 }
 
+/** Says who the crew's door has CrewForge act as, once the page has read it. */
+function renderIdentity(): void {
+  const line = identityLine(state?.identity);
+  els.identity.hidden = !line;
+  els.identity.textContent = line?.text ?? '';
+}
+
 /** Shows the Send or Stop button only when it can be used, with the reason beside the input when sending is blocked. */
 function renderSend(): void {
   const input = inputState();
@@ -243,6 +252,7 @@ function renderSend(): void {
   els.send.setAttribute('aria-label', sendTip.label);
   els.send.classList.toggle('stop', input.stop);
   els.signIn.hidden = signInNote() === undefined;
+  renderIdentity();
   const identity = state?.identity;
   if (identity?.mode === 'oidc') els.signInHelp.title = `${iconTip(CHAT.signInHelp)}. Provider: ${identity.issuerURL}`;
   els.note.hidden = !input.note;

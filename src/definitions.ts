@@ -258,6 +258,8 @@ export const ACTIONS = {
   revision: 'Deploy an earlier or later commit of the source to the Moot it runs in',
   follow: 'Follow the Flux rollout of this crew',
   memory: "Open the crew's memory page, where it can be exported",
+  signIn: "Sign in at the identity provider this Moot's door trusts, through CrewForge's own sign-in",
+  signOut: 'End a sign-in CrewForge keeps for an identity provider',
   rename: "Change the crew's name",
   removeFromList: 'Take the crew off the Crew Sources list; its files are kept',
   deleteFiles: "Move the crew's folder to the trash, after a confirmation that names it",

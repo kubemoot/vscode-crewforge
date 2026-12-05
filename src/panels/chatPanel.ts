@@ -679,6 +679,7 @@ export class ChatPanel {
       </details>
     </header>
     <div class="messages" id="messages"></div>
+    <p class="identity-line" id="identity-line" role="status" hidden></p>
     <div class="sign-in-bar" id="signin" hidden><button type="button" class="primary" id="signin-btn"${iconAttrs(CHAT.signIn)}>Sign in</button><button type="button" class="help-btn" id="signin-help"${iconAttrs(CHAT.signInHelp)}>i</button></div>
     <p class="input-note" id="note" role="status" hidden></p>
     <form class="input-area" id="form">

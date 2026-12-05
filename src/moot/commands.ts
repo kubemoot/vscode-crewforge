@@ -62,6 +62,16 @@ function failureText(result: { code: number; stdout: string; stderr: string }): 
   return result.stderr.trim() || result.stdout.trim() || `exit ${result.code}`;
 }
 
+/** True when kubectl refused because another manager (Flux, for one) owns a field the apply sets. */
+const OWNED_FIELD = /conflict|field manager|managed by/i;
+
+/** What an apply failure says: kubectl's own words, and the hint about Flux only when the error is about a field another manager owns. */
+export function applyFailure(result: { code: number; stdout: string; stderr: string }): string {
+  const text = failureText(result);
+  const hint = OWNED_FIELD.test(text) ? '\nA field that another tool manages (Flux, for one) is not taken from it; the change belongs in git.' : '';
+  return `kubectl apply failed: ${text}${hint}`;
+}
+
 /** What a node of the Moots view says of a Moot: the Moot, or a namespace with crews and no Moot object yet. */
 export type MootTarget = { kind: string; moot?: { name: string }; group?: { namespace?: string; moot?: { name: string } } } | undefined;
 
@@ -210,7 +220,7 @@ export class MootCommands {
     const name = moot.metadata.name;
     const tools = new KubeTools(this.deps.exec, connection.source, connection.context);
     const result = await tools.kubectl(['apply', '--server-side', '--field-manager=crewforge', '-f', '-'], toDocuments([moot]));
-    if (result.code !== 0) throw new Error(`kubectl apply failed: ${failureText(result)} A field that another tool manages (Flux, for one) is not taken from it; the change belongs in git.`);
+    if (result.code !== 0) throw new Error(applyFailure(result));
     this.deps.refresh();
     said(`Applied the Moot ${name}. The operator reconciles it now.`);
   }

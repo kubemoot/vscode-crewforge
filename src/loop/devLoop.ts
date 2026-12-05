@@ -11,6 +11,7 @@ import type { FitnessCommands } from '../fitness/commands';
 import { sleep as abortableSleep } from '../gitops/follow';
 import { listCrews, type CrewSummary } from '../k8s/crews';
 import { chooseMoot } from '../moot/choose';
+import { confirmDeploy } from '../deploy/confirmDeploy';
 import type { CrewLinter } from '../lint/linter';
 import { identify } from '../source/identity';
 import { behindUpstream, staleMessage } from '../source/staleCheckout';
@@ -131,7 +132,10 @@ export class DevLoop {
   private async shipTo(target: LoopTarget | undefined, pick: (entry: Deployable, last?: string) => Promise<string | undefined>, chooseChannel = false): Promise<void> {
     const entry = deployable(await this.entryFor(target));
     const namespace = entry && (await pick(entry, this.deps.memory.redeployNamespace(entry.source.root)));
-    if (entry && namespace) await this.ship(entry, namespace, chooseChannel);
+    if (!entry || !namespace) return;
+    // A deploy ends in one question that names the crew, the Moot and the cluster; a Redeploy goes where it went before.
+    if (chooseChannel && !(await confirmDeploy(this.connectTo(), entry.crewName, namespace))) return;
+    await this.ship(entry, namespace, chooseChannel);
   }
 
   /** Lints the source's chart and every object it renders; findings go to the Problems panel. */
