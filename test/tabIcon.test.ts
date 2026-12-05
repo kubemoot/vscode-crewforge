@@ -36,15 +36,11 @@ describe('the extension icons in package.json', () => {
     expect(lockedFiles).toContain('media/icon.png');
   });
 
-  it('uses a stroke-only, one-color icon in the activity bar, drawn in the style of the built-in codicons so VS Code tints it', () => {
+  it('uses the brand-locked Kubemoot logo in the activity bar, never a redrawn one', () => {
     const [container] = manifest.contributes.viewsContainers.activitybar;
-    expect(container.icon).toBe('media/activity-bar.svg');
-    const svg = fs.readFileSync(path.join(repo, container.icon), 'utf8');
-    expect(svg).toMatch(/viewBox="0 0 24 24"/);
-    expect(svg).toMatch(/fill="none"/);
-    expect(svg).toMatch(/stroke="currentColor"/);
-    expect(svg).not.toMatch(/fill="(?!none)/);
-    expect(svg).not.toMatch(/#[0-9a-fA-F]{3,6}|rgb\(/);
+    expect(container.icon).toBe('media/kubemoot.svg');
+    expect(lockedFiles).toContain('media/kubemoot.svg');
+    expect(fs.existsSync(path.join(repo, 'media/activity-bar.svg'))).toBe(false);
   });
 
   it('ships every file brand.lock lists, and no hand-drawn logo beside them', () => {
