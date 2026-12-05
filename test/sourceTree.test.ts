@@ -89,7 +89,7 @@ describe('SourceService', () => {
 
   it('compares like with like: a source image at git\'s 0.0.0 is not a difference from the stamped image the deploy sent', async () => {
     const text = (image: string) => `apiVersion: kubemoot.ai/v1alpha1\nkind: MCPServer\nmetadata:\n  name: demo-sandbox\nspec:\n  image: ${image}\n---\napiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\nspec:\n  description: new\n`;
-    const tagged: Exec = async (cmd, args) => (cmd === 'git' ? (args[0] === 'tag' ? { code: 0, stdout: 'v1.4.0\n', stderr: '' } : { code: 128, stdout: '', stderr: '' }) : { code: 0, stdout: text('ghcr.io/kubemoot/code-sandbox:0.0.0'), stderr: '' });
+    const tagged: Exec = async (cmd, args, o) => (cmd === 'git' ? (args[0] === 'rev-parse' && args[1] === '--show-toplevel' ? { code: 0, stdout: `${o?.cwd}\n`, stderr: '' } : args[0] === 'tag' ? { code: 0, stdout: 'v1.4.0\n', stderr: '' } : { code: 128, stdout: '', stderr: '' }) : { code: 0, stdout: text('ghcr.io/kubemoot/code-sandbox:0.0.0'), stderr: '' });
     const service = new SourceService(deps(tagged));
     const [entry] = await service.load();
     const cluster = new FakeCluster().add(obj('MCPServer', 'demo-sandbox', 'ns', { image: 'ghcr.io/kubemoot/code-sandbox:1.4.0' }), obj('Crew', 'demo', 'ns', { description: 'new' }));

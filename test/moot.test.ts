@@ -286,8 +286,18 @@ describe('MootCommands', () => {
       expect(kubectls()).toHaveLength(2);
     });
 
+    it('forgets a Moot file when its editor closes and deletes it, and says a later save of a file like it applies nothing', async () => {
+      expect(await commands.edit({ kind: 'moot', moot: { name: 'team-a' } })).toBe('team-a');
+      expect(await commands.closed(file())).toBe(true);
+      expect(fs.existsSync(file())).toBe(false);
+      expect(await commands.closed(file())).toBe(false);
+      expect(await commands.saved(file())).toBe(true);
+      expect(recorded.errors.at(-1)).toContain('no longer open for editing');
+      expect(kubectls()).toEqual([]);
+    });
+
     it('ignores the save of any other file', async () => {
-      expect(await commands.saved(path.join(dir, 'elsewhere.yaml'))).toBe(false);
+      expect(await commands.saved(path.join(os.tmpdir(), 'elsewhere-crewforge.yaml'))).toBe(false);
       expect(kubectls()).toEqual([]);
     });
 

@@ -287,13 +287,18 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   };
   followVisibility();
   // State, not the clock: while a Moot or crew is not Ready the view reads every few seconds, and stops once all are.
-  const settle = setInterval(() => view.visible && tree.settling && tree.refresh(), SETTLING_MS);
+  const settle = setInterval(() => view.visible && tree.settling && !tree.reading.busy && tree.refresh(), SETTLING_MS);
 
   context.subscriptions.push(
     view,
     view.onDidChangeVisibility(followVisibility),
     { dispose: () => timer && clearInterval(timer) },
     { dispose: () => clearInterval(settle) },
+    vscode.workspace.onDidCloseTextDocument((doc) =>
+      guard(async () => {
+        await moots.closed(doc.uri.fsPath);
+      }),
+    ),
     vscode.workspace.onDidSaveTextDocument((doc) =>
       guard(async () => {
         await moots.saved(doc.uri.fsPath);

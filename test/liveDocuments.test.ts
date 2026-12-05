@@ -130,5 +130,20 @@ describe('container logs as live documents', () => {
     await failing.docs.show(at);
     expect(await failing.docs.provideTextDocumentContent(Uri.parse('crewforge-live:/team-a/Pod/p-1/app.log') as never)).toContain('# Cannot read it: container is waiting to start');
   });
-});
 
+  it('takes tokens and credentials out of a log and out of the error text of a document', async () => {
+    const { docs } = answering('started\nAuthorization: Bearer abc.def.ghi\nconnect https://user:pw@host/x?token=sekret\n');
+    const body = await docs.provideTextDocumentContent(Uri.parse('crewforge-live:/team-a/Pod/p-1/app.log') as never);
+    // A log document is only read after show() registers its target.
+    expect(body).toContain('is gone');
+    await docs.show(at);
+    const shown = await docs.provideTextDocumentContent(Uri.parse('crewforge-live:/team-a/Pod/p-1/app.log') as never);
+    expect(shown).toContain('started');
+    for (const secret of ['abc.def.ghi', 'pw@', 'sekret']) expect(shown).not.toContain(secret);
+    const failing = answering(new Error('refused with Authorization: Bearer topsecret.value.x'));
+    await failing.docs.show(at);
+    const error = await failing.docs.provideTextDocumentContent(Uri.parse('crewforge-live:/team-a/Pod/p-1/app.log') as never);
+    expect(error).toContain('# Cannot read it:');
+    expect(error).not.toContain('topsecret');
+  });
+});

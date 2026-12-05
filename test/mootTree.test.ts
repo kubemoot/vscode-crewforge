@@ -202,3 +202,20 @@ describe('a cluster whose Kubemoot has no Moot resource', () => {
     expect(c.calls.some((call) => call.path.includes('/moots'))).toBe(false);
   });
 });
+
+describe('settling', () => {
+  it('does not poll for a crew that waits on an accelerator or reported an error, only for one still starting', async () => {
+    const mk = (phase: string, extra: Record<string, unknown> = {}) => {
+      const c = obj('Crew', 'a', 'team-a');
+      c.status = { ready: false, phase, ...extra };
+      return c;
+    };
+    const readyMoot = moot('team-a');
+    for (const [phase, settling] of [['Pending', true], ['WaitingForCapacity', false], ['Error', false], ['Ready', true]] as const) {
+      const t = tree(new FakeCluster().add(mk(phase), readyMoot), true);
+      await t.getChildren();
+      expect([phase, t.settling]).toEqual([phase, settling]);
+    }
+  });
+});
+

@@ -84,3 +84,16 @@ describe('the "Still reading" line of a tree', () => {
     expect(sourceLines.at(-1)).toBeUndefined();
   });
 });
+
+describe('ReadingNotice.busy', () => {
+  it('is true while a read is under way, so a timer can skip its tick, and false after', async () => {
+    const notice = new ReadingNotice(() => undefined, () => 'lab');
+    expect(notice.busy).toBe(false);
+    let during = false;
+    await notice.track(async () => {
+      during = notice.busy;
+    });
+    expect([during, notice.busy]).toEqual([true, false]);
+  });
+});
+

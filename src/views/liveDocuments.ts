@@ -9,6 +9,7 @@ import { toolDocument, type ToolCatalog } from '../crew/toolCatalog';
 import type { CrewSummary } from '../k8s/crews';
 import type { DetailNode, ObjectRef } from './crewDetailsTree';
 import { errorText } from './errors';
+import { redact } from './notify';
 import { LOG_TAIL_LINES, logsPath } from '../dashboard/runtime';
 
 export const LIVE_SCHEME = 'crewforge-live';
@@ -81,7 +82,7 @@ export class LiveDocuments implements vscode.TextDocumentContentProvider {
     try {
       return await this.render(target);
     } catch (err) {
-      return `# Cannot read it: ${errorText(err).replaceAll('\n', '\n# ')}\n`;
+      return `# Cannot read it: ${redact(errorText(err)).replaceAll('\n', '\n# ')}\n`;
     }
   }
 
@@ -106,7 +107,7 @@ export class LiveDocuments implements vscode.TextDocumentContentProvider {
     const { client } = this.connectTo();
     const text = await client.request('GET', logsPath(target));
     const which = `${target.namespace}/${target.pod}/${target.container}${target.previous ? ' (the run before the last restart)' : ''}`;
-    return `# The last ${LOG_TAIL_LINES} lines of the log of ${which}. Open it again for the log now.\n${text.trim() ? text : '# The container has written no log.\n'}`;
+    return `# The last ${LOG_TAIL_LINES} lines of the log of ${which}. Open it again for the log now.\n${text.trim() ? redact(text) : '# The container has written no log.\n'}`;
   }
 
   private async render(target: LiveTarget): Promise<string> {
