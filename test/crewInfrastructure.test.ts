@@ -151,6 +151,8 @@ describe('the Tools group of a live crew', () => {
     expect(cluster.calls.filter((c) => c.path === CATALOG)).toHaveLength(0);
     await showToolDetails(new LiveDocuments(), tools[1], (crew) => provider.catalogFor(crew));
     expect(recorded.shownDocuments).toEqual(['crewforge-live:/team-a/lab-ops/tools/pods_list.md (markdown)']);
+    // Progress shows while the gateway's catalog is read and again while the document opens, before either returns.
+    expect(recorded.progressTitles).toEqual(['Reading the tools of lab-ops from its gateway', 'Reading pods_list.md from the cluster']);
     // Opening a tool's page is the one read of the catalog, so its description and inputs are there.
     expect(cluster.calls.filter((c) => c.path === CATALOG)).toHaveLength(1);
   });

@@ -35,8 +35,11 @@ describe('the Moots view with a Moot', () => {
     const roots = await t.getChildren();
     expect(roots.map((n) => t.getTreeItem(n).label)).toEqual(['empty', 'team-a', 'team-b']);
     const [empty, a, b] = roots;
-    expect(kindsOf(await t.getChildren(empty))).toEqual([]);
-    expect(t.getTreeItem(empty).collapsibleState).toBe(0);
+    const [none] = await t.getChildren(empty);
+    expect(none).toMatchObject({ kind: 'message', text: 'No crews yet' });
+    expect(t.getTreeItem(none).id).toBe('no-crews:' + (empty as { group: { namespace: string } }).group.namespace);
+    expect(t.getTreeItem(empty).collapsibleState).toBe(2);
+    expect((t.getTreeItem(empty).iconPath as { id: string }).id).toBe('broadcast');
     expect(kindsOf(await t.getChildren(a))).toEqual(['crew']);
     expect(kindsOf(await t.getChildren(b))).toEqual(['crew']);
     expect(t.getTreeItem(a).collapsibleState).toBe(2);
@@ -166,5 +169,36 @@ describe('listMoots', () => {
     const list = await listMoots(c, []);
     expect(list.map((m) => m.name)).toEqual(['a', 'b']);
     expect(c.calls.map((x) => x.path)).toEqual(['/apis/reports.kubemoot.ai/v1alpha1/moots']);
+  });
+});
+
+describe('a Moot that is not Ready yet', () => {
+  it('keeps the Moot icon, and the view reads again while anything is not Ready, and stops when all are', async () => {
+    const starting = moot('team-a');
+    starting.status = { ...starting.status, conditions: [{ type: 'Ready', status: 'False' }] };
+    const c = new FakeCluster().add(starting);
+    const t = tree(c, true);
+    const [row] = await t.getChildren();
+    expect((t.getTreeItem(row).iconPath as { id: string }).id).toBe('broadcast');
+    expect(t.settling).toBe(true);
+    starting.status = { ...starting.status, conditions: [{ type: 'Ready', status: 'True' }] };
+    await t.getChildren();
+    expect(t.settling).toBe(false);
+  });
+});
+
+describe('a cluster whose Kubemoot has no Moot resource', () => {
+  it('says so once, shows a namespace that holds crews as a namespace row with no Moot status, and never asks for Moots', async () => {
+    const c = new FakeCluster().add(obj('Crew', 'a', 'team-a'));
+    c.noMoots = true;
+    const t = tree(c, true);
+    const [row] = await t.getChildren();
+    expect(t.mootsServed).toBe(false);
+    expect(recorded.info).toEqual(["This cluster's Kubemoot has no Moots; Moots need Kubemoot 0.98 or later."]);
+    expect(t.getTreeItem(row).description).toBe('1 crew');
+    expect((t.getTreeItem(row).iconPath as { id: string }).id).toBe('folder');
+    await t.getChildren();
+    expect(recorded.info).toHaveLength(1);
+    expect(c.calls.some((call) => call.path.includes('/moots'))).toBe(false);
   });
 });

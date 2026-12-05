@@ -98,3 +98,37 @@ describe('toLiveYaml', () => {
     expect(kept.metadata.annotations).toEqual({ a: 'b' });
   });
 });
+
+describe('container logs as live documents', () => {
+  const answering = (reply: string | Error) => {
+    const asked: string[] = [];
+    const client = { request: async (_m: string, p: string) => (asked.push(p), reply instanceof Error ? Promise.reject(reply) : reply) } as unknown as KubeClient;
+    return { asked, docs: new LiveDocuments(() => ({ source: '/k', context: 'lab', client })) };
+  };
+  const at = { kind: 'logs' as const, namespace: 'team-a', pod: 'p-1', container: 'app' };
+
+  it('opens the last lines of a container log as a read-only log document, with progress that shows at once', async () => {
+    const { asked, docs } = answering('line one\nline two\n');
+    await docs.show(at);
+    expect(recorded.shownDocuments).toEqual(['crewforge-live:/team-a/Pod/p-1/app.log (log)']);
+    expect(recorded.progressTitles).toEqual(['Reading app.log from the cluster']);
+    const body = await docs.provideTextDocumentContent(Uri.parse('crewforge-live:/team-a/Pod/p-1/app.log') as never);
+    expect(asked).toEqual(['/api/v1/namespaces/team-a/pods/p-1/log?container=app&tailLines=500']);
+    expect(body).toContain('The last 500 lines of the log of team-a/p-1/app');
+    expect(body).toContain('line one\nline two');
+  });
+
+  it('reads the run before the last restart, says an empty log is empty, and says why a log cannot be read', async () => {
+    const { asked, docs } = answering('');
+    await docs.show({ ...at, previous: true });
+    expect(recorded.shownDocuments[0]).toBe('crewforge-live:/team-a/Pod/p-1/app.previous.log (log)');
+    const body = await docs.provideTextDocumentContent(Uri.parse('crewforge-live:/team-a/Pod/p-1/app.previous.log') as never);
+    expect(asked[0]).toContain('&previous=true');
+    expect(body).toContain('the run before the last restart');
+    expect(body).toContain('The container has written no log.');
+    const failing = answering(new Error('container is waiting to start'));
+    await failing.docs.show(at);
+    expect(await failing.docs.provideTextDocumentContent(Uri.parse('crewforge-live:/team-a/Pod/p-1/app.log') as never)).toContain('# Cannot read it: container is waiting to start');
+  });
+});
+

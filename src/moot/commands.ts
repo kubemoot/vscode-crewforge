@@ -1,10 +1,11 @@
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { KubeError } from '../k8s/request';
 import { askMootName } from './choose';
-import { listMoots, readMootByName, type MootObject } from '../k8s/moot';
+import { listMoots, mootsServed, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
 import { deleteMoot, patternProblem } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
@@ -13,15 +14,15 @@ import type { Manifest, YamlFormat } from '../source/manifests';
 import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem } from './manifest';
 import { said } from '../views/said';
 
-/** The file name a Moot manifest is first offered under. */
-export const MOOT_FILE = 'moot.yaml';
-
-const APPLY = 'Apply';
-const APPLY_AND_SAVE = 'Apply and Save a Copy...';
 const DELETE = 'Delete Moot and Its Data';
 const EXPORT_FIRST = 'Export Memory First...';
 
+/** A context name as a folder name. */
+const safe = (text: string): string => text.replaceAll(/[^A-Za-z0-9._-]/g, '_');
+
 export interface MootCommandDeps {
+  /** Where the Moot files being edited live; the temporary folder when not given. */
+  editDir?: string;
   connection: () => Connection;
   exec: Exec;
   yamlFormat: () => YamlFormat;
@@ -95,6 +96,10 @@ export class MootCommands {
   async newMoot(): Promise<string | undefined> {
     // The cluster is the one the prompt names, whatever the context becomes while the person types.
     const connection = this.deps.connection();
+    if (!(await mootsServed(connection.client))) {
+      void vscode.window.showInformationMessage(NO_MOOTS);
+      return undefined;
+    }
     const name = await askMootName(undefined, connection.context);
     if (!name) return undefined;
     if (await this.readOrExplain(name, connection)) {
@@ -117,49 +122,54 @@ export class MootCommands {
     });
   }
 
-  /** Opens a live Moot's manifest to change, then applies the change to the cluster, with no file picker. */
+  /**
+   * Opens a live Moot's spec in a file of its own (never an untitled buffer): saving the file applies it to the cluster.
+   * metadata.name is the Moot's own and stays what it is, since a Kubernetes name cannot change. Returns the Moot's name once it is open.
+   */
   async edit(target?: MootTarget): Promise<string | undefined> {
+    const connection = this.deps.connection();
     const name = mootNameOf(target) ?? (await askMootName());
     if (!name) return undefined;
-    const moot = await this.readOrExplain(name);
+    const moot = await this.readOrExplain(name, connection);
     if (!moot) {
       void vscode.window.showInformationMessage(`There is no Moot named ${name} on this cluster. New Moot makes one.`);
       return undefined;
     }
-    return this.review(editableMootYaml(moot, this.deps.yamlFormat()), `Edit Moot ${name}`, name);
+    const file = path.join(this.deps.editDir ?? path.join(os.tmpdir(), 'crewforge-moots'), safe(connection.context), `${name}.yaml`);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, editableMootYaml(moot, this.deps.yamlFormat()), 'utf8');
+    this.editing.set(path.resolve(file), { name, connection });
+    await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+    void vscode.window.showInformationMessage(`Edit the Moot ${name}, then save to apply it to ${connection.context}. metadata.name stays ${name}.`);
+    return name;
   }
 
-  /**
-   * Shows a Moot manifest in an editor and waits for the person's decision: Apply puts what the editor holds on the cluster,
-   * Apply and Save a Copy also writes it to a file the person picks. Closing the message applies nothing.
-   */
-  private async review(text: string, title: string, keepName?: string): Promise<string | undefined> {
-    const document = await vscode.workspace.openTextDocument({ content: text, language: 'yaml' });
-    await vscode.window.showTextDocument(document, { preview: false });
-    const choice = await vscode.window.showInformationMessage(
-      `${title}: change the manifest if you like, then apply it to ${this.deps.connection().context}. The Moot decides who may ask its crews.`,
-      APPLY,
-      APPLY_AND_SAVE,
-    );
-    if (choice !== APPLY && choice !== APPLY_AND_SAVE) return undefined;
-    const current = document.getText();
-    const read = mootProblem(current);
-    if ('problem' in read) {
-      void vscode.window.showErrorMessage(`CrewForge: ${read.problem}`);
-      return undefined;
+  /** The Moot files open for editing, by path, with the cluster each one was read from. */
+  private readonly editing = new Map<string, { name: string; connection: Connection }>();
+
+  /** A file was saved: when it is a Moot being edited, applies it to the cluster it was read from. Anything else is none of this command's business. */
+  async saved(file: string): Promise<boolean> {
+    const open = this.editing.get(path.resolve(file));
+    if (!open) return false;
+    const text = await fs.readFile(file, 'utf8');
+    const { problem, moot } = this.problemWith(text, open.name);
+    if (!moot) {
+      void vscode.window.showErrorMessage(`CrewForge: ${problem} Nothing was applied.`);
+      return true;
     }
-    if (keepName !== undefined && read.moot.metadata.name !== keepName) {
-      void vscode.window.showErrorMessage(`CrewForge: Edit changes the Moot ${keepName}, so metadata.name stays ${keepName}. Applying ${read.moot.metadata.name} would make a different Moot; use New Moot for that. Nothing was applied.`);
-      return undefined;
+    await this.applyMoot(moot, open.connection);
+    return true;
+  }
+
+  /** What is wrong with the edited text as a manifest for this Moot, or the Moot to apply. */
+  private problemWith(text: string, keepName: string): { problem?: string; moot?: Manifest } {
+    const read = mootProblem(text);
+    if ('problem' in read) return { problem: read.problem };
+    if (read.moot.metadata.name !== keepName) {
+      return { problem: `Edit changes the Moot ${keepName}, so metadata.name stays ${keepName}. Applying ${read.moot.metadata.name} would make a different Moot; use New Moot for that.` };
     }
     const wrong = specProblem(read.moot);
-    if (wrong) {
-      void vscode.window.showErrorMessage(`CrewForge: ${wrong}`);
-      return undefined;
-    }
-    await this.applyMoot(read.moot);
-    if (choice === APPLY_AND_SAVE) await this.saveCopy(current);
-    return read.moot.metadata.name;
+    return wrong ? { problem: wrong } : { moot: read.moot };
   }
 
   /**
@@ -223,15 +233,5 @@ export class MootCommands {
     if (result.code !== 0) throw new Error(applyFailure(result));
     this.deps.refresh();
     said(`Applied the Moot ${name}. The operator reconciles it now.`);
-  }
-
-  /** Writes a copy of the manifest where the person chooses (the workspace folder is offered) and opens it. */
-  private async saveCopy(text: string): Promise<string | undefined> {
-    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(folder ?? '', MOOT_FILE)), filters: { YAML: ['yaml', 'yml'] }, saveLabel: 'Save a Copy' });
-    if (!target) return undefined;
-    await fs.mkdir(path.dirname(target.fsPath), { recursive: true });
-    await fs.writeFile(target.fsPath, text, 'utf8');
-    return target.fsPath;
   }
 }

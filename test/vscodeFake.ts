@@ -235,6 +235,9 @@ export const recorded = {
   workspaceFolders: undefined as { name: string; uri: Uri }[] | undefined,
   shownDocuments: [] as string[],
   progress: [] as string[],
+  progressTitles: [] as string[],
+  openDialogStarts: [] as (string | undefined)[],
+  inputSelections: [] as ([number, number] | undefined)[],
   extensions: new Map<string, unknown>(),
   codeLensProviders: [] as unknown[],
   /** Definition, reference and completion providers registered, in order. */
@@ -314,6 +317,9 @@ export function resetFake(): void {
   recorded.workspaceFolders = undefined;
   recorded.shownDocuments = [];
   recorded.progress = [];
+  recorded.progressTitles = [];
+  recorded.openDialogStarts = [];
+  recorded.inputSelections = [];
   recorded.extensions.clear();
   recorded.codeLensProviders = [];
   recorded.languageProviders = [];
@@ -493,9 +499,10 @@ export const window = {
     const choice = recorded.quickPicks.shift();
     return Promise.resolve(typeof choice === 'function' ? (choice as (i: unknown[]) => unknown)(items) : choice);
   },
-  showInputBox(options: { value?: string; title?: string; prompt?: string; validateInput?: (v: string) => string | undefined }) {
+  showInputBox(options: { value?: string; valueSelection?: [number, number]; title?: string; prompt?: string; validateInput?: (v: string) => string | undefined }) {
     recorded.inputTitles.push(`${options.title ?? ''} | ${options.prompt ?? ''}`);
     recorded.inputOffers.push(options.value);
+    recorded.inputSelections.push(options.valueSelection);
     const value = recorded.inputs.shift();
     if (value !== undefined && options.validateInput?.(value)) return Promise.resolve(undefined);
     return Promise.resolve(value);
@@ -505,7 +512,8 @@ export const window = {
     if (options?.detail) recorded.warningDetails.push(options.detail);
     return Promise.resolve(recorded.warningAnswers.shift());
   },
-  withProgress<T>(_options: unknown, task: (progress: { report(v: { message?: string }): void }, token: { onCancellationRequested(l: () => void): void }) => Promise<T>): Promise<T> {
+  withProgress<T>(options: { title?: string } | undefined, task: (progress: { report(v: { message?: string }): void }, token: { onCancellationRequested(l: () => void): void }) => Promise<T>): Promise<T> {
+    recorded.progressTitles.push(options?.title ?? '');
     const progress = { report: (v: { message?: string }) => recorded.progress.push(v.message ?? '') };
     const token = { onCancellationRequested: (l: () => void) => (recorded.cancel = l) };
     return task(progress, token);
@@ -529,7 +537,8 @@ export const window = {
   showSaveDialog() {
     return Promise.resolve(recorded.saveDialog);
   },
-  showOpenDialog() {
+  showOpenDialog(options?: { defaultUri?: Uri }) {
+    recorded.openDialogStarts.push(options?.defaultUri?.fsPath);
     return Promise.resolve(recorded.openDialog);
   },
 };

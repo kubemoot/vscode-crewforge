@@ -1,3 +1,4 @@
+import { checkName } from '../k8s/paths';
 import { CHANNEL_TIPS } from '../definitions';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
@@ -5,6 +6,7 @@ import * as vscode from 'vscode';
 import { connect, type Connection } from '../connection';
 import { chooseMoot } from '../moot/choose';
 import { confirmDeploy } from './confirmDeploy';
+import { stampVersion } from './stamp';
 import { deployedAtByRevision, stripDirty, type Channel, type Deployment } from '../source/deployments';
 import { confirmModal } from '../views/confirm';
 import { identify } from '../source/identity';
@@ -94,10 +96,12 @@ export class DeployCommands {
     if (!choice) return;
     const { hash, subject } = choice.revision;
     if (!(await confirm([`Deploy ${entry.source.label} as of ${hash} (${subject}) to ${deployment.namespace} via ${deployment.channel}? It replaces what runs there now.`], 'Deploy revision'))) return;
+    // The old revision is copied out of the repository, so the version comes from the repository's tags now.
+    const version = await stampVersion(this.deps.exec, entry.source.root, entry.source.label);
     const source = await materialize(this.deps.exec, entry.source, hash, this.scratch);
     try {
       const identity = { ...(await identify(entry.source, this.deps.exec)), revision: hash };
-      await this.run(this.connectTo(), { entry: { ...entry, source }, identity, namespace: deployment.namespace, channel: deployment.channel, release: deployment.release });
+      await this.run(this.connectTo(), { entry: { ...entry, source }, identity, namespace: deployment.namespace, channel: deployment.channel, release: deployment.release, version });
     } finally {
       await fs.rm(source.root, { recursive: true, force: true });
     }
@@ -107,7 +111,7 @@ export class DeployCommands {
     if (node?.kind !== 'deployment') return;
     const { entry, deployment } = node;
     if (deployment.channel === 'flux') return gitOpsGuidance(deployment);
-    const warnings = [removalWarning(deployment, removalMethod(deployment))];
+    const warnings = [removalWarning(deployment, removalMethod(deployment), await this.mootOwns(deployment.namespace))];
     if (!deployment.linked) warnings.push(notLinked(deployment));
     await this.confirmAndRemove(deployment, warnings, (deployer) => deployer.remove(entry, deployment));
   }
@@ -121,9 +125,20 @@ export class DeployCommands {
     if (deployment.channel === 'flux') return gitOpsGuidance(deployment);
     const helm = deployment.channel === 'helm';
     const method = helm ? removalMethod(deployment) : `CrewForge deletes these Kubemoot objects: ${objects.map(objectKey).join(', ')}.`;
-    await this.confirmAndRemove(deployment, [removalWarning(deployment, method)], (deployer) =>
+    await this.confirmAndRemove(deployment, [removalWarning(deployment, method, await this.mootOwns(deployment.namespace))], (deployer) =>
       helm ? deployer.uninstall(deployment) : deployer.deleteObjects(deployment.namespace, objects),
     );
+  }
+
+  /** Whether a Moot owns the namespace: the operator labels what it makes managed-by kubemoot and names its Moot, and deletes such a namespace with the Moot's crew. */
+  private async mootOwns(namespace: string): Promise<boolean> {
+    try {
+      const body = await this.connectTo().client.request('GET', `/api/v1/namespaces/${checkName('namespace', namespace)}`);
+      const labels = (JSON.parse(body) as { metadata?: { labels?: Record<string, string> } }).metadata?.labels ?? {};
+      return labels['app.kubernetes.io/managed-by'] === 'kubemoot' && Boolean(labels['kubemoot.ai/moot']);
+    } catch {
+      return false;
+    }
   }
 
   private async confirmAndRemove(deployment: Deployment, warnings: string[], remove: (deployer: Deployer) => Promise<string>): Promise<void> {
@@ -207,12 +222,12 @@ function removalMethod(d: Deployment): string {
     : 'CrewForge deletes the Kubemoot objects the source renders; nothing else.';
 }
 
-/** What removing does; a crew marked kubemoot.ai/manage-namespace takes its namespace with it. */
-function removalWarning(d: Deployment, method: string): string {
+/** What removing does, and what becomes of the namespace: deleted when a Moot owns it, kept otherwise. */
+function removalWarning(d: Deployment, method: string, mootOwnsNamespace: boolean): string {
   const base = `Remove the crew ${d.crew.name} from ${d.namespace}? ${method} Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them;`;
-  return d.crew.annotations?.['kubemoot.ai/manage-namespace'] === 'true'
-    ? `${base} this crew manages its own Moot, so the operator deletes ${d.namespace} and everything in it too.`
-    : `${base} the Moot stays.`;
+  return mootOwnsNamespace
+    ? `${base} a Moot owns ${d.namespace}, so the operator deletes ${d.namespace} and everything in it too.`
+    : `${base} ${d.namespace} stays, since no Moot owns it.`;
 }
 
 function notLinked(d: Deployment): string {

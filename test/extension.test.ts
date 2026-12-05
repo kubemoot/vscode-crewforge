@@ -37,7 +37,7 @@ beforeEach(() => {
   recorded.settings.set('crewforge.kubeconfig', api.kubeconfig);
   storage = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-ext-'));
   subscriptions = [];
-  exported = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions, workspaceState, secrets: fakeSecrets() } as never);
+  exported = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions, workspaceState, globalState: workspaceState, secrets: fakeSecrets() } as never);
 });
 
 afterEach(() => {
@@ -75,7 +75,7 @@ describe('activate', () => {
     expect(workspaceState.get('crewforge.groupByNamespace')).toBe(false);
     for (const s of subscriptions) s.dispose();
     deactivate();
-    const again = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions: [], workspaceState, secrets: fakeSecrets() } as never);
+    const again = activate({ globalStorageUri: Uri.file(storage), extensionUri: Uri.file('/ext'), subscriptions: [], workspaceState, globalState: workspaceState, secrets: fakeSecrets() } as never);
     expect(again.crews.grouped).toBe(false);
     await run('crewforge.groupByNamespace');
     expect(again.crews.grouped).toBe(true);
@@ -199,8 +199,10 @@ describe('commands', () => {
     await run('crewforge.selectKubeconfig');
     expect(recorded.settings.get('crewforge.kubeconfig')).toBe('/home/me/dev2next.yaml');
     expect(recorded.settings.get('crewforge.context')).toBe('');
+    expect(recorded.openDialogStarts.at(-1)).toMatch(/\.kube|^\/home/);
     recorded.openDialog = undefined;
     await run('crewforge.selectKubeconfig');
+    expect(recorded.openDialogStarts.at(-1)).toBe('/home/me');
     expect(recorded.settings.get('crewforge.kubeconfig')).toBe('/home/me/dev2next.yaml');
   });
 
@@ -382,8 +384,8 @@ describe('the inner loop in the extension', () => {
     expect(provider.getTreeItem(source)).toMatchObject({ description: 'Not deployed', contextValue: 'source-bundle' });
     recorded.editorListeners.forEach((l) => l(undefined));
     expect(recorded.statusBarItems[0].visible).toBe(false);
-    // The save listener is wired; what a save does is covered in loop.test.ts.
-    expect(recorded.saveListeners).toHaveLength(1);
+    // Two save listeners: the inner loop and the Moot being edited.
+    expect(recorded.saveListeners).toHaveLength(2);
     expect(() => recorded.saveListeners.forEach((l) => l({ uri: Uri.file('/nowhere/x.yaml') }))).not.toThrow();
   });
 
@@ -393,13 +395,12 @@ describe('the inner loop in the extension', () => {
     expect([...recorded.said, ...recorded.info].at(-1)).toMatch(/^Lint: demo has /);
   });
 
-  it('asks for the Moot on the first deploy, and says when the crew is not deployed for Ask and Run Fitness', async () => {
+  it('asks for the Moot on the first deploy, and says when the crew is not deployed for Run Fitness', async () => {
     const source = await loadBundle();
     await run('crewforge.deployToNamespace', source);
     await run('crewforge.redeploy', source);
-    await run('crewforge.askSource', source);
     await run('crewforge.runFitness', source);
-    expect(recorded.info.filter((m) => m === 'demo is not deployed in fake. Deploy it to a Moot first.')).toHaveLength(2);
+    expect(recorded.info.filter((m) => m === 'demo is not deployed in fake. Deploy it to a Moot first.')).toHaveLength(1);
     recorded.quickPicks.push(undefined);
     await run('crewforge.crewActions', source);
     expect(recorded.errors).toEqual([]);
@@ -683,5 +684,14 @@ describe('Commands', () => {
     expect(api.gatewayRequests.every((r) => r.authorization === 'Bearer t')).toBe(true);
     await commands.reaskLast(crew);
     expect(recorded.panels.filter((p) => p.title === 'Ask lab-ops')).toHaveLength(2);
+  });
+});
+
+describe('the Logs button of a Runtime tab', () => {
+  it('names a container, and refuses anything else the page could send', async () => {
+    const { podLogsTarget } = await import('../src/extension');
+    expect(podLogsTarget(JSON.stringify({ namespace: 'n', pod: 'p', container: 'c', previous: true }))).toEqual({ namespace: 'n', pod: 'p', container: 'c', previous: true });
+    expect(podLogsTarget({ namespace: 'n', pod: 'p', container: 'c' })).toEqual({ namespace: 'n', pod: 'p', container: 'c', previous: false });
+    for (const bad of [undefined, 'not json', '{"namespace":1}', 'null', JSON.stringify({ namespace: 'n', pod: 'p' })]) expect(podLogsTarget(bad)).toBeUndefined();
   });
 });

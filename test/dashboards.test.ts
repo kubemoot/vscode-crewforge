@@ -377,6 +377,12 @@ describe("a Moot's page", () => {
     await press(panel, 'openCrew', 'crew-demo/demo');
     await press(panel, 'openCrew', 'nowhere/none');
     expect(recorded.panels.map((p) => p.title)).toEqual(['moot-demo', 'demo']);
+    expect(html).toContain('data-action="learnNames"');
+    await press(panel, 'logs', '{"namespace":"n","pod":"p","container":"c"}');
+    await press(panel, 'logs');
+    expect(recorded.executed.filter((e) => e.id === 'crewforge.openPodLogs')).toHaveLength(1);
+    await press(panel, 'learnNames');
+    expect(recorded.opened).toContain('https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names');
   });
 
   it('switches to the Live tab in each format and to Runtime, and ignores a tab or format it does not have', async () => {

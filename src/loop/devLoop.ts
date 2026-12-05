@@ -11,7 +11,8 @@ import type { FitnessCommands } from '../fitness/commands';
 import { sleep as abortableSleep } from '../gitops/follow';
 import { listCrews, type CrewSummary } from '../k8s/crews';
 import { chooseMoot } from '../moot/choose';
-import { confirmDeploy } from '../deploy/confirmDeploy';
+import { confirmDeploy, mootNameIn } from '../deploy/confirmDeploy';
+import { crewTitle } from '../crew/displayName';
 import type { CrewLinter } from '../lint/linter';
 import { identify } from '../source/identity';
 import { behindUpstream, staleMessage } from '../source/staleCheckout';
@@ -248,9 +249,10 @@ export class DevLoop {
     } finally {
       await this.refreshState(entry);
     }
-    const result = await this.waitForCrew(connection, namespace, entry.crewName);
+    const where = await placeOf(connection, entry, namespace);
+    const result = await this.waitForCrew(connection, namespace, entry.crewName, where);
     await this.refreshState(entry);
-    await this.report(entry, namespace, result, redeploy);
+    await this.report(entry, where, result, redeploy);
   }
 
   /** The deploy request, after checking the namespace can take this crew and confirming anything to confirm. */
@@ -282,7 +284,7 @@ export class DevLoop {
   }
 
   /** Follows the crew until its Crew and agents are ready, with progress the developer can cancel. */
-  private async waitForCrew(connection: Connection, namespace: string, crew: string): Promise<WaitOutcome & { crew?: CrewSummary }> {
+  private async waitForCrew(connection: Connection, namespace: string, crew: string, where: Place): Promise<WaitOutcome & { crew?: CrewSummary }> {
     const { client } = connection;
     const kinds = await this.deps.service.kinds(client);
     let latest: CrewSummary | undefined;
@@ -293,7 +295,7 @@ export class DevLoop {
       const agents = await listKind(client, agentKind, namespace);
       return { crew: latest, agents: agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew).map(toAgent) };
     };
-    const title = `${crew} in ${namespace}`;
+    const title = `Deploying crew ${where.crew} to Moot ${where.moot}`;
     const outcome = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (progress, token) => {
       const stop = new AbortController();
       token.onCancellationRequested(() => stop.abort());
@@ -302,13 +304,14 @@ export class DevLoop {
     return { ...outcome, crew: latest };
   }
 
-  private async report(entry: Deployable, namespace: string, result: WaitOutcome & { crew?: CrewSummary }, redeploy: boolean): Promise<void> {
-    const where = `${entry.crewName} in ${namespace}`;
-    if (result.outcome !== 'ready' || !result.crew) return notReady(where, result);
+  private async report(entry: Deployable, where: Place, result: WaitOutcome & { crew?: CrewSummary }, redeploy: boolean): Promise<void> {
+    const reached = result.outcome === 'ready' || result.outcome === 'settled';
+    if (!reached || !result.crew) return notReady(`Crew ${where.crew} in Moot ${where.moot}`, result);
     const crew = result.crew;
     await this.deps.revealLive(crew);
-    const text = redeploy ? `${where} is redeployed and ready.` : `${where} is ready.`;
-    const actions = redeploy ? [REASK, RERUN] : [ASK, RUN];
+    const text = `Crew ${where.crew} ${redeploy ? 'redeployed' : 'deployed'} to Moot ${where.moot}: ${endedLine(result.message)}`;
+    const offers = redeploy ? [REASK, RERUN] : [ASK, RUN];
+    const actions = result.outcome === 'ready' ? offers : [];
     void vscode.window.showInformationMessage(text, ...actions).then((choice) => this.follow(choice, entry, crew));
   }
 
@@ -327,6 +330,26 @@ export class DevLoop {
       void showError(err);
     }
   }
+}
+
+/** The crew and Moot a deploy names, each by the name people read with the Kubernetes name beside it when they differ. */
+interface Place {
+  crew: string;
+  moot: string;
+}
+
+async function placeOf(connection: Connection, entry: Deployable, namespace: string): Promise<Place> {
+  const title = crewTitle({ entry });
+  return { crew: title === entry.crewName ? title : `${title} (${entry.crewName})`, moot: await mootNameIn(connection, namespace) };
+}
+
+/** Where a deploy ended, in words: every agent ready, or how many are ready and what the rest wait on. */
+export function endedLine(message: string): string {
+  const m = /^(\d+) of (\d+) agents ready(?:; (.*))?$/.exec(message);
+  if (!m) return message;
+  const [, ready, expected, pending] = m;
+  if (!pending) return Number(expected) === 1 ? '1 agent ready' : `${expected} agents ready`;
+  return ready === '0' ? pending : `${ready} of ${expected} agents ready; ${pending}`;
 }
 
 function notReady(where: string, result: WaitOutcome): void {

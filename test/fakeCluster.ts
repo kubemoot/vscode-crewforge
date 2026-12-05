@@ -41,6 +41,10 @@ export class FakeCluster implements KubeTransport {
   objects: Manifest[] = [];
   /** Namespaces that exist; reading any other answers 404. */
   namespaces = new Set<string>();
+  /** Labels a namespace carries, by name. */
+  /** True for a Kubemoot older than the Moot resource: discovery does not list it. */
+  noMoots = false;
+  namespaceLabels = new Map<string, Record<string, string>>();
   /** Paths that answer with this error instead. */
   failures = new Map<string, Error>();
   /** Other GET paths and the body each answers with, such as a service proxy path. */
@@ -95,11 +99,11 @@ export class FakeCluster implements KubeTransport {
   }
 
   private get(path: string): unknown {
-    if (path === GROUP) return { resources: discovery() };
+    if (path === GROUP) return { resources: discovery().filter((r) => !(this.noMoots && r.kind === 'Moot')) };
     const namespace = /^\/api\/v1\/namespaces\/([^/]+)$/.exec(path)?.[1];
     if (namespace) {
       if (!this.namespaces.has(namespace)) throw new KubeError(`namespaces "${namespace}" not found`, 404);
-      return { metadata: { name: namespace } };
+      return { metadata: { name: namespace, labels: this.namespaceLabels.get(namespace) } };
     }
     const configMaps = /^\/api\/v1\/namespaces\/([^/]+)\/configmaps\?labelSelector=(.*)$/.exec(path);
     if (configMaps) return { items: this.labeled('ConfigMap', configMaps[1], decodeURIComponent(configMaps[2])) };

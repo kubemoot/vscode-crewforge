@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { ObjectRef } from '../views/crewDetailsTree';
 import { dashboardBase, namespaceScope, type Connection } from '../connection';
-import { checkName } from '../k8s/paths';
+import { checkName, NAMES_URL } from '../k8s/paths';
 import { ConnectionStatus, showConnectionInfo } from '../connectionInfo';
 import type { CrewDetails } from '../crew/details';
 import { crewTitle } from '../crew/displayName';
@@ -58,7 +58,8 @@ export interface DashboardParts {
 }
 
 /** How often each page reads again while it is visible. */
-export const REFRESH = { crew: 10_000, overview: 15_000, fitnessRunning: 3_000 } as const;
+/** How often a page reads again: `starting` while the Moot is not Ready yet, so it turns Ready on its own the moment the operator says so. */
+export const REFRESH = { crew: 10_000, overview: 15_000, fitnessRunning: 3_000, starting: 3_000 } as const;
 
 /** Opens the crew dashboard, the Crews Overview, and the fitness dashboard, and keeps the connection status bar item. */
 export class Dashboards implements vscode.Disposable {
@@ -371,6 +372,7 @@ class CrewDashboard implements PageModel {
   }
 
   readonly actions: PageModel['actions'] = {
+    logs: openLogs,
     deploy: () => run('crewforge.deployToNamespace', this.sourceNode),
     redeploy: () => run('crewforge.redeploy', this.sourceNode),
     revision: () => run('crewforge.deployRevision', this.deploymentNode),
@@ -409,6 +411,11 @@ class CrewDashboard implements PageModel {
 
 async function selectContext(): Promise<void> {
   await vscode.commands.executeCommand(SELECT_CONTEXT.command);
+}
+
+/** The Logs buttons of a Runtime tab: opens the container's log as a read-only document. */
+async function openLogs(arg?: string): Promise<void> {
+  if (arg) await vscode.commands.executeCommand('crewforge.openPodLogs', arg);
 }
 
 async function runCommand(c: vscode.Command): Promise<void> {
@@ -458,6 +465,7 @@ class ObjectDashboard implements PageModel {
   }
 
   readonly actions: PageModel['actions'] = {
+    logs: openLogs,
     editSource: async () => {
       const at = this.view?.located?.find((l) => l.file);
       if (at?.file) await runCommand(openAt(at.file, at.line));
@@ -504,7 +512,8 @@ class MootDashboard implements PageModel {
   }
 
   refreshMs(): number {
-    return REFRESH.crew;
+    const v = this.view;
+    return v && !v.error && !v.summary?.ready ? REFRESH.starting : REFRESH.crew;
   }
 
   private get node(): { kind: 'namespace'; group: { namespace: string; crews: CrewSummary[]; moot?: MootSummary } } | undefined {
@@ -523,6 +532,10 @@ class MootDashboard implements PageModel {
     signOut: () => runCommand({ command: 'crewforge.signOut', title: '' }),
     delete: () => run('crewforge.deleteMoot', this.node),
     ...this.state.actions,
+    logs: openLogs,
+    learnNames: async () => {
+      await vscode.env.openExternal(vscode.Uri.parse(NAMES_URL));
+    },
     openCrew: async (arg) => {
       const crew = this.view?.crews.find((c) => `${c.namespace}/${c.name}` === arg);
       if (crew) this.dashboards.openCrew({ kind: 'crew', crew });

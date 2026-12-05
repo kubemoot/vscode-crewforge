@@ -81,7 +81,7 @@ describe('Moot wording', () => {
 
   it('keeps "namespace" out of every user-facing string in the source', () => {
     const offenders = literals
-      .filter((l) => saysNamespace(l.text) && !(KIND_NAMED.has(l.file) && l.text === 'Namespace'))
+      .filter((l) => saysNamespace(l.text) && !(KIND_NAMED.has(l.file) && l.text === 'Namespace') && !(l.file === 'src/dashboard/runtime.ts' && l.text === 'NAMESPACE'))
       .map((l) => `${l.file}:${l.line}: ${l.text.slice(0, 90)}`);
     expect(offenders).toEqual([]);
   });

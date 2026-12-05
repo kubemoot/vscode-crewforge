@@ -79,7 +79,6 @@ export const SOURCE_ACTIONS: ObjectActions = {
   rows: '^source-(helm|bundle)',
   actions: [
     { command: 'crewforge.deployToNamespace', label: DEPLOY_TO_MOOT, primary: true, page: 'deploy' },
-    { command: 'crewforge.askSource', label: ASK, primary: true, enabledOn: DEPLOYED, page: 'ask' },
     { command: 'crewforge.redeploy', label: REDEPLOY, enabledOn: DEPLOYED, page: 'redeploy' },
     { command: 'crewforge.runFitness', label: RUN_FITNESS, enabledOn: `${DEPLOYED}(-changed)?$`, page: 'fitness' },
     { command: 'crewforge.lintCrew', label: 'Lint', page: 'lint' },

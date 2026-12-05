@@ -1,4 +1,5 @@
 import { mootPath, MOOTS_CLUSTER_PATH, MOOTS_PATH } from './paths';
+import { discoverKinds } from '../source/live';
 import { KubeError, type KubeTransport } from './request';
 
 /** The parts of a Moot CrewForge reads: where its door is, how it signs people in, and how it stands. */
@@ -198,4 +199,16 @@ export async function listMoots(api: KubeTransport, namespaces: string[]): Promi
 export function mootState(moot: MootSummary): string {
   if (moot.ready) return 'Ready';
   return moot.doorAddress ? 'Not ready' : 'Starting';
+}
+
+/** What to say when the cluster's Kubemoot has no Moot resource type. */
+export const NO_MOOTS = "This cluster's Kubemoot has no Moots; Moots need Kubemoot 0.98 or later.";
+
+/** Whether the cluster's Kubemoot serves the Moot resource type, by API discovery; true when discovery cannot say. */
+export async function mootsServed(api: KubeTransport): Promise<boolean> {
+  try {
+    return (await discoverKinds(api)).has('Moot');
+  } catch {
+    return true;
+  }
 }

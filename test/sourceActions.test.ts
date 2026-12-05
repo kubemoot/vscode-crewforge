@@ -355,6 +355,8 @@ describe('SourceActions.rename', () => {
     const { actions, sources } = actionsWith(() => []);
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
+    expect(recorded.inputOffers).toEqual(['test']);
+    expect(recorded.inputSelections).toEqual([[0, 4]]);
     const moved = path.join(work, 'lab');
     expect(fs.existsSync(moved)).toBe(true);
     expect(crewOf(objectsIn(moved))?.metadata.name).toBe('lab');

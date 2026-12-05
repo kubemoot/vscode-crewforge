@@ -9,6 +9,7 @@ import { toolDocument, type ToolCatalog } from '../crew/toolCatalog';
 import type { CrewSummary } from '../k8s/crews';
 import type { DetailNode, ObjectRef } from './crewDetailsTree';
 import { errorText } from './errors';
+import { LOG_TAIL_LINES, logsPath } from '../dashboard/runtime';
 
 export const LIVE_SCHEME = 'crewforge-live';
 
@@ -17,7 +18,8 @@ export const LIVE_SCHEME = 'crewforge-live';
  * raw with all the server's metadata, or a crew's Crew, Agents, PromptModules, and
  * Skills together.
  */
-export type LiveTarget = { kind: 'object'; ref: ObjectRef; raw?: boolean } | { kind: 'bundle'; namespace: string; crew: string } | { kind: 'text'; path: string; text: string; language: string };
+export type LiveTarget = { kind: 'object'; ref: ObjectRef; raw?: boolean } | { kind: 'bundle'; namespace: string; crew: string } | { kind: 'text'; path: string; text: string; language: string }
+  | { kind: 'logs'; namespace: string; pod: string; container: string; previous?: boolean };
 
 /** The Flux kinds a crew's Deployment section can name, and where the API server serves them. */
 const FLUX_PATHS: Record<string, string> = {
@@ -42,9 +44,21 @@ export function liveUri(target: LiveTarget): vscode.Uri {
 function documentPath(target: LiveTarget): string {
   if (target.kind === 'bundle') return `/${target.namespace}/${target.crew}.bundle.yaml`;
   if (target.kind === 'text') return target.path;
+  if (target.kind === 'logs') return `/${target.namespace}/Pod/${target.pod}/${target.container}${target.previous ? '.previous' : ''}.log`;
   const { namespace, kind, name } = target.ref;
   const raw = target.raw ? '.raw' : '';
   return `/${namespace || 'cluster'}/${kind}/${name}${raw}.yaml`;
+}
+
+/** Runs a read from the cluster under a progress notification that shows at once and ends when the read does. */
+export function reading<T>(title: string, task: () => Thenable<T>): Thenable<T> {
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, () => task());
+}
+
+/** The language a live document is shown in. */
+function documentLanguage(target: LiveTarget): string {
+  if (target.kind === 'text') return target.language;
+  return target.kind === 'logs' ? 'log' : 'yaml';
 }
 
 /**
@@ -81,13 +95,23 @@ export class LiveDocuments implements vscode.TextDocumentContentProvider {
     const uri = liveUri(target);
     this.targets.set(uri.toString(), target);
     this.changed.fire(uri);
-    const document = await vscode.workspace.openTextDocument(uri);
-    await vscode.languages.setTextDocumentLanguage(document, target.kind === 'text' ? target.language : 'yaml');
+    // The read happens as the document opens, so the progress shows at once and ends with the read.
+    const document = await reading(`Reading ${uri.path.split('/').pop()} from the cluster`, () => vscode.workspace.openTextDocument(uri));
+    await vscode.languages.setTextDocumentLanguage(document, documentLanguage(target));
     await vscode.window.showTextDocument(document, { preview: true });
+  }
+
+  /** The last lines of a container's log as the cluster holds them now; an empty log says so. */
+  private async logs(target: Extract<LiveTarget, { kind: 'logs' }>): Promise<string> {
+    const { client } = this.connectTo();
+    const text = await client.request('GET', logsPath(target));
+    const which = `${target.namespace}/${target.pod}/${target.container}${target.previous ? ' (the run before the last restart)' : ''}`;
+    return `# The last ${LOG_TAIL_LINES} lines of the log of ${which}. Open it again for the log now.\n${text.trim() ? text : '# The container has written no log.\n'}`;
   }
 
   private async render(target: LiveTarget): Promise<string> {
     if (target.kind === 'text') return target.text;
+    if (target.kind === 'logs') return this.logs(target);
     const { client } = this.connectTo();
     const format = this.format();
     const kinds = await discoverKinds(client);
@@ -107,7 +131,8 @@ export async function showToolDetails(documents: Pick<LiveDocuments, 'show'>, no
   const member = node as DetailNode | undefined;
   if (member?.kind !== 'member' || !member.view.tool) return;
   const { info } = member.view.tool;
-  const catalog = member.view.tool.catalog ?? (await catalogOf?.(member.crew));
+  const known = member.view.tool.catalog;
+  const catalog = known ?? (catalogOf ? await reading(`Reading the tools of ${member.crew.name} from its gateway`, () => catalogOf(member.crew)) : undefined);
   const { namespace, name } = member.crew;
   await documents.show({ kind: 'text', path: `/${namespace}/${name}/tools/${encodeURIComponent(info.name)}.md`, text: toolDocument(info, catalog), language: 'markdown' });
 }

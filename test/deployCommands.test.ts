@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { loadAll } from 'js-yaml';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DeployCommands } from '../src/deploy/commands';
@@ -13,7 +14,7 @@ import type { SourceTreeProvider } from '../src/views/sourceTree';
 import { FakeCluster, mootFor, obj } from './fakeCluster';
 import { recorded, resetFake } from './vscodeFake';
 
-const chart: CrewSource = { kind: 'helm', root: '/w/demo-crew', label: 'demo-crew' };
+const chart: CrewSource = { kind: 'helm', root: path.join(__dirname, 'fixtures', 'sources', 'charts', 'demo-crew'), label: 'demo-crew' };
 const bundle: CrewSource = { kind: 'bundle', root: '/w/demo/crew', label: 'crew' };
 const entry = (source: CrewSource, crewName: string | undefined = 'demo'): SourceEntry => ({ source, identity: { id: `local:${source.label}` }, crewName });
 
@@ -30,7 +31,7 @@ let failTools: boolean;
 
 const exec: Exec = async (command, args, options) => {
   ran.push({ command, args, options });
-  if (command === 'git') return { code: 128, stdout: '', stderr: '' };
+  if (command === 'git') return args[0] === 'tag' ? { code: 0, stdout: 'v0.9.0\nv1.2.3\n', stderr: '' } : { code: 128, stdout: '', stderr: '' };
   return failTools ? { code: 1, stdout: '', stderr: 'tool broke' } : { code: 0, stdout: `${command} done`, stderr: '' };
 };
 
@@ -76,7 +77,7 @@ describe('deploySource', () => {
     recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
     recorded.warningAnswers.push('Deploy');
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
-    expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', '/w/demo-crew', '--namespace', 'team-a']);
+    expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', expect.stringMatching(/crewforge-stamp-.*demo-crew$/), '--namespace', 'team-a']);
     expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab)']);
     expect(recorded.said[0]).toBe('Deploying demo in team-a via helm: done. The operator reconciles it now.');
     expect(recorded.output).toEqual(['> Deploying demo in team-a via helm', 'helm done']);
@@ -195,7 +196,7 @@ describe('applyResource and removeDeployment', () => {
     recorded.warningAnswers.push('Remove', undefined);
     await commands().removeDeployment(deploymentNode('helm', { release: 'rel' }));
     expect(tools('helm')[0].args.slice(2, 4)).toEqual(['uninstall', 'rel']);
-    expect(recorded.warnings[0]).toContain('the Moot stays');
+    expect(recorded.warnings[0]).toContain('team-a stays, since no Moot owns it');
     await commands().removeDeployment(deploymentNode('bundle', { linked: false }));
     expect(recorded.warnings[1]).toContain('does not name this source');
     expect(tools('kubectl')).toHaveLength(0);
@@ -204,11 +205,21 @@ describe('applyResource and removeDeployment', () => {
     await commands().removeDeployment({ kind: 'message', text: 'x' });
   });
 
-  it('warns that a crew managing its namespace takes the namespace with it', async () => {
-    recorded.warningAnswers.push(undefined);
-    const crew = { name: 'demo', namespace: 'team-a', ready: true, phase: 'Ready', annotations: { 'kubemoot.ai/manage-namespace': 'true' } };
-    await commands().removeDeployment(deploymentNode('helm', { crew }));
-    expect(recorded.warnings[0]).toContain('the operator deletes team-a and everything in it too');
+  it('says the namespace is deleted only when a Moot owns it, by its managed-by and moot labels', async () => {
+    recorded.warningAnswers.push(undefined, undefined, undefined, undefined);
+    cluster.namespaces.add('team-a');
+    cluster.namespaceLabels.set('team-a', { 'app.kubernetes.io/managed-by': 'kubemoot', 'kubemoot.ai/moot': 'team-a' });
+    await commands().removeDeployment(deploymentNode('helm'));
+    expect(recorded.warnings[0]).toContain('a Moot owns team-a, so the operator deletes team-a and everything in it too');
+    cluster.namespaceLabels.set('team-a', { 'app.kubernetes.io/managed-by': 'kubemoot' });
+    await commands().removeDeployment(deploymentNode('helm'));
+    expect(recorded.warnings[1]).toContain('team-a stays, since no Moot owns it');
+    cluster.namespaceLabels.set('team-a', { 'kubemoot.ai/moot': 'team-a' });
+    await commands().removeDeployment(deploymentNode('helm'));
+    expect(recorded.warnings[2]).toContain('stays');
+    cluster.namespaces.delete('team-a');
+    await commands().removeDeployment(deploymentNode('helm'));
+    expect(recorded.warnings[3]).toContain('stays');
   });
 });
 
@@ -225,7 +236,7 @@ describe('removeUnsourced', () => {
     recorded.warningAnswers.push('Remove');
     await commands().removeUnsourced(live('helm', { release: 'lab' }), []);
     expect(recorded.warnings[0]).toBe(
-      "Remove the crew demo from team-a? CrewForge runs helm uninstall lab, which deletes what the release installed. Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them; the Moot stays.",
+      "Remove the crew demo from team-a? CrewForge runs helm uninstall lab, which deletes what the release installed. Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them; team-a stays, since no Moot owns it.",
     );
     expect(tools('helm')[0].args.slice(2)).toEqual(['uninstall', 'lab', '--namespace', 'team-a']);
     expect(changes).toBe(1);
@@ -249,7 +260,7 @@ describe('removeUnsourced', () => {
     recorded.warningAnswers.push(undefined);
     await commands().removeUnsourced(live('bundle'), [obj('Crew', 'demo', 'team-a')]);
     await commands().removeUnsourced(live('flux'), []);
-    expect(cluster.calls).toEqual([]);
+    expect(cluster.calls.filter((c) => c.method !== 'GET' || !c.path.startsWith('/api/v1/namespaces/team-a'))).toEqual([]);
     expect(recorded.info[0]).toContain('Flux manages demo');
   });
 });
@@ -257,6 +268,7 @@ describe('removeUnsourced', () => {
 describe('nameProblem', () => {
   it('accepts a DNS label and explains anything else', () => {
     expect(nameProblem('namespace', ' otters-demo ')).toBeUndefined();
-    expect(nameProblem('namespace', 'Otters')).toBe('namespace "Otters" is not a valid Kubernetes name');
+    expect(nameProblem('namespace', 'Otters')).toBe('namespace "Otters" is not a valid Kubernetes name: use lowercase letters, digits and hyphens, start and end with a letter or digit, at most 63 characters.');
+    expect(nameProblem('namespace', 'Otters')).not.toContain('\n');
   });
 });

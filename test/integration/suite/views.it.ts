@@ -202,7 +202,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const source = await sourceNode(api, 'demo/crew');
     const item = api.sources.getTreeItem(source);
     assert.equal(item.label, 'demo');
-    await until('the source to say it changed since its deploy', () => api.sources.getTreeItem(source).description === 'Changed' || undefined, () => api.sources.getTreeItem(source).description);
+    await until('the source to say it differs from its Moot', () => String(api.sources.getTreeItem(source).description).startsWith('Differs from ') || undefined, () => api.sources.getTreeItem(source).description);
     const children = await api.sources.getChildren(source);
     assert.ok(children.some((n) => n.kind === 'deployment' && n.deployment.namespace === 'somewhere'), children.map((n) => n.kind).join(', '));
   });
