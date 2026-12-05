@@ -55,7 +55,11 @@ function entryData(zip: Buffer, e: CentralEntry): Buffer {
   if (e.offset + LOCAL_FIXED > zip.length || zip.readUInt32LE(e.offset) !== LOCAL_SIGNATURE) throw new Error('The memory export zip is damaged.');
   const start = e.offset + LOCAL_FIXED + zip.readUInt16LE(e.offset + 26) + zip.readUInt16LE(e.offset + 28);
   const raw = zip.subarray(start, start + e.compressedSize);
-  if (e.method === 0) return raw;
+  if (e.method === 0) {
+    // A stored entry is read as it lies in the file, whatever its header says its size is.
+    if (raw.length > ZIP_LIMITS.entryBytes) throw new Error(`The file ${e.name} in the memory export is too large.`);
+    return raw;
+  }
   if (e.method === 8) return zlib.inflateRawSync(raw, { maxOutputLength: ZIP_LIMITS.entryBytes });
   throw new Error(`The file ${e.name} in the memory export uses an unsupported zip method (${e.method}).`);
 }

@@ -64,11 +64,12 @@ describe('the fact helpers of the memory inspector', () => {
     const sent: unknown[] = [];
     const answer = (allowed: unknown) => ({ request: async (_m: string, _p: string, body: unknown) => (sent.push(body), JSON.stringify({ status: { allowed } })) }) as never;
     expect(await mayChange(answer(true), 'ns', 'demo', 'crew')).toBe(true);
-    expect(await mayChange(answer(false), 'ns', 'demo', 'moot')).toBe(false);
+    expect(await mayChange(answer(false), 'ns', 'demo', 'moot', 'lab')).toBe(false);
+    expect(await mayChange(answer(true), 'ns', 'demo', 'moot')).toBeUndefined();
     expect(await mayChange(answer('maybe'), 'ns', 'demo', 'crew')).toBeUndefined();
     expect(sent.map((s) => (s as { spec: { resourceAttributes: object } }).spec.resourceAttributes)).toEqual([
       { namespace: 'ns', verb: 'update', group: 'kubemoot.ai', resource: 'crews', name: 'demo' },
-      { namespace: 'ns', verb: 'update', group: 'kubemoot.ai', resource: 'moots', name: 'moot' },
+      { verb: 'update', group: 'kubemoot.ai', resource: 'moots', name: 'lab' },
       { namespace: 'ns', verb: 'update', group: 'kubemoot.ai', resource: 'crews', name: 'demo' },
     ]);
     expect(await mayChange({ request: async () => Promise.reject(new Error('no')) } as never, 'ns', 'demo', 'crew')).toBeUndefined();
@@ -269,7 +270,7 @@ describe('the memory inspector page', () => {
     expect(changes).toEqual([]);
     expect(forms).toEqual([]);
     const moot = page('moot');
-    expect(await moot.render()).toContain('it needs update on the Moot in crew-demo.');
+    expect(await moot.render()).toContain('it needs update on the Moot lab.');
   });
 
   it('does not grey a button when the cluster does not answer, and greys one fact the operator cannot name', async () => {
@@ -373,13 +374,62 @@ describe('the memory inspector page', () => {
   });
 
   it('names the Moot export file apart from the crew one, and says whose memory was saved', async () => {
-    expect(exportFileName('demo', 'moot')).toBe('demo-moot-memory-ompi.zip');
+    expect(exportFileName('lab', 'moot')).toBe('lab-moot-memory-ompi.zip');
     const p = page('moot');
     await p.render();
     recorded.openDialog = [Uri.file(dir)];
     await p.actions.exportZip();
-    expect(fs.readdirSync(dir)).toEqual(['demo-moot-memory-ompi.zip']);
+    expect(fs.readdirSync(dir)).toEqual(['lab-moot-memory-ompi.zip']);
     expect(recorded.said.at(-1)).toContain('Saved the memory export of the Moot lab, which every crew in it shares to');
+  });
+
+  it('shows no token from an operator word or a failure, in the banner or in a notification', async () => {
+    const leaky = new MemoryError('refused: Authorization: Bearer abc.def and token=hunter2');
+    const html = await new MemoryDashboard(crew, () => ({ ...connect(), relay: { read: async () => Promise.reject(leaky) } as never })).render();
+    expect(html).not.toContain('hunter2');
+    expect(html).toContain('[redacted]');
+    const p = page();
+    await p.render();
+    failure = new MemoryError('no: token=hunter2');
+    recorded.warningAnswers.push('Delete');
+    await p.actions.deleteFact(factArg(facts[0]));
+    expect(recorded.errors.at(-1)).toBe('CrewForge: no: token=[redacted]');
+  });
+
+  it('says which crew read the Moot memory when that crew is refused', async () => {
+    const refused = new MemoryError('Reading the memory needs get on the Crew demo.', 403);
+    const moot = new MemoryDashboard(crew, () => ({ ...connect(), relay: { read: async () => Promise.reject(refused) } as never }), 'moot', { mootName: 'lab' });
+    expect(await moot.render()).toContain("The Moot&#39;s memory is read through crew demo.");
+    const crewPage = new MemoryDashboard(crew, () => ({ ...connect(), relay: { read: async () => Promise.reject(refused) } as never }));
+    expect(await crewPage.render()).not.toContain('read through crew');
+    const other = new MemoryDashboard(crew, () => ({ ...connect(), relay: { read: async () => Promise.reject(new MemoryError('down', 503)) } as never }), 'moot', { mootName: 'lab' });
+    expect(await other.render()).not.toContain('read through crew');
+  });
+
+  it('puts every destructive action behind the read-only check and a confirmation, and sends nothing before the person says yes', async () => {
+    const destructive: [string, (p: MemoryDashboard) => Promise<unknown>, () => void][] = [
+      ['editFact', (p) => p.actions.editFact(factArg(facts[1])), () => (formAnswer = () => ({ text: 'new text' }))],
+      ['deleteFact', (p) => p.actions.deleteFact(factArg(facts[1])), () => undefined],
+      ['clearAll', (p) => p.actions.clearAll(), () => recorded.inputs.push('nope')],
+      ['importZip', (p) => p.actions.importZip(), () => (recorded.openDialog = [Uri.file(path.join(dir, 'mem.zip'))])],
+    ];
+    fs.writeFileSync(path.join(dir, 'mem.zip'), exportZip());
+    for (const [name, press, prepare] of destructive) {
+      recorded.warnings = [];
+      allowed = false;
+      const readOnly = page();
+      await readOnly.render();
+      prepare();
+      await press(readOnly);
+      expect(changes, `${name} read-only`).toEqual([]);
+      expect(recorded.warnings, `${name} read-only asks nothing`).toEqual([]);
+      allowed = true;
+      const open = page();
+      await open.render();
+      prepare();
+      await press(open);
+      expect(changes, `${name} unconfirmed`).toEqual([]);
+    }
   });
 
   it('checks the new text of a fact', () => {

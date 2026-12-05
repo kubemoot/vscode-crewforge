@@ -186,7 +186,12 @@ export class Dashboards implements vscode.Disposable {
   /** The memory page of a Moot: what its crews share. Nothing opens for a Moot with no crew. */
   async openMootMemory(node: Extract<CrewNode, { kind: 'namespace' }>): Promise<PagePanel | undefined> {
     const crew = node.group.crews[0];
-    return crew && this.memoryPage(crew, 'moot', node.group.moot?.name ?? node.group.namespace);
+    const name = node.group.moot?.name ?? node.group.namespace;
+    if (!crew) {
+      void vscode.window.showInformationMessage(`The Moot ${name} has no crews yet. Its memory is read through a crew: create or deploy one first.`);
+      return undefined;
+    }
+    return this.memoryPage(crew, 'moot', name);
   }
 
   /** Opens the memory page of the row and runs one of its buttons, as the right-click Export Memory and Import Memory do. */

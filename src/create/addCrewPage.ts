@@ -6,6 +6,7 @@ import { crewNameProblem, deriveCrewName, displayNameProblem, MAX_CREW_NAME } fr
 import { badge, button, escape, heading, note } from '../dashboard/html';
 import type { PageModel } from '../dashboard/pagePanel';
 import { NAMES_URL } from '../k8s/paths';
+import { redact } from '../redact';
 import type { CrewSource } from '../source/discover';
 import type { Exec } from '../source/render';
 import type { SourceNode } from '../views/sourceTree';
@@ -265,7 +266,7 @@ export class AddCrewPage implements PageModel {
       const name = this.state.name.trim();
       const displayName = this.state.display.trim() || name;
       const created = await scaffoldCrew(this.deps.exec, { name, displayName, parent, members: 1 }, this.deps.connection());
-      if (created.warnings) void vscode.window.showWarningMessage(created.warnings);
+      if (created.warnings) void vscode.window.showWarningMessage(redact(created.warnings));
       await this.deps.memory?.update(LAST_FOLDER_KEY, parent);
       await this.deps.list.add([created.root]);
       await (this.created ?? this.deps.created)?.(created.root);

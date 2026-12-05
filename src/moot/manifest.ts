@@ -1,4 +1,4 @@
-import { nameProblem } from '../k8s/paths';
+import { mootNameProblem } from '../k8s/paths';
 import type { MootObject } from '../k8s/moot';
 import { dumpYaml, isKubemoot, KUBEMOOT_GROUP, parseManifests, type Manifest, type YamlFormat } from '../source/manifests';
 import { normalizeForDiff } from '../source/normalize';
@@ -51,7 +51,7 @@ export function mootProblem(text: string): { problem: string } | { moot: Manifes
   if (found.length > 1 || manifests.length > 1) return { problem: 'The file holds more than one object. Apply a Moot from a file that holds only it.' };
   const [moot] = found;
   if (moot.metadata.namespace) return { problem: 'A Moot is cluster scoped: remove metadata.namespace. The operator sets the Moot up.' };
-  const bad = nameProblem('Moot name', moot.metadata.name);
+  const bad = mootNameProblem(moot.metadata.name);
   return bad ? { problem: bad } : { moot };
 }
 

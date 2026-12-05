@@ -1,3 +1,5 @@
+import { redact } from '../redact';
+
 /** A sign-in failure said in words a person can act on. It never carries a token, a code or a response body. */
 export class OidcError extends Error {
   constructor(
@@ -21,13 +23,7 @@ export class SignInRequiredError extends Error {
   }
 }
 
-const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]*/g;
-const SECRET_PARAM = /\b(code|state|id_token|refresh_token|access_token|code_verifier)=[^\s&"']+/gi;
-
-/** Removes anything token-shaped from text that may be shown or logged. */
-export function redact(text: string): string {
-  return text.replaceAll(JWT, '[token]').replaceAll(SECRET_PARAM, '$1=[removed]');
-}
+export { redact };
 
 /**
  * Turns any failure of the sign-in protocol into a message that names what went wrong and

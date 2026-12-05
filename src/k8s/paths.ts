@@ -16,6 +16,11 @@ export const NAMES_URL = 'https://kubernetes.io/docs/concepts/overview/working-w
 /** The rule for a name, in one line. */
 export const NAME_RULE = 'use lowercase letters, digits and hyphens, start and end with a letter or digit, at most 63 characters';
 
+/** What is wrong with a Moot's name (surrounding space is ignored), or undefined: the one check every place that takes a Moot name uses. */
+export function mootNameProblem(name: string): string | undefined {
+  return nameProblem('Moot name', name.trim());
+}
+
 /** Why value is not a valid Kubernetes name, or undefined when it is; for input validation. The message states the rule in one line. */
 export function nameProblem(kind: string, value: string): string | undefined {
   try {

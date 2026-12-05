@@ -58,6 +58,7 @@ describe('the generic form page', () => {
     send('extras:y', 'true');
     send('extras:x', 'false');
     send('nope', 'x');
+    send('extras:zzz', 'true');
     page.field('not json');
     page.field(JSON.stringify({ field: 1, value: 'x' }));
     expect(page.answers).toMatchObject({ kind: 'b', extras: ['y'] });
