@@ -21,7 +21,7 @@ export type SourceNode =
   | { kind: 'fitness'; entry: SourceEntry; deployment: Deployment }
   | { kind: 'run'; entry: SourceEntry; deployment: Deployment; run: FitnessRun }
   | { kind: 'declSection'; entry: SourceEntry; section: DeclaredSection; items: DeclaredItem[] }
-  | { kind: 'declared'; entry: SourceEntry; item: DeclaredItem }
+  | { kind: 'declared'; entry: SourceEntry; item: DeclaredItem; /** Which of several objects of one kind and name in one file this is; 0 for the first. */ occurrence?: number }
   | MessageNode;
 
 export type DeploymentNode = Extract<SourceNode, { kind: 'deployment' }>;
@@ -133,7 +133,7 @@ export class SourceTreeProvider implements vscode.TreeDataProvider<SourceNode> {
     if (node.kind === 'source') return this.loadSource(node.entry);
     if (node.kind === 'deployment') return deploymentChildren(node);
     if (node.kind === 'fitness') return this.loadRuns(node);
-    if (node.kind === 'declSection') return node.items.map((item) => ({ kind: 'declared', entry: node.entry, item }));
+    if (node.kind === 'declSection') return node.items.map((item, i) => ({ kind: 'declared', entry: node.entry, item, occurrence: occurrenceOf(node.items, i) }));
     return [];
   }
 
@@ -358,7 +358,7 @@ function declaredItem(node: Extract<SourceNode, { kind: 'declared' }>): vscode.T
   const declared = node.item;
   const root = node.entry.source.root;
   const item = new vscode.TreeItem(declared.label, vscode.TreeItemCollapsibleState.None);
-  item.id = declaredId(root, declared);
+  item.id = declaredId(root, declared, node.occurrence);
   item.description = declared.status;
   item.tooltip = rowTip(declared.tooltip);
   item.iconPath = new vscode.ThemeIcon(declared.icon, declared.warn ? new vscode.ThemeColor('list.warningForeground') : undefined);
@@ -368,10 +368,17 @@ function declaredItem(node: Extract<SourceNode, { kind: 'declared' }>): vscode.T
   return item;
 }
 
-/** A declared row's id: its source, what it is (kind and name), and where it starts, so two objects of one file never share one. */
-export function declaredId(root: string, declared: DeclaredItem): string {
+/** How many objects before `index` share its file, kind and name: the number that tells two of them apart. */
+export function occurrenceOf(items: DeclaredItem[], index: number): number {
+  const same = (a: DeclaredItem, b: DeclaredItem): boolean => a.file === b.file && a.object?.kind === b.object?.kind && a.object?.name === b.object?.name;
+  return items.slice(0, index).filter((other) => same(other, items[index])).length;
+}
+
+/** A declared row's id: its source, what it is (kind and name), its label and file, and which of several alike it is; never a line, which an edit moves. */
+export function declaredId(root: string, declared: DeclaredItem, occurrence = 0): string {
   const what = declared.object ? `${declared.object.kind}/${declared.object.name}` : declared.icon;
-  return `declared:${root}:${what}:${declared.label}:${declared.file ?? ''}:${declared.line}`;
+  const nth = occurrence > 0 ? `#${occurrence}` : '';
+  return `declared:${root}:${what}:${declared.label}:${declared.file ?? ''}${nth}`;
 }
 
 /** A scenario has its own menu; an object the source declares in a file can be removed from it. */

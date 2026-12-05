@@ -27,6 +27,8 @@ describe('a Moot manifest', () => {
   it('tells a person, in comments, how to add the sign-in and the pattern for its own space', () => {
     const text = mootYaml({ name: 'pilot' });
     expect(text).toContain('issuerURL');
+    expect(text).toContain('audience');
+    expect(text).toContain('caBundle');
     expect(text).toContain('namespacePattern');
     expect(parseManifests(text)[0]).toMatchObject({ spec: {} });
   });
