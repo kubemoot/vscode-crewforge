@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Ajv from 'ajv';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from '../src/connection';
 import { deleteDetail, MootCommands, type MootCommandDeps, MOOT_FILE, mootNameOf } from '../src/moot/commands';
 import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem } from '../src/moot/manifest';
@@ -114,6 +114,8 @@ describe('deleteDetail', () => {
   });
 });
 
+const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
+
 describe('MootCommands', () => {
   let dir: string;
   let api: PathTransport;
@@ -185,6 +187,46 @@ describe('MootCommands', () => {
       expect(applied()).toEqual([]);
     });
 
+    it('applies nothing when the Moot exists, says so with an Open action to its page, and leaves the Moot untouched', async () => {
+      const opened: string[] = [];
+      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      recorded.inputs.push('team-a');
+      recorded.infoAnswers.push('Open');
+      expect(await commands.newMoot()).toBeUndefined();
+      expect(applied()).toEqual([]);
+      expect(refreshed).toBe(0);
+      expect(recorded.info.at(-1)).toBe('team-a already exists on lab. Nothing was changed.');
+      await vi.waitFor(() => expect(opened).toEqual(['team-a']));
+    });
+
+    it('does not open the page of an existing Moot unless Open is chosen, and offers none without a page to open', async () => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', undefined as never));
+      recorded.inputs.push('team-a');
+      expect(await commands.newMoot()).toBeUndefined();
+      expect(applied()).toEqual([]);
+      const opened: string[] = [];
+      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
+      recorded.inputs.push('team-a');
+      recorded.infoAnswers.push(undefined);
+      await commands.newMoot();
+      await Promise.resolve();
+      expect(opened).toEqual([]);
+    });
+
+    it('names the cluster in the prompt and applies to that same cluster when the context changes while the person types', async () => {
+      let context = 'lab';
+      const conn = (name: string) => ({ source: '/k', context: name, client: api, namespace: 'team-a' }) as unknown as Connection;
+      commands = new MootCommands({ ...deps, connection: () => conn(context) });
+      recorded.inputs.push('pilot');
+      const asked = recorded.inputTitles.length;
+      const pending = commands.newMoot();
+      context = 'other';
+      expect(await pending).toBe('pilot');
+      expect(recorded.inputTitles[asked]).toMatch(/^New Moot in lab/);
+      expect(applied()[0].args.slice(0, 2)).toEqual(['--context', 'lab']);
+    });
+
     it('reports a failed kubectl with what it said, and opens no page', async () => {
       const opened: string[] = [];
       commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
@@ -200,7 +242,6 @@ describe('MootCommands', () => {
   });
 
   describe('Edit', () => {
-    const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
 
     const editing = async (spec: string) => {
       api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));

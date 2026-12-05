@@ -27,9 +27,9 @@ function pickDescription(g: NamespaceGroup): string {
 }
 
 /** Asks for the name of a Moot (a valid Kubernetes name); undefined when cancelled. */
-export async function askMootName(preset?: string): Promise<string | undefined> {
+export async function askMootName(preset?: string, context?: string): Promise<string | undefined> {
   const value = await vscode.window.showInputBox({
-    title: 'Name of the Moot',
+    title: context ? `New Moot in ${context}` : 'Name of the Moot',
     prompt: 'The name of the Moot: a valid Kubernetes name that exists on the cluster.',
     value: preset,
     // Nothing typed yet is not an error: the problem shows as the person types a name that cannot be one.

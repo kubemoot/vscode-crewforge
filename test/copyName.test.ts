@@ -25,6 +25,15 @@ describe('Copy Name', () => {
     for (const c of COPY_NAMES) expect(c.title).toMatch(/^Copy .+ Name$/);
   });
 
+  it('has menu entries that are exactly the ones its table asks for, none more and none fewer', () => {
+    const menus = manifest.contributes.menus['view/item/context'].filter((m) => m.command.startsWith('crewforge.copyName.'));
+    const expected = COPY_NAMES.flatMap((c) => [
+      ...(c.crews ? [{ command: copyNameId(c), when: `view == crewforge.crews && viewItem =~ /${c.crews}/` }] : []),
+      ...(c.sources ? [{ command: copyNameId(c), when: `view == crewforge.sources && viewItem =~ /${c.sources}/` }] : []),
+    ]);
+    expect(menus.map((m) => ({ command: m.command, when: m.when }))).toEqual(expected);
+  });
+
   it('offers exactly one, kind-specific, on each row of the Moots view', () => {
     expect(offered('crews', 'moot')).toEqual(['Copy Moot Name']);
     expect(offered('crews', 'moot-none-empty')).toEqual(['Copy Moot Name']);
