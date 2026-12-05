@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { CrewSource } from '../src/source/discover';
 import { SourceListCommands } from '../src/source/listCommands';
 import { addedOnly, ADDED_KEY, searchCrewSources, SEARCH_SKIPS, SourceList } from '../src/source/sourceList';
 import { SourceService, type SourceEntry } from '../src/source/service';
-import { recorded, resetFake, Uri, workspaceState } from './vscodeFake';
+import { recorded, resetFake, workspaceState } from './vscodeFake';
 
 const CREW = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n';
 
@@ -84,185 +84,12 @@ describe('Crew Sources loads only what was added', () => {
   });
 });
 
-describe('Add Crew', () => {
-  const found: CrewSource[] = [
-    { kind: 'helm', root: '/w/crews/alpha', label: 'alpha' },
-    { kind: 'bundle', root: '/w/crews/beta', label: 'beta' },
-  ];
-  let list: SourceList;
-  let reloaded: number;
-
-  const commands = (sources: CrewSource[] = found) => {
-    list = new SourceList(workspaceState as never);
-    reloaded = 0;
-    const find = vi.fn(async () => sources);
-    return { find, commands: new SourceListCommands({ list, find, reload: async () => (reloaded++, []) }) };
-  };
-
-  it('searches the folder the person picks, and adds the crews the person ticks', async () => {
-    const { find, commands: c } = commands();
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    recorded.quickPicks.push((items: { label: string; source: CrewSource }[]) => [items[1]]);
-    expect(await c.addExisting()).toEqual(['/w/crews/beta']);
-    expect(find).toHaveBeenCalledWith('/w/crews');
-    expect(list.roots()).toEqual(['/w/crews/beta']);
-    expect(reloaded).toBe(1);
-  });
-
-  describe('Add Crew from the workspace', () => {
-    const memory = () => {
-      const kept = new Map<string, unknown>();
-      return { kept, get: <T>(k: string) => kept.get(k) as T | undefined, update: async (k: string, v: unknown) => void kept.set(k, v) };
-    };
-    const make = (extra: Partial<ConstructorParameters<typeof SourceListCommands>[0]> = {}) => {
-      list = new SourceList(workspaceState as never);
-      return new SourceListCommands({ list, find: async (folder) => (folder === '/w' ? found : []), reload: async () => [], workspaceFolders: () => ['/w', '/w2'], ...extra });
-    };
-
-    it('offers the crews found under the workspace folders first, with Browse... last, and adds the ones ticked', async () => {
-      let shown: { label: string }[] = [];
-      recorded.quickPicks.push((items: { label: string; source?: CrewSource }[]) => ((shown = items), [items[0]]));
-      expect(await make().addExisting()).toEqual(['/w/crews/alpha']);
-      expect(shown.map((i) => i.label)).toEqual(['alpha', 'beta', '$(folder-opened) Browse...']);
-      expect(recorded.openDialogStarts).toEqual([]);
-    });
-
-    it('leaves out crews already on the list, and goes straight to the folder dialog when none is left', async () => {
-      const c = make();
-      await list.add(['/w/crews/alpha', '/w/crews/beta']);
-      recorded.openDialog = undefined as never;
-      expect(await c.addExisting()).toEqual([]);
-      expect(recorded.quickPicks).toEqual([]);
-      expect(recorded.openDialogStarts).toEqual(['/w']);
-    });
-
-    it('opens Browse... where the last folder was, remembers the folder picked, and never starts in the working folder', async () => {
-      const mem = memory();
-      mem.kept.set('crewforge.lastFolder', '/last');
-      const c = make({ memory: mem, find: async (folder) => (folder === '/w' ? found : folder === '/elsewhere' ? [{ kind: 'helm', root: '/elsewhere/x', label: 'x' }] : []) });
-      recorded.openDialog = [Uri.file('/elsewhere') as never];
-      recorded.quickPicks.push((items: { browse?: boolean }[]) => [items.at(-1)]);
-      recorded.quickPicks.push((items: unknown[]) => [items[0]]);
-      expect(await c.addExisting()).toEqual(['/elsewhere/x']);
-      expect(recorded.openDialogStarts).toEqual(['/last']);
-      expect(mem.kept.get('crewforge.lastFolder')).toBe('/elsewhere');
-    });
-
-    it('starts the dialog in the workspace root when no folder was remembered, and adds the ticked crews with the browsed ones', async () => {
-      const c = make({ find: async (folder) => (folder === '/w' ? found : folder === '/other' ? [{ kind: 'helm', root: '/other/y', label: 'y' }] : []) });
-      recorded.openDialog = [Uri.file('/other') as never];
-      recorded.quickPicks.push((items: unknown[]) => [items[0], items.at(-1)]);
-      recorded.quickPicks.push((items: unknown[]) => [items[0]]);
-      expect(await c.addExisting()).toEqual(['/w/crews/alpha', '/other/y']);
-      expect(recorded.openDialogStarts).toEqual(['/w']);
-    });
-
-    it('adds nothing when the pick is dismissed, and survives a folder that cannot be searched', async () => {
-      recorded.quickPicks.push(undefined);
-      expect(await make().addExisting()).toEqual([]);
-      const c = make({ find: async (f) => (f === '/w' ? Promise.reject(new Error('unreadable')) : found) });
-      recorded.quickPicks.push((items: unknown[]) => [items[0]]);
-      expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
-    });
-  });
-
-  it('selects the row of the crew it added, and shows nothing when the dialog or the pick is cancelled', async () => {
-    list = new SourceList(workspaceState as never);
-    const revealed: string[] = [];
-    const nodes = ['/w/crews/alpha', '/w/crews/beta'].map((root) => ({ kind: 'source', entry: { source: { root } } }));
-    const c = new SourceListCommands({ list, find: async () => found, reload: async () => nodes as never, reveal: async (n) => void revealed.push((n as never as { entry: { source: { root: string } } }).entry.source.root) });
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[1], items[0]]);
-    await c.addExisting();
-    expect(revealed).toEqual(['/w/crews/beta']);
-    recorded.openDialog = undefined as never;
-    expect(await c.addExisting()).toEqual([]);
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    recorded.quickPicks.push(undefined);
-    expect(await c.addExisting()).toEqual([]);
-    expect(revealed).toEqual(['/w/crews/beta']);
-    expect(recorded.info).toEqual([]);
-    expect(recorded.errors).toEqual([]);
-  });
-
-  it('adds without a view to reveal in, and when the list did not return the rows', async () => {
-    list = new SourceList(workspaceState as never);
-    const c = new SourceListCommands({ list, find: async () => found, reload: async () => [], reveal: async () => Promise.reject(new Error('not asked')) });
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[0]]);
-    expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
-    const none = new SourceListCommands({ list, find: async () => found, reload: async () => [], reveal: async () => Promise.reject(new Error('not asked')) });
-    recorded.quickPicks.push((items: { source: CrewSource }[]) => [items[0]]);
-    expect(await none.addExisting()).toEqual(['/w/crews/alpha']);
-  });
-
-  it('takes the folder from a picker the host sets instead of opening the dialog', async () => {
-    list = new SourceList(workspaceState as never);
-    const find = vi.fn(async () => found);
-    const pick = vi.fn(async () => [Uri.file('/w/other') as never]);
-    const c = new SourceListCommands({ list, find, reload: async () => [], pickFolder: pick });
-    recorded.openDialog = [Uri.file('/w/dialog') as never];
-    recorded.quickPicks.push((items: { label: string; source: CrewSource }[]) => [items[0]]);
-    expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
-    expect(pick).toHaveBeenCalled();
-    expect(find).toHaveBeenCalledWith('/w/other');
-  });
-
-  it('shows each crew by the name people read, its kind, and its path', async () => {
-    const { commands: c } = commands([{ kind: 'helm', root: '/w/crews/alpha', label: 'alpha', title: 'Alpha Crew' }]);
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    let shown: unknown[] = [];
-    recorded.quickPicks.push((items: unknown[]) => ((shown = items), []));
-    await c.addExisting();
-    expect(shown).toMatchObject([{ label: 'Alpha Crew', description: 'Helm chart', detail: '/w/crews/alpha' }]);
-  });
-
-  it('Add Crew asks once whether to create a crew or add an existing one, and does that', async () => {
-    const { commands: c } = commands();
-    const create = vi.fn(async () => undefined);
-    recorded.quickPicks.push((items: { pick: string }[]) => items.find((i) => i.pick === 'created'));
-    expect(await c.addCrew(create)).toBe('created');
-    expect(create).toHaveBeenCalledTimes(1);
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    recorded.quickPicks.push((items: { pick: string }[]) => items.find((i) => i.pick === 'added'), (items: { label: string; source: CrewSource }[]) => [items[0]]);
-    expect(await c.addCrew(create)).toBe('added');
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(list.roots()).toEqual(['/w/crews/alpha']);
-    recorded.quickPicks.push(undefined);
-    expect(await c.addCrew(create)).toBeUndefined();
-  });
-
-  it('offers a lone crew ticked, and says so when the folder holds none', async () => {
-    const { commands: c } = commands([found[0]]);
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    recorded.quickPicks.push((items: { picked?: boolean }[]) => (items[0].picked ? items : []));
-    expect(await c.addExisting()).toEqual(['/w/crews/alpha']);
-    const none = commands([]);
-    recorded.openDialog = [Uri.file('/w/empty') as never];
-    expect(await none.commands.addExisting()).toEqual([]);
-    expect(recorded.info.at(-1)).toContain('No crew chart or bundle of manifests found in /w/empty');
-    expect(list.roots()).toEqual(['/w/crews/alpha']);
-  });
-
-  it('adds nothing when the person cancels the folder or ticks none', async () => {
-    const { find, commands: c } = commands();
-    recorded.openDialog = undefined;
-    expect(await c.addExisting()).toEqual([]);
-    expect(find).not.toHaveBeenCalled();
-    recorded.openDialog = [Uri.file('/w/crews') as never];
-    recorded.quickPicks.push(undefined);
-    expect(await c.addExisting()).toEqual([]);
-    expect(list.roots()).toEqual([]);
-    expect(reloaded).toBe(0);
-  });
-});
-
 describe('Remove from List', () => {
   it('takes the crew source off the list, says its files are kept, and deletes nothing', async () => {
     const list = new SourceList(workspaceState as never);
     await list.add(['/w/crews/alpha', '/w/crews/beta']);
     let reloaded = 0;
-    const commands = new SourceListCommands({ list, find: async () => [], reload: async () => (reloaded++, []) });
+    const commands = new SourceListCommands({ list, reload: async () => (reloaded++, []) });
     expect(await commands.removeFromList({ kind: 'source', entry: entryAt('/w/crews/alpha') })).toBe(true);
     expect(list.roots()).toEqual(['/w/crews/beta']);
     expect(reloaded).toBe(1);
@@ -273,7 +100,7 @@ describe('Remove from List', () => {
   it('does nothing for a row that is no crew source', async () => {
     const list = new SourceList(workspaceState as never);
     await list.add(['/w/crews/alpha']);
-    const commands = new SourceListCommands({ list, find: async () => [], reload: async () => [] });
+    const commands = new SourceListCommands({ list, reload: async () => [] });
     expect(await commands.removeFromList({ kind: 'message', text: 'x' })).toBe(false);
     expect(await commands.removeFromList()).toBe(false);
     expect(list.roots()).toEqual(['/w/crews/alpha']);

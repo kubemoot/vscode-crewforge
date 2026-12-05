@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Ajv from 'ajv';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Connection } from '../src/connection';
 import { deleteDetail, MootCommands, type MootCommandDeps, mootNameOf } from '../src/moot/commands';
 import { audienceProblem, editableMootYaml, issuerProblem, mootObject, mootProblem } from '../src/moot/manifest';
@@ -148,25 +148,25 @@ describe('MootCommands', () => {
   describe('New Moot', () => {
     const applied = () => ran.filter((r) => r.command === 'kubectl');
 
-    it('says a Kubemoot without Moots has none, instead of asking for a name or showing a raw kubectl error', async () => {
+    it('says a Kubemoot without Moots has none, instead of opening the form or showing a raw kubectl error', async () => {
       api.answers['/apis/kubemoot.ai/v1alpha1'] = JSON.stringify({ resources: [{ name: 'crews', kind: 'Crew', namespaced: true }] });
-      recorded.inputs.push('pilot');
-      expect(await commands.newMoot()).toBeUndefined();
+      const forms: string[] = [];
+      commands = new MootCommands({ ...deps, openForm: (context) => void forms.push(context) });
+      await commands.newMoot();
       expect(recorded.info.at(-1)).toBe("This cluster's Kubemoot has no Moots; Moots need Kubemoot 0.98 or later.");
+      expect(forms).toEqual([]);
       expect(recorded.inputTitles).toHaveLength(0);
-      expect(applied()).toEqual([]);
     });
 
-    it('asks only for the name, applies the Moot with defaults, and opens its page, with no editor and no choice', async () => {
+    it('opens the form for the cluster, which asks only for the name; Create applies the Moot with defaults and opens its page', async () => {
       const opened: string[] = [];
-      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
-      recorded.inputs.push('pilot');
-      expect(await commands.newMoot()).toBe('pilot');
-      expect(recorded.inputTitles).toHaveLength(1);
-      expect(recorded.quickPickPlaceholders).toEqual([]);
-      expect(recorded.shownDocuments).toEqual([]);
-      expect(recorded.info).toEqual([]);
-      expect(applied()).toHaveLength(1);
+      let create: (name: string) => Promise<{ name?: string; problem?: string }> = async () => ({});
+      const forms: string[] = [];
+      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name), openForm: (context, c) => (forms.push(context), (create = c)) });
+      await commands.newMoot();
+      expect(forms).toEqual(['lab']);
+      expect(recorded.inputTitles).toHaveLength(0);
+      expect(await create(' pilot ')).toEqual({ name: 'pilot' });
       expect(applied()[0].args).toEqual(['--context', 'lab', 'apply', '--server-side', '--field-manager=crewforge', '-f', '-']);
       const [moot] = parseManifests(applied()[0].input ?? '');
       expect(moot).toMatchObject({ kind: 'Moot', metadata: { name: 'pilot' }, spec: {} });
@@ -175,75 +175,37 @@ describe('MootCommands', () => {
       expect(recorded.said.at(-1)).toContain('Applied the Moot pilot');
     });
 
-    it('works without a page to open', async () => {
-      recorded.inputs.push('pilot');
-      expect(await commands.newMoot()).toBe('pilot');
-    });
-
-    it('applies nothing and opens nothing when the person cancels the name', async () => {
-      const opened: string[] = [];
-      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
-      recorded.inputs.push(undefined as never);
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(applied()).toEqual([]);
-      expect(opened).toEqual([]);
-    });
-
-    it('refuses a name that is not a name', async () => {
-      recorded.inputs.push('Team A');
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(applied()).toEqual([]);
-    });
-
-    it('applies nothing when the Moot exists, says so with an Open action to its page, and leaves the Moot untouched', async () => {
-      const opened: string[] = [];
-      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
-      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
-      recorded.inputs.push('team-a');
-      recorded.infoAnswers.push('Open');
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(applied()).toEqual([]);
-      expect(refreshed).toBe(0);
-      expect(recorded.info.at(-1)).toBe('team-a already exists on lab. Nothing was changed.');
-      await vi.waitFor(() => expect(opened).toEqual(['team-a']));
-    });
-
-    it('does not open the page of an existing Moot unless Open is chosen, and offers none without a page to open', async () => {
-      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', undefined as never));
-      recorded.inputs.push('team-a');
-      expect(await commands.newMoot()).toBeUndefined();
-      expect(applied()).toEqual([]);
-      const opened: string[] = [];
-      commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
-      recorded.inputs.push('team-a');
-      recorded.infoAnswers.push(undefined);
+    it('works without a form or a page to open, and applies to the cluster the form was opened for when the context changes', async () => {
       await commands.newMoot();
-      await Promise.resolve();
-      expect(opened).toEqual([]);
-    });
-
-    it('names the cluster in the prompt and applies to that same cluster when the context changes while the person types', async () => {
       let context = 'lab';
       const conn = (name: string) => ({ source: '/k', context: name, client: api, namespace: 'team-a' }) as unknown as Connection;
-      commands = new MootCommands({ ...deps, connection: () => conn(context) });
-      recorded.inputs.push('pilot');
-      const asked = recorded.inputTitles.length;
-      const pending = commands.newMoot();
+      let create: (name: string) => Promise<{ name?: string; problem?: string }> = async () => ({});
+      commands = new MootCommands({ ...deps, connection: () => conn(context), openForm: (_c, c) => void (create = c) });
+      await commands.newMoot();
       context = 'other';
-      expect(await pending).toBe('pilot');
-      expect(recorded.inputTitles[asked]).toMatch(/^New Moot in lab/);
-      expect(applied()[0].args.slice(0, 2)).toEqual(['--context', 'lab']);
+      expect(await create('pilot')).toEqual({ name: 'pilot' });
+      expect(applied().at(-1)?.args.slice(0, 2)).toEqual(['--context', 'lab']);
+    });
+
+    it('returns what is wrong with a name that is not a name, and applies nothing', async () => {
+      expect(await commands.createMoot('Team A')).toMatchObject({ problem: expect.stringContaining('Moot name') });
+      expect(applied()).toEqual([]);
+    });
+
+    it('applies nothing when the Moot exists, and says so for the form to show', async () => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://moot-door.team-a.svc', { issuerURL: 'https://idp.test', audience: 'door' }));
+      expect(await commands.createMoot('team-a')).toEqual({ problem: 'team-a already exists on lab. Nothing was changed.' });
+      expect(applied()).toEqual([]);
+      expect(refreshed).toBe(0);
     });
 
     it('reports a failed kubectl with what it said, and opens no page', async () => {
       const opened: string[] = [];
       commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name) });
-      recorded.inputs.push('pilot');
       answer = { code: 1, stdout: '', stderr: 'forbidden\n' };
-      await expect(commands.newMoot()).rejects.toThrow('kubectl apply failed: forbidden');
-      recorded.inputs.push('pilot');
+      await expect(commands.createMoot('pilot')).rejects.toThrow('kubectl apply failed: forbidden');
       answer = { code: 127, stdout: '', stderr: '' };
-      await expect(commands.newMoot()).rejects.toThrow('exit 127');
+      await expect(commands.createMoot('pilot')).rejects.toThrow('exit 127');
       expect(refreshed).toBe(0);
       expect(opened).toEqual([]);
     });

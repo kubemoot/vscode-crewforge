@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCrewCommand, CREW_SIZES, DEPLOY_NEXT, showCreatedCrew, SIZE_QUESTION } from '../src/create/createCrew';
 import type { SourceNode } from '../src/views/sourceTree';
-import { atLeast, compareVersions, createArgs, findOnPath, KMCTL_MIN_BUILD, KMCTL_MIN_VERSION, kmctlProblem, parseVersion, scaffoldCrew } from '../src/create/scaffold';
+import { atLeast, compareVersions, createArgs, findOnPath, supportsCrewInit, KMCTL_MIN_BUILD, KMCTL_MIN_VERSION, kmctlProblem, parseVersion, scaffoldCrew } from '../src/create/scaffold';
 import type { Exec, ExecOptions } from '../src/source/render';
 import { recorded, resetFake, Uri } from './vscodeFake';
 
@@ -12,7 +12,7 @@ let version: { code: number; stdout: string; stderr: string };
 let help: { code: number; stdout: string; stderr: string };
 const exec: Exec = async (command, args, options) => {
   if (args[0] === 'version') return version;
-  if (args[1] === '--help') return help;
+  if (args.at(-1) === '--help') return help;
   ran.push({ command, args, options });
   return answer;
 };
@@ -92,7 +92,7 @@ describe('kmctl version check', () => {
     version = { code: 0, stdout: 'dev\n', stderr: '' };
     help = { code: 0, stdout: 'Flags:\n      --members int\n', stderr: '' };
     expect(await kmctlProblem(exec, here)).toBe(
-      'Creating a crew needs a kmctl whose create command takes --display-name, which stores the name people read; found kmctl dev at /opt/bin/kmctl. Install a current release from https://github.com/kubemoot/kmctl/releases',
+      'Creating a crew needs a kmctl whose create command takes --display-name, which stores the name people read; found kmctl dev at /opt/bin/kmctl. Install a current release from the kmctl releases page.',
     );
     version = { code: 0, stdout: '0.19.0\n', stderr: '' };
     expect(await kmctlProblem(exec, here)).toContain('found kmctl 0.19.0');
@@ -105,10 +105,10 @@ describe('kmctl version check', () => {
   it('names the version found, the one needed, and where to get it', async () => {
     version = { code: 0, stdout: '0.13.0\n', stderr: '' };
     expect(await kmctlProblem(exec, here)).toBe(
-      'Creating a crew needs kmctl 0.19.0 or later (for the starter crew); found kmctl 0.13.0 at /opt/bin/kmctl. Install a current release from https://github.com/kubemoot/kmctl/releases',
+      'Creating a crew needs kmctl 0.19.0 or later (for the starter crew); found kmctl 0.13.0 at /opt/bin/kmctl. Install a current release from the kmctl releases page.',
     );
     version = { code: 127, stdout: '', stderr: 'not found' };
-    expect(await kmctlProblem(exec, here)).toMatch(/needs kmctl 0\.19\.0 or later on your PATH, and none was found\. Install it from https:\/\/github\.com\/kubemoot\/kmctl\/releases/);
+    expect(await kmctlProblem(exec, here)).toMatch(/needs kmctl 0\.19\.0 or later on your PATH, and none was found\. Install it from the kmctl releases page\./);
     version = { code: 1, stdout: '', stderr: 'unknown flag: --short' };
     expect(await kmctlProblem(exec, here)).toMatch(/`kmctl version` failed at \/opt\/bin\/kmctl: unknown flag: --short/);
     version = { code: 2, stdout: 'odd', stderr: '' };
@@ -127,7 +127,7 @@ describe('where kmctl is found', () => {
   it('leaves the place out when the path has no kmctl, and the message still names the versions', async () => {
     const exec: Exec = async (_cmd, args) => (args[0] === 'version' ? { code: 0, stdout: '0.13.0\n', stderr: '' } : { code: 0, stdout: '', stderr: '' });
     expect(await kmctlProblem(exec, async () => undefined)).toBe(
-      'Creating a crew needs kmctl 0.19.0 or later (for the starter crew); found kmctl 0.13.0. Install a current release from https://github.com/kubemoot/kmctl/releases',
+      'Creating a crew needs kmctl 0.19.0 or later (for the starter crew); found kmctl 0.13.0. Install a current release from the kmctl releases page.',
     );
   });
 });
@@ -138,6 +138,29 @@ describe('createArgs', () => {
     const args = createArgs({ name: 'demo', displayName: 'Demo', parent: '/w', members: 1 }, 'lab');
     expect(args).toEqual(['create', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '1', '-o', '/w', '--context', 'lab']);
     expect(args.filter((a) => /model|server/.test(a))).toEqual([]);
+  });
+});
+
+describe('kmctl crew init', () => {
+  it('is used when kmctl answers its help, and `kmctl create` otherwise', async () => {
+    expect(await supportsCrewInit(exec)).toBe(false);
+    help = { code: 0, stdout: 'Usage:\n  kmctl crew init NAME [flags]\n      --display-name string\n', stderr: '' };
+    expect(await supportsCrewInit(exec)).toBe(true);
+    help = { code: 1, stdout: '', stderr: 'unknown command "crew"' };
+    expect(await supportsCrewInit(exec)).toBe(false);
+    expect(await supportsCrewInit(async () => Promise.reject(new Error('boom')))).toBe(false);
+  });
+
+  it('puts crew init in front of the same flags, and scaffolds with it when supported', async () => {
+    const request = { name: 'demo', displayName: 'Demo', parent: '/w', members: 1 };
+    expect(createArgs(request, undefined, true).slice(0, 3)).toEqual(['crew', 'init', 'demo']);
+    expect(createArgs(request, undefined, true).slice(3)).toEqual(createArgs(request).slice(2));
+    help = { code: 0, stdout: 'kmctl crew init --display-name\n', stderr: '' };
+    await scaffoldCrew(exec, request);
+    expect(ran[0].args.slice(0, 3)).toEqual(['crew', 'init', 'demo']);
+    expect(await kmctlProblem(exec, async () => undefined)).toBeUndefined();
+    help = { code: 0, stdout: 'kmctl crew init\n', stderr: '' };
+    expect(await kmctlProblem(exec, async () => undefined)).toContain('takes --display-name');
   });
 });
 
@@ -291,7 +314,7 @@ describe('createCrewCommand', () => {
     await run();
     expect(recorded.modalErrors).toHaveLength(1);
     expect(recorded.modalErrors[0]).toContain('found kmctl 0.11.3');
-    expect(recorded.modalErrors[0]).toContain('https://github.com/kubemoot/kmctl/releases');
+    expect(recorded.modalErrors[0]).toContain('the kmctl releases page');
     expect(recorded.inputs).toEqual([]);
     expect(ran).toEqual([]);
   });
@@ -300,7 +323,7 @@ describe('createCrewCommand', () => {
     recorded.workspaceFolders = [{ name: 'crews', uri: Uri.file('/w') }];
     version = { code: 127, stdout: '', stderr: 'kmctl was not found on PATH' };
     await run();
-    expect(recorded.modalErrors).toEqual(['Creating a crew needs kmctl 0.19.0 or later on your PATH, and none was found. Install it from https://github.com/kubemoot/kmctl/releases']);
+    expect(recorded.modalErrors).toEqual(['Creating a crew needs kmctl 0.19.0 or later on your PATH, and none was found. Install it from the kmctl releases page.']);
     expect(ran).toEqual([]);
   });
 

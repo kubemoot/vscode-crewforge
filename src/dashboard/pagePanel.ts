@@ -122,6 +122,11 @@ export class PagePanel {
   }
 
   /** Renders the model into the page, and schedules the next read while the page is visible. A read under way is followed by one more. */
+  /** Closes the page's tab. */
+  close(): void {
+    this.panel.dispose();
+  }
+
   refresh(): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (this.reading) {

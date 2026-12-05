@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Connection } from '../connection';
 import { KubeError } from '../k8s/request';
+import { nameProblem } from '../k8s/paths';
 import { askMootName } from './choose';
 import { listMoots, mootsServed, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
@@ -30,6 +31,8 @@ export interface MootCommandDeps {
   refresh: () => void;
   /** The crews the Moots view knows in a namespace, so Delete Moot can offer their memory first. */
   crewsIn?: (namespace: string) => CrewSummary[];
+  /** Opens the New Moot form for a cluster; `create` is what Create runs. */
+  openForm?: (context: string, create: (name: string) => Promise<{ name?: string; problem?: string }>) => void;
   /** Opens a Moot's page, as New Moot does once the Moot is applied. */
   openPage?: (name: string) => void;
   /** Opens a crew's memory page, where it can be exported. */
@@ -90,28 +93,28 @@ export class MootCommands {
   constructor(private readonly deps: MootCommandDeps) {}
 
   /**
-   * New Moot: asks for a name and nothing else, applies the Moot with the install's defaults, and opens its page. The sign-in
-   * and the pattern for its space are set later with Edit Moot. Returns the Moot's name; undefined when the person cancels.
+   * New Moot: opens the form page that asks for a name and nothing else. The sign-in and the pattern for its space are set
+   * later with Edit Moot. The form calls `createMoot` when the person presses Create.
    */
-  async newMoot(): Promise<string | undefined> {
-    // The cluster is the one the prompt names, whatever the context becomes while the person types.
+  async newMoot(): Promise<void> {
+    // The cluster is the one the form names, whatever the context becomes while the person types.
     const connection = this.deps.connection();
     if (!(await mootsServed(connection.client))) {
       void vscode.window.showInformationMessage(NO_MOOTS);
-      return undefined;
+      return;
     }
-    const name = await askMootName(undefined, connection.context);
-    if (!name) return undefined;
-    if (await this.readOrExplain(name, connection)) {
-      const open = this.deps.openPage;
-      void vscode.window.showInformationMessage(`${name} already exists on ${connection.context}. Nothing was changed.`, ...(open ? ['Open'] : [])).then((choice) => {
-        if (choice === 'Open') open?.(name);
-      });
-      return undefined;
-    }
-    await this.applyMoot(mootObject({ name }), connection);
-    this.deps.openPage?.(name);
-    return name;
+    this.deps.openForm?.(connection.context, (name) => this.createMoot(name, connection));
+  }
+
+  /** Applies the Moot with the install's defaults and opens its page; returns the Moot's name, or what is wrong with the name, for the form to show. */
+  async createMoot(name: string, connection: Connection = this.deps.connection()): Promise<{ name?: string; problem?: string }> {
+    const bad = nameProblem('Moot name', name.trim());
+    if (bad) return { problem: bad };
+    const wanted = name.trim();
+    if (await this.readOrExplain(wanted, connection)) return { problem: `${wanted} already exists on ${connection.context}. Nothing was changed.` };
+    await this.applyMoot(mootObject({ name: wanted }), connection);
+    this.deps.openPage?.(wanted);
+    return { name: wanted };
   }
 
   /** One Moot by name, or undefined when there is none; a refusal is said in words, not as the raw 403. */

@@ -47,7 +47,10 @@ import { SourceWatcher } from './source/watcher';
 import { listFilesUnder } from './source/walk';
 import { SourceActions } from './source/sourceActions';
 import { SourceList } from './source/sourceList';
-import { LAST_FOLDER_KEY, SourceListCommands } from './source/listCommands';
+import { SourceListCommands } from './source/listCommands';
+import { NewMootPage } from './moot/newMootPage';
+import { AddAgentPage } from './create/addAgent';
+import { AddCrewPage, browseDialog, LAST_FOLDER_KEY } from './create/addCrewPage';
 import { ConversationStore } from './store/conversations';
 import { CrewTreeProvider, type CrewNode } from './views/crewTree';
 import { askPickEntries } from './views/treeModel';
@@ -157,7 +160,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     tree.refresh();
   });
   const pickers: CrewForgeApi['pickers'] = {};
-  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true }), workspaceFolders: () => (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath), memory: context.globalState, pickFolder: () => pickers.folder?.() });
+  const listCommands = new SourceListCommands({ list: sourceList, reload: () => sources.reload() });
   const actions = new SourceActions({
     sources,
     deploy,
@@ -188,6 +191,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   const moots = new MootCommands({ connection: () => tree.connection ?? connect(), exec: execProgram, yamlFormat,
     refresh: () => tree.refresh(),
     crewsIn: (namespace) => tree.known.filter((c) => c.namespace === namespace),
+    openForm: (cluster, create) => {
+      const key = 'new-moot';
+      PagePanel.show(context.extensionUri, key, new NewMootPage(cluster, create, async () => PagePanel.find(key)?.close()));
+    },
     openPage: (name) => {
       dashboards.openMoot(name);
     },
@@ -274,8 +281,57 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     await sourceList.add([root]);
     await showCreatedCrew(root, { reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: true }) });
   };
-  /** The new-crew flow, which Add Crew... offers and the hidden createCrew command runs. */
-  const createNewCrew = () => createCrewCommand(execProgram, currentConnection(tree), created);
+  /** The Add Crew page: one form to create a new crew or add existing ones. */
+  const openAddCrew = (mode: 'create' | 'add' = 'create') => {
+    const panel = PagePanel.show(
+      context.extensionUri,
+      'add-crew',
+      new AddCrewPage({
+        exec: execProgram,
+        connection: () => currentConnection(tree),
+        list: sourceList,
+        find: (folder) => service.find(folder),
+        reload: () => sources.reload(),
+        reveal: (node) => sourcesView.reveal(node, { select: true, focus: true, expand: true }),
+        openCrew: (node) => {
+          dashboards.openCrew(node);
+        },
+        memory: context.globalState,
+        workspaceFolders: () => (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
+        browse: async (start) => (await pickers.folder?.())?.[0]?.fsPath ?? (await browseDialog(start)),
+        close: async () => PagePanel.find('add-crew')?.close(),
+      }),
+    );
+    if (mode === 'add' && panel.model instanceof AddCrewPage) {
+      panel.model.state.mode = 'add';
+      void panel.refresh();
+    }
+  };
+  /** The Add Agent page of a crew source: a form for the agent's name, what it does and how it takes part. */
+  const openAddAgent = (node?: SourceNode) => {
+    const entry = node && 'entry' in node ? node.entry : undefined;
+    if (!entry?.crewName) {
+      void vscode.window.showInformationMessage('Choose a crew source that renders a crew to add an agent to.');
+      return;
+    }
+    const crew = entry.crewName;
+    PagePanel.show(
+      context.extensionUri,
+      `add-agent:${entry.source.root}`,
+      new AddAgentPage({
+        crew,
+        root: entry.source.root,
+        kind: entry.source.kind,
+        exec: execProgram,
+        agents: () => (entry.rendered ?? []).filter((r) => r.manifest.kind === 'Agent').map((r) => r.manifest.metadata.name),
+        done: async () => {
+          const shown = (await sources.reload()).find((n) => n.kind === 'source' && n.entry.source.root === entry.source.root);
+          if (shown) await sourcesView.reveal(shown, { select: true, focus: true, expand: true });
+        },
+        close: async () => PagePanel.find(`add-agent:${entry.source.root}`)?.close(),
+      }),
+    );
+  };
   /** A lifecycle command from either view: a live crew goes through the adapter, a Crew Sources node straight on. */
   const either = (onCrew: (crew: CrewSummary) => Promise<void>, onSource: (node?: SourceNode) => Promise<void>) => (node?: SourceNode | CrewNode) =>
     guard(() => (node?.kind === 'crew' ? onCrew(node.crew) : onSource(node as SourceNode | undefined)));
@@ -363,7 +419,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.showSourceYaml', (target?: YamlTarget) => guard(() => yaml.showSource(target))),
     vscode.commands.registerCommand('crewforge.showLiveYamlRaw', (target?: YamlTarget) => guard(() => yaml.showLive(target, true))),
     output,
-    vscode.commands.registerCommand('crewforge.createCrew', () => guard(createNewCrew)),
+    vscode.commands.registerCommand('crewforge.createCrew', () => guard(async () => {
+        openAddCrew();
+      })),
     vscode.commands.registerCommand('crewforge.newMoot', () => guard(async () => {
         await moots.newMoot();
       })),
@@ -395,13 +453,13 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       }),
     ),
     vscode.commands.registerCommand('crewforge.addCrew', () => guard(async () => {
-        await listCommands.addCrew(createNewCrew);
+        openAddCrew();
+      })),
+    vscode.commands.registerCommand('crewforge.addExistingCrew', () => guard(async () => {
+        openAddCrew('add');
       })),
     vscode.commands.registerCommand('crewforge.collapseCrews', () => vscode.commands.executeCommand('workbench.actions.treeView.crewforge.crews.collapseAll')),
     vscode.commands.registerCommand('crewforge.collapseSources', () => vscode.commands.executeCommand('workbench.actions.treeView.crewforge.sources.collapseAll')),
-    vscode.commands.registerCommand('crewforge.addExistingCrew', () => guard(async () => {
-        await listCommands.addExisting();
-      })),
     vscode.commands.registerCommand('crewforge.removeFromList', (node?: SourceNode) => guard(async () => {
         await listCommands.removeFromList(node);
       })),
@@ -470,7 +528,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     ...Object.keys(DEFINITIONS).map((kind) =>
       vscode.commands.registerCommand(`crewforge.add${kind}`, (node?: SourceNode, answers?: Answers) =>
         guard(async () => {
-          await definitions.add(kind, node, answers);
+          // An agent is made on a form page; a caller that already has the answers (a script, a test) still goes straight to the file.
+          if (kind === 'Agent' && !answers) openAddAgent(node);
+          else await definitions.add(kind, node, answers);
         }),
       ),
     ),

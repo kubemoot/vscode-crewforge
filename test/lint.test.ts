@@ -135,7 +135,7 @@ describe('lintSource', () => {
     const { findings } = await lintSource(chart, deps());
     expect(findings[0]).toMatchObject({ file: `${ROOT}/Chart.yaml`, severity: 'error', message: 'helm lint failed: Error unable to check Chart.yaml file in chart' });
     lintAnswer = { code: 127, stdout: '', stderr: 'helm was not found on PATH' };
-    await expect(lintSource(chart, deps())).rejects.toThrow(/needs helm on your PATH.*https:\/\/helm\.sh/);
+    await expect(lintSource(chart, deps())).rejects.toThrow(/needs helm on your PATH.*Helm installation page/);
   });
 
   it('lints a bundle without helm, and checks objects whose file cannot be read on the first line', async () => {

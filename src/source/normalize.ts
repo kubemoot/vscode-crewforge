@@ -49,12 +49,16 @@ function setOrDrop(target: Record<string, unknown>, key: string, map: Record<str
   else delete target[key];
 }
 
+/** The version git holds in every chart: the build stamps the real one, so it never counts as a difference. */
+export const PLACEHOLDER_VERSION = '0.0.0';
+
 /**
  * The line that warns when the chart version of the source differs from the one
  * deployed, such as "source 0.2.2, deployed 0.46.0-rc.0"; undefined when either is
- * unknown or they match.
+ * unknown, they match, or the source holds the 0.0.0 that git always holds (the build
+ * stamps the real version, as it does for image tags).
  */
 export function chartVersionBanner(source?: string, deployed?: string): string | undefined {
-  if (!source || !deployed || source === deployed) return undefined;
+  if (!source || !deployed || source === deployed || source === PLACEHOLDER_VERSION) return undefined;
   return `Chart version differs: source ${source}, deployed ${deployed}`;
 }

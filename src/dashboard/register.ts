@@ -383,6 +383,7 @@ class CrewDashboard implements PageModel {
     fitnessDashboard: async () => this.dashboards.openFitness(this.deploymentNode),
     memory: async () => this.dashboards.openMemory(this.crewNode),
     lint: () => run('crewforge.lintCrew', this.sourceNode),
+    addAgent: () => run('crewforge.addAgent', this.sourceNode),
     rename: () => run('crewforge.renameCrew', this.sourceNode),
     removeFromList: () => run('crewforge.removeFromList', this.sourceNode),
     deleteFiles: () => run('crewforge.deleteSource', this.sourceNode),

@@ -268,6 +268,7 @@ export const ACTIONS = {
   memory: "Open the crew's memory page, where it can be exported",
   signIn: "Sign in at the identity provider this Moot's door trusts, through CrewForge's own sign-in",
   signOut: 'End a sign-in CrewForge keeps for an identity provider',
+  addAgent: "Add an agent to the crew: its name, what it does and how it takes part",
   rename: "Change the crew's name",
   removeFromList: 'Take the crew off the Crew Sources list; its files are kept',
   deleteFiles: "Move the crew's folder to the trash, after a confirmation that names it",

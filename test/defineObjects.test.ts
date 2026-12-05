@@ -167,7 +167,7 @@ describe('the questions of Add <Kind>', () => {
     expect(plainText('a description')('{{ .Values.x }}', context)).toMatch(/cannot hold/);
     expect(plainText('a description')('fine', context)).toBeUndefined();
     expect(webhookUrl('https://ntfy.example.com/t')).toBeUndefined();
-    expect(webhookUrl('ftp://x')).toBe('The webhook URL starts with http:// or https://.');
+    expect(webhookUrl('ftp://x')).toBe('The webhook URL starts with its scheme, http or https.');
     expect(webhookUrl('nope')).toMatch(/^Enter a full URL/);
     expect(webhookUrl('https://x/{{ .Values.topic }}')).toMatch(/cannot hold "\{\{"/);
   });

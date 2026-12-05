@@ -57,25 +57,19 @@ export async function closeAll(): Promise<void> {
 }
 
 /**
- * Puts the fixture crew into Crew Sources the way a person does: Add Crew..., with the
- * folder dialog answered by the fixture folder and the pick accepted as Enter would. Crew
+ * Puts the fixture crew into Crew Sources the way a person does: the Add Crew page, with the
+ * folder typed in, a search, and Add. Crew
  * Sources starts empty, so each suite that reads it calls this once; a second call adds nothing.
  */
 export async function addFixtureSource(api: CrewForgeApi, workspace: string): Promise<void> {
   if ((await api.sources.getChildren()).some((n) => n.kind === 'source')) return;
-  api.pickers.folder = async () => [vscode.Uri.file(path.join(workspace, 'demo'))];
-  try {
-    const added = vscode.commands.executeCommand('crewforge.addExistingCrew');
-    await until(
-      'the fixture crew in Crew Sources',
-      async () => {
-        await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
-        return (await api.sources.getChildren()).some((n) => n.kind === 'source') || undefined;
-      },
-      () => api.sources.known.map((e) => e.source.root),
-    );
-    await added;
-  } finally {
-    api.pickers.folder = undefined;
-  }
+  const folder = path.join(workspace, 'demo');
+  await vscode.commands.executeCommand('crewforge.addExistingCrew');
+  await pageShows(api, 'add-crew', ['Add an existing crew']);
+  const field = (name: string, value: string) => api.press('add-crew', 'field', JSON.stringify({ field: name, value }));
+  await field('folder', folder);
+  await api.press('add-crew', 'search');
+  await pageShows(api, 'add-crew', ['Add 1 crew']);
+  await api.press('add-crew', 'add');
+  await until('the fixture crew in Crew Sources', async () => (await api.sources.getChildren()).some((n) => n.kind === 'source') || undefined, () => api.sources.known.map((e) => e.source.root));
 }

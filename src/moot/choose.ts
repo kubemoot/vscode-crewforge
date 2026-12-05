@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { namespaceScope, type Connection } from '../connection';
 import { listCrewsEach, type CrewSummary } from '../k8s/crews';
 import { groupByNamespace, type NamespaceGroup } from '../views/treeModel';
-import { NAMES_URL, nameProblem } from '../k8s/paths';
+import { nameProblem } from '../k8s/paths';
 import { listMoots, mootsServed, mootState, NO_MOOTS } from '../k8s/moot';
 import { said } from '../views/said';
 
@@ -30,7 +30,7 @@ function pickDescription(g: NamespaceGroup): string {
 export async function askMootName(preset?: string, context?: string): Promise<string | undefined> {
   const value = await vscode.window.showInputBox({
     title: context ? `New Moot in ${context}` : 'Name of the Moot',
-    prompt: `The name of the Moot: a valid Kubernetes name, which cannot be changed later. Rules: ${NAMES_URL} (also linked on a Moot's page).`,
+    prompt: 'The name of the Moot: a valid Kubernetes name, which cannot be changed later.',
     value: preset,
     // Nothing typed yet is not an error: the problem shows as the person types a name that cannot be one.
     validateInput: (v) => (v.trim() === '' ? undefined : nameProblem('Moot name', v.trim())),

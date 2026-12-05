@@ -38,11 +38,21 @@ CrewForge says so and names the command.
    in progress) and then lists the Moots you may view: Moot, then its crews, then each crew's
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
-   the object's page, where the detail lives. **New Moot...** in the title bar makes a Moot; it asks only for the name, applies the Moot with
+   the object's page, where the detail lives. **New Moot...** in the title bar opens a form that asks only for the name (checked as you type, with a link to the Kubernetes naming rules), applies the Moot with
    the install's defaults, and opens its page; **Edit Moot** sets its sign-in later, in a manifest with comments that show the lines to add.
-   **Crew Sources** lists the crews you added: it starts empty, **Add Crew...** either adds an
-   existing crew from a folder you pick or creates a new one, and **Remove from List** forgets one
-   and keeps its files. Each crew shows by its display name, such as "Help Desk".
+   **Crew Sources** lists the crews you added: it starts empty, and **Add Crew...** opens one form
+   page with two choices. **Create a new crew** asks for a display name and a Kubernetes name (it
+   follows the display name until you edit it), and a folder with **Browse...** (the last folder you
+   used, else the workspace root), shows the path it will create, and scaffolds the crew with
+   `kmctl crew init` (`kmctl create` on an older kmctl), adds it to the list and opens its page.
+   **Add an existing crew** searches a folder and lists the crews found, each with its kind and its
+   path inside the folder; the ones already listed show checked as "already added", and **Add 2 crews**
+   adds the ones ticked. Enter in a field presses the main button when the form is valid, Escape
+   cancels, and problems show on the page. **Remove from List** forgets a crew and keeps its files.
+   Each crew shows by its display name, such as "Help Desk". Inside a crew, agents and prompts show their short name (the display-name annotation, else the Kubernetes name without the "<crew>-" prefix); the tooltip keeps the full Kubernetes name. A new crew is one coordinator; add agents afterwards. A row says where the crew is
+   deployed ("Not deployed", "Deployed to Moot oguide", "Deployed to 2 Moots") and adds ", edited"
+   with a delta icon when the source differs from what runs; its tooltip says what differs.
+   The chart version of 0.0.0 that git holds never counts as a difference.
 2. Choose **Ask** on a deployed crew. A chat opens; type a question and press Enter. Each
    agent reports as it works, then the crew's answer follows, with how long it took.
    Under the answer, **The Moot** folds open to show what each agent said. The **...**
@@ -76,7 +86,7 @@ CrewForge says so and names the command.
    the Kubernetes name from it, and **Rename...** later changes either. Creating a crew
    needs `kmctl`: when it is missing or too old, the message names the path searched, the
    version found and the version needed, and offers **Open Releases**.
-5. Edit it, or use **Add an Agent to the Crew...**, **Add a PromptModule (Instructions)...** and the other **Add** entries on a group in Crew Sources to add an Agent, a
+5. Edit it, or use **Add Agent...** (a form: the agent's name, what it does in plain words, how it takes part as a tooler, analyst or researcher, and an optional category label of your own; it writes the agent's manifests into the source, with `kmctl agent add` when kmctl has it), **Add a PromptModule (Instructions)...** and the other **Add** entries on a group in Crew Sources to add an Agent, a
    PromptModule, a RAG source, an MCP server, and more. **Edit Scheduling Needs...** on
    the Models group states what the crew needs for a phase, such as triage or mulling, in
    its CrewSchedulingPolicy: the abilities a model must have (tool-calling, reasoning,
@@ -86,7 +96,7 @@ CrewForge says so and names the command.
    (Advanced)...** is there for a crew that must bring its own: it writes the Model's
    parameters and abilities, and warns first that a crew with Models of its own stops
    using the catalog. The status bar says where the crew stands against its deployment:
-   not deployed, in sync, or differs from the Moot it is deployed to (the row's tooltip says what differs). **Lint** checks the chart against your cluster's
+   not deployed, deployed, or edited since it was deployed (the row's tooltip says what differs). **Lint** checks the chart against your cluster's
    schemas.
 6. Choose **Deploy to Moot...** to run it with Helm or as a bundle in a Moot you pick, and the
    channel it goes by when more than one applies. A crew source whose git checkout is behind its
