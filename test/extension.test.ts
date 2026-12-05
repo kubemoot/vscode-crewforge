@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activate, Commands, deactivate, type CrewForgeApi } from '../src/extension';
 import { PagePanel } from '../src/dashboard/pagePanel';
+import type { AddCrewPage } from '../src/create/addCrewPage';
 import { newConversation } from '../src/store/conversation';
 import { ConversationStore } from '../src/store/conversations';
 import { startFakeApi, type FakeApi } from './fakeApiServer';
@@ -410,10 +411,14 @@ describe('the inner loop in the extension', () => {
 
   it('creates a crew in the Explorer folder, and reports a missing kmctl before asking anything', async () => {
     await withoutPrograms(async () => {
-      await run('crewforge.newCrewHere', Uri.file('/w/crews'));
+      await run('crewforge.newCrewHere', Uri.file(os.tmpdir()));
+      const page = PagePanel.find('add-crew')?.model as AddCrewPage;
+      expect(page.state.folder).toBe(os.tmpdir());
+      await exported.press('add-crew', 'field', JSON.stringify({ field: 'name', value: 'demo' }));
+      await exported.press('add-crew', 'create');
+      expect(page.state.error).toContain('needs kmctl');
     });
-    expect(recorded.modalErrors).toHaveLength(1);
-    expect(recorded.modalErrors[0]).toContain('needs kmctl');
+    expect(recorded.modalErrors).toEqual([]);
   });
 
   it('opens the Add Agent form from a crew source, and adds the agent it describes', async () => {
@@ -558,14 +563,12 @@ describe('the Moot, Crew Sources and run commands of the rework', () => {
   });
 
   it('creates a crew in a Moot, and deploys a listed crew source to one', async () => {
-    await withoutPrograms(async () => {
-      await run('crewforge.createCrewHere', mootNode());
-    });
-    expect(recorded.modalErrors[0]).toContain('needs kmctl');
+    await run('crewforge.createCrewHere', mootNode());
+    expect(PagePanel.find('add-crew')).toBeDefined();
     await run('crewforge.deploySourceHere', mootNode());
     expect(recorded.quickPickPlaceholders.at(-1)).toContain('No crew sources on the list');
     await run('crewforge.deploySourceHere', { kind: 'message', text: 'x' });
-    expect(recorded.errors).toHaveLength(1);
+    expect(recorded.errors).toEqual([]);
   });
 
   it('adds an existing crew from a folder the person picks, and removes it from the list with its files kept', async () => {
@@ -641,8 +644,13 @@ describe('defining a crew in the extension', () => {
     recorded.files.set('**/*.{yaml,yml}', [path.join(dir, '02-crew.yaml')]);
     const [source] = await provider().getChildren();
     const sinks = (await provider().getChildren(source)).find((n) => n.kind === 'declSection' && n.section === 'notifications')!;
-    recorded.inputs.push('pager', 'https://ntfy.example.com/lab');
-    await run('crewforge.addNotificationSink', sinks);
+    const adding = run('crewforge.addNotificationSink', sinks);
+    const form = 'form:Add NotificationSink';
+    await vi.waitFor(() => expect(PagePanel.find(form)).toBeDefined());
+    await exported.press(form, 'field', JSON.stringify({ field: 'name', value: 'pager' }));
+    await exported.press(form, 'field', JSON.stringify({ field: 'url', value: 'https://ntfy.example.com/lab' }));
+    await exported.press(form, 'submit');
+    await adding;
     const file = path.join(dir, 'notificationsink-pager.yaml');
     expect(fs.readFileSync(file, 'utf8')).toContain('kind: NotificationSink');
     expect(recorded.executed.map((e) => e.id)).toEqual(['vscode.open', 'crewforge.lintCrew']);

@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crewOf, parseManifests, type Manifest } from '../src/source/manifests';
+import { FormPage, type FormAnswers, type FormSpec } from '../src/create/formPage';
 import { crewYamlFiles, renameCrewFiles, renameCrewText } from '../src/source/rename';
 import type { SourceEntry } from '../src/source/service';
 import { SourceActions } from '../src/source/sourceActions';
@@ -204,7 +205,18 @@ function actionsWith(deployments: (entry: SourceEntry) => DeploymentNode[]) {
   const deploy = { removeDeployment: vi.fn(async (node?: SourceNode) => void removed.push(node?.kind === 'deployment' ? node.deployment.namespace : 'none')) };
   const annotated: string[] = [];
   const annotateCrew = vi.fn(async (namespace: string, crew: string, annotations: Record<string, string>) => void annotated.push(`${namespace}/${crew} ${JSON.stringify(annotations)}`));
-  return { actions: new SourceActions({ sources, deploy, annotateCrew }), removed, sources, annotated };
+  return { actions: new SourceActions({ sources, deploy, annotateCrew, askForm: async (spec) => formAnswer?.(spec) }), removed, sources, annotated };
+}
+
+/** What answers the rename form in a test: the real form page filled in, so its checks decide whether Rename could be pressed. */
+let formAnswer: ((spec: FormSpec) => FormAnswers | undefined) | undefined;
+function fillForm(values: Record<string, string> | undefined): void {
+  formAnswer = (spec) => {
+    if (!values) return undefined;
+    const page = new FormPage(spec, () => undefined, async () => undefined);
+    for (const [field, value] of Object.entries(values)) page.field(JSON.stringify({ field, value }));
+    return page.blocked ? undefined : { ...page.answers };
+  };
 }
 
 describe('SourceActions.undeploy', () => {
@@ -343,9 +355,10 @@ describe('SourceActions.deleteSource', () => {
   });
 });
 
-/** Picks Change the Kubernetes Name in the rename picker, then renames. */
+/** Types the next queued name into the Kubernetes name field of the rename form, and presses Rename. */
 function renameKubernetesName(actions: SourceActions, entry: SourceEntry): Promise<void> {
-  recorded.quickPicks.push((items: { change: string }[]) => items.find((i) => i.change === 'technical'));
+  const name = recorded.inputs.shift() as string | undefined;
+  fillForm(name === undefined ? undefined : { name });
   return actions.rename({ kind: 'source', entry });
 }
 
@@ -355,8 +368,6 @@ describe('SourceActions.rename', () => {
     const { actions, sources } = actionsWith(() => []);
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
-    expect(recorded.inputOffers).toEqual(['test']);
-    expect(recorded.inputSelections).toEqual([[0, 4]]);
     const moved = path.join(work, 'lab');
     expect(fs.existsSync(moved)).toBe(true);
     expect(crewOf(objectsIn(moved))?.metadata.name).toBe('lab');
@@ -397,6 +408,7 @@ describe('SourceActions.rename', () => {
     const root = copyScaffold();
     const { actions } = actionsWith(() => []);
     recorded.textDocuments = [{ uri: { fsPath: path.join(root, 'templates', 'crew.yaml') } as never, getText: () => '', isDirty: true }];
+    recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
     expect(recorded.errors[0]).toMatch(/^CrewForge: save or close .*crew\.yaml before renaming the crew/);
     fs.mkdirSync(path.join(work, 'fitness'));
@@ -404,6 +416,7 @@ describe('SourceActions.rename', () => {
       { uri: { fsPath: path.join(root, 'node_modules', 'x.yaml') } as never, getText: () => '', isDirty: true },
       { uri: { fsPath: path.join(work, 'fitness', 'suite.yaml') } as never, getText: () => '', isDirty: true },
     ];
+    recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
     expect(recorded.errors[1]).toMatch(/^CrewForge: save or close .*fitness\/suite\.yaml before renaming/);
     recorded.textDocuments = [{ uri: { fsPath: path.join(root, 'node_modules', 'x.yaml') } as never, getText: () => '', isDirty: true }];
@@ -465,23 +478,23 @@ function renderedEntry(root: string, displayName?: string): SourceEntry {
   return { ...entryAt(root), displayName, rendered: [{ manifest, file: crewFile }] };
 }
 
-/** Picks Change the Display Name in the rename picker, then renames. */
+/** Types the next queued name into the display name field of the rename form, and presses Rename. */
 function renameDisplayName(actions: SourceActions, entry: SourceEntry): Promise<void> {
-  recorded.quickPicks.push((items: { change: string }[]) => items.find((i) => i.change === 'display'));
+  const display = recorded.inputs.shift() as string | undefined;
+  fillForm(display === undefined ? undefined : { display });
   return actions.rename({ kind: 'source', entry });
 }
 
 describe('SourceActions.rename, the display name', () => {
-  it('offers the display name first, and the Kubernetes name as the heavier choice', async () => {
+  it('opens one form with both names as they are now, and needs a change before Rename can be pressed', async () => {
     const { actions } = actionsWith(() => []);
-    let offered: { label: string; description?: string; detail?: string }[] = [];
-    recorded.quickPicks.push((items: typeof offered) => ((offered = items), undefined));
+    let spec: FormSpec | undefined;
+    formAnswer = (f) => ((spec = f), undefined);
     await actions.rename({ kind: 'source', entry: renderedEntry(copyScaffold(), 'Test Crew') });
-    expect(offered.map((i) => i.label)).toEqual(['Change the Display Name', 'Change the Kubernetes Name...']);
-    expect(offered[0].description).toBe('what people read; no redeploy');
-    expect(offered[0].detail).toContain('Now "Test Crew"');
-    expect(offered[1].detail).toContain('Now test.');
-    expect(recorded.inputOffers).toEqual([]);
+    expect(spec?.title).toBe('Rename Test Crew');
+    expect(spec?.fields.map((f) => `${f.label}=${(f as { value?: string }).value}`)).toEqual(['Display name=Test Crew', 'Kubernetes name=test']);
+    expect(spec?.validate?.({ display: 'Test Crew', name: 'test' })).toBe('Change a name first.');
+    expect(spec?.validate?.({ display: 'Other', name: 'test' })).toBeUndefined();
   });
 
   it('writes the annotation into the Crew and Chart.yaml, sets it on deployed copies, and names where Flux takes it from git', async () => {
@@ -490,7 +503,6 @@ describe('SourceActions.rename, the display name', () => {
     const { actions, sources, annotated } = actionsWith((e) => [deploymentAt(e, 'crew-test'), flux(e)]);
     recorded.inputs.push('  Help Desk Guide ');
     await renameDisplayName(actions, renderedEntry(root));
-    expect(recorded.inputOffers).toEqual(['test']);
     const crew = crewOf(parseManifests(fs.readFileSync(path.join(root, 'templates', 'crew.yaml'), 'utf8')))!;
     expect(crew.metadata.annotations).toEqual({ 'kubemoot.ai/manage-namespace': 'true', 'kubemoot.ai/display-name': 'Help Desk Guide' });
     expect(fs.readFileSync(path.join(root, 'Chart.yaml'), 'utf8')).toContain('  kubemoot.ai/display-name: "Help Desk Guide"\n');
@@ -524,9 +536,11 @@ describe('SourceActions.rename, the display name', () => {
   it('says when it cannot tell the Crew file, refuses an unsaved one, and says what failed', async () => {
     const root = copyScaffold();
     const { actions, sources } = actionsWith(() => []);
+    recorded.inputs.push('Other Name');
     await renameDisplayName(actions, entryAt(root));
     expect(recorded.errors[0]).toBe('CrewForge cannot tell which file holds the Crew test; add the annotation kubemoot.ai/display-name to it by hand.');
     recorded.textDocuments = [{ uri: { fsPath: path.join(root, 'Chart.yaml') } as never, getText: () => '', isDirty: true }];
+    recorded.inputs.push('Other Name');
     await renameDisplayName(actions, renderedEntry(root));
     expect(recorded.errors[1]).toMatch(/^CrewForge: save or close .*Chart\.yaml before changing the display name/);
     recorded.textDocuments = [];

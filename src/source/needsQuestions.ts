@@ -1,4 +1,4 @@
-import * as vscode from 'vscode';
+import type { FormAnswers, FormSpec } from '../create/formPage';
 import { ABILITY_TIPS } from '../definitions';
 import { ABILITIES, isSize, SIZES } from '../crew/sizes';
 import { splitList } from '../crew/values';
@@ -42,59 +42,37 @@ export function presetNeeds(preset: NeedsPreset): NeedsAnswer | { problem: strin
   return { phase: preset.phase.trim(), needs: { capabilities, size: isSize(preset.size) ? preset.size : undefined, preferFaster: Number(preset.preferFaster) } };
 }
 
-/** The value of "Another phase...": not a phase name, which has no spaces. */
-const ANOTHER = 'another phase';
-
-/** Which phase to state needs for: the policy's phases with what each states now, or another one typed in. */
-async function askPhase(policy: Manifest): Promise<string | undefined> {
-  const items = phasesOf(policy).map((p) => ({ label: p, description: describeNeeds(needsOf(ruleFor(policy, p))), value: p }));
-  items.push({ label: 'Another phase...', description: "a phase of the policy's archetype", value: ANOTHER });
-  const choice = await vscode.window.showQuickPick(items, { title: 'Edit Scheduling Needs: phase', placeHolder: 'The Moot phase whose model needs to state' });
-  if (choice?.value !== ANOTHER) return choice?.value;
-  const typed = await vscode.window.showInputBox({ title: 'Edit Scheduling Needs: phase', prompt: "A phase of the policy's MootArchetype, such as synthesis.", validateInput: phaseProblem });
-  return typed?.trim();
+/** The form that asks for one phase's needs: the phase (one of the policy's, or another typed), the abilities, the size, and preferFaster; each offers what the policy states now. */
+export function needsForm(policy: Manifest): FormSpec {
+  const phases = phasesOf(policy);
+  const now = needsOf(ruleFor(policy, phases[0] ?? ''));
+  const offered = [...new Set([...ABILITIES, ...now.capabilities])];
+  const mark = (value: string) => (value === (now.size ?? '') ? ' (now)' : '');
+  return {
+    title: 'Edit Scheduling Needs',
+    intro: 'State what the crew needs for one phase of a Moot; the cluster\'s model catalog supplies the models.',
+    submit: 'Save',
+    fields: [
+      { key: 'phase', type: 'pick', label: 'Phase', items: phases.map((p) => ({ value: p, label: p, says: describeNeeds(needsOf(ruleFor(policy, p))) })) },
+      { key: 'another', type: 'text', label: 'Another phase (optional)', hint: "A phase of the policy's archetype, such as synthesis; it replaces the choice above.", check: (v) => (v.trim() === '' ? undefined : phaseProblem(v)) },
+      { key: 'capabilities', type: 'many', label: 'Required abilities', hint: 'Abilities every model for this phase must have; none ticked requires none.', items: offered.map((v) => ({ value: v, label: v, says: ABILITY_TIPS[v] })), values: now.capabilities },
+      {
+        key: 'size',
+        type: 'pick',
+        label: 'Preferred size',
+        hint: 'A preference, not a requirement: a cluster without that size still runs the crew.',
+        value: now.size ?? '',
+        items: [{ value: '', label: 'No size preference', says: 'qualityBias leans by agent, when nothing else is preferred' + mark('') }, ...SIZES.map((x) => ({ value: x.size, label: x.size, says: x.covers + mark(x.size) }))],
+      },
+      { key: 'preferFaster', type: 'text', label: 'preferFaster', hint: 'Up to this many points, 0 to 100, for the model the cluster measured faster; 0 turns it off. A size or speed preference replaces qualityBias for this phase.', value: String(now.preferFaster), check: fasterProblem },
+    ],
+  };
 }
 
-/** The abilities a model must have: the known ones and any the rule already requires, those it requires picked. */
-async function askCapabilities(current: string[]): Promise<string[] | undefined> {
-  const offered = [...new Set([...ABILITIES, ...current])];
-  const chosen = await vscode.window.showQuickPick(
-    offered.map((label) => ({ label, description: ABILITY_TIPS[label], picked: current.includes(label) })),
-    { title: 'Edit Scheduling Needs: required abilities', placeHolder: 'Abilities every model for this phase must have; none picked requires none', canPickMany: true },
-  );
-  return chosen?.map((c) => c.label);
-}
-
-/** The size the phase would rather have, or none. */
-async function askSize(current: PhaseNeeds['size']): Promise<string | undefined> {
-  const mark = (value: string) => (value === (current ?? '') ? ' (now)' : '');
-  const items = [
-    { label: 'No size preference', description: 'qualityBias leans by agent, when nothing else is preferred' + mark(''), value: '' },
-    ...SIZES.map((s) => ({ label: s.size, description: s.covers + mark(s.size), value: s.size })),
-  ];
-  const choice = await vscode.window.showQuickPick(items, { title: 'Edit Scheduling Needs: preferred size', placeHolder: 'A preference, not a requirement: a cluster without that size still runs the crew' });
-  return choice?.value;
-}
-
-/**
- * Asks for one phase's needs: the phase, the abilities it requires, the size it prefers,
- * and preferFaster; each offers what the policy states now. Undefined when cancelled.
- */
-export async function askNeeds(policy: Manifest): Promise<NeedsAnswer | undefined> {
-  const phase = await askPhase(policy);
-  if (!phase) return undefined;
-  const now = needsOf(ruleFor(policy, phase));
-  const capabilities = await askCapabilities(now.capabilities);
-  if (!capabilities) return undefined;
-  const size = await askSize(now.size);
-  if (size === undefined) return undefined;
-  const faster = await vscode.window.showInputBox({
-    title: 'Edit Scheduling Needs: preferFaster',
-    prompt: 'Up to this many points, 0 to 100, for the model the cluster measured faster; 0 turns it off. A size or speed preference replaces qualityBias for this phase.',
-    value: String(now.preferFaster),
-    validateInput: fasterProblem,
-  });
-  if (faster === undefined) return undefined;
-  const answer = presetNeeds({ phase, capabilities, size, preferFaster: faster });
+/** The needs a submitted needs form states, or undefined when it holds none. */
+export function needsFromForm(answers: FormAnswers | undefined): NeedsAnswer | undefined {
+  if (!answers) return undefined;
+  const typed = String(answers.another).trim();
+  const answer = presetNeeds({ phase: typed || String(answers.phase), capabilities: answers.capabilities as string[], size: String(answers.size), preferFaster: String(answers.preferFaster) });
   return 'problem' in answer ? undefined : answer;
 }

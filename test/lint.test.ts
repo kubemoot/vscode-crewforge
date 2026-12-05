@@ -217,13 +217,16 @@ describe('CrewLinter', () => {
     expect(recorded.warnings).toHaveLength(1);
     await l.lintCommand(entry);
     expect(recorded.warnings).toHaveLength(2);
+    recorded.warningAnswers.push('Helm installation page');
+    await l.lintCommand(entry);
+    await vi.waitFor(() => expect(recorded.opened.at(-1)).toContain('helm.sh'));
     const failing = linter(deps(SCHEMA, { schema: async () => Promise.reject(new Error('no cluster')) }));
     lintAnswer = { code: 0, stdout: '', stderr: '' };
     await failing.run(entry, false);
     expect(recorded.errors).toEqual([]);
     await failing.lintCommand(entry);
     expect(recorded.errors).toEqual(['CrewForge: no cluster']);
-    expect(recorded.output.filter((l) => l.startsWith('Lint: '))).toHaveLength(5);
+    expect(recorded.output.filter((l) => l.startsWith('Lint: '))).toHaveLength(6);
   });
 
   it('lints on save once the saves settle, and stops waiting when disposed', async () => {

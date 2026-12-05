@@ -3,11 +3,12 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { specOf } from '../crew/values';
 import { openAt, type SourceNode } from '../views/sourceTree';
+import type { FormAnswers, FormField, FormSpec } from '../create/formPage';
 import { DEFINITIONS, fileName, type DefineContext, type KindDefinition, type Question } from './defineKinds';
 import { refuseIfDirty } from './fsEdit';
 import type { Located } from './locate';
 import { crewOf, isKubemoot, parseManifests, type Manifest } from './manifests';
-import { askNeeds, presetNeeds, type NeedsAnswer, type NeedsPreset } from './needsQuestions';
+import { needsForm, needsFromForm, presetNeeds, type NeedsAnswer, type NeedsPreset } from './needsQuestions';
 import { referrersOf, removalPlan } from './removeObject';
 import { setPhaseNeeds } from './schedulingNeeds';
 import type { SourceEntry, SourceService } from './service';
@@ -20,7 +21,12 @@ export interface DefineDeps {
   reload: () => Promise<SourceNode[]>;
   /** Selects the node that stands for a file in Crew Sources. */
   reveal: (file: string) => Promise<void>;
+  /** Shows a form page and resolves with its answers, or undefined when it is cancelled or closed. */
+  askForm?: AskForm;
 }
+
+/** What shows a form: the page in the extension, a stand-in in a test. */
+export type AskForm = (spec: FormSpec) => Promise<FormAnswers | undefined>;
 
 /** The source a Crew Sources node belongs to. */
 const entryOf = (node?: SourceNode): SourceEntry | undefined => (node && 'entry' in node ? node.entry : undefined);
@@ -77,7 +83,7 @@ export class SourceDefinitions {
       void vscode.window.showErrorMessage(`CrewForge: ${refusal}`);
       return undefined;
     }
-    const answers = await answersFor(definition, context, preset);
+    const answers = await answersFor(definition, context, this.deps.askForm, preset);
     if (!answers) return undefined;
     const file = path.join(folderFor(entry), fileName(kind, String(answers.name)));
     const text = definition.yaml(await styleOf(entry, entry.crewName, located, this.deps.readText), answers);
@@ -106,7 +112,7 @@ export class SourceDefinitions {
     if (!policy) return offerPolicy && !preset ? this.addPolicyFirst(node, entry.crewName) : needsError(`${entry.crewName} has no CrewSchedulingPolicy in this source.`);
     if (!policy.file) return needsError(`CrewSchedulingPolicy ${policy.manifest.metadata.name} is not in a file of this source.`);
     if (refuseIfDirty([policy.file], 'editing the scheduling needs')) return undefined;
-    const answer = await needsAnswer(policy.manifest, preset);
+    const answer = await needsAnswer(policy.manifest, this.deps.askForm, preset);
     return answer && this.writeNeeds(entry, { ...policy, file: policy.file }, answer);
   }
 
@@ -175,17 +181,18 @@ function needsError(message: string): undefined {
 }
 
 /** The needs to write: the preset checked (saying why one is refused), or asked for. */
-async function needsAnswer(policy: Manifest, preset?: NeedsPreset): Promise<NeedsAnswer | undefined> {
-  if (!preset) return askNeeds(policy);
+async function needsAnswer(policy: Manifest, form: AskForm | undefined, preset?: NeedsPreset): Promise<NeedsAnswer | undefined> {
+  if (!preset) return form ? needsFromForm(await form(needsForm(policy))) : undefined;
   const answer = presetNeeds(preset);
   return 'problem' in answer ? needsError(answer.problem) : answer;
 }
 
 /** A kind's answers: the preset checked, or the questions asked after an advanced kind's warning is accepted. */
-async function answersFor(definition: KindDefinition, context: DefineContext, preset?: Answers): Promise<Answers | undefined> {
+async function answersFor(definition: KindDefinition, context: DefineContext, form: AskForm | undefined, preset?: Answers): Promise<Answers | undefined> {
   if (preset) return checked(definition.questions, preset, context);
+  if (!form) return undefined;
   if (definition.advanced && !(await confirmAdvanced(definition.advanced))) return undefined;
-  return ask(definition.questions, context);
+  return ask(definition.questions, context, form, `Add ${definition.kind}`);
 }
 
 /** Whether the person goes on with an advanced action after reading its warning. */
@@ -215,32 +222,19 @@ export function presetProblem(q: Question, answer: string | string[] | undefined
   return bad === undefined ? undefined : `"${bad}" is not one of: ${offered.join(', ')}.`;
 }
 
-/** Asks each question in turn; undefined when the person cancels one. */
-export async function ask(questions: Question[], context: DefineContext): Promise<Answers | undefined> {
-  const answers: Answers = {};
-  for (const q of questions) {
-    const answer = await askOne(q, context);
-    if (answer === undefined) return undefined;
-    answers[q.key] = answer;
-  }
-  return answers;
+/** A kind's questions as the form that asks them all at once. */
+export function questionsForm(title: string, questions: Question[], context: DefineContext): FormSpec {
+  const fields = questions.map((q): FormField => {
+    if (q.type === 'text') return { key: q.key, type: 'text', label: q.title, hint: typeof q.prompt === 'string' ? q.prompt : q.prompt(context), value: q.value?.(context) ?? '', check: (v) => q.check(v, context) };
+    if (q.type === 'pick') return { key: q.key, type: 'pick', label: q.title, items: q.items(context).map((i) => ({ value: i.value, label: i.label, says: i.description })) };
+    return { key: q.key, type: 'many', label: q.title, items: q.items(context).map((label) => ({ value: label, label })) };
+  });
+  return { title, submit: 'Create', fields };
 }
 
-async function askOne(q: Question, context: DefineContext): Promise<string | string[] | undefined> {
-  if (q.type === 'text') {
-    const prompt = typeof q.prompt === 'string' ? q.prompt : q.prompt(context);
-    const value = await vscode.window.showInputBox({ title: q.title, prompt, value: q.value?.(context) ?? '', validateInput: (v) => q.check(v, context) });
-    return value?.trim();
-  }
-  if (q.type === 'pick') {
-    const choice = await vscode.window.showQuickPick(q.items(context), { title: q.title, placeHolder: q.title });
-    return choice?.value;
-  }
-  const items = q.items(context);
-  if (items.length === 0) return [];
-  const chosen = await vscode.window.showQuickPick(
-    items.map((label) => ({ label, description: q.title })),
-    { title: q.title, placeHolder: `${q.title} (choose any)`, canPickMany: true },
-  );
-  return chosen?.map((c) => c.label);
+/** Asks the questions on one form page; undefined when the person cancels or closes it. */
+export async function ask(questions: Question[], context: DefineContext, form: AskForm, title = 'New object'): Promise<Answers | undefined> {
+  const answers = await form(questionsForm(title, questions, context));
+  if (!answers) return undefined;
+  return Object.fromEntries(questions.map((q) => [q.key, typeof answers[q.key] === 'string' && q.type === 'text' ? String(answers[q.key]).trim() : answers[q.key]]));
 }
