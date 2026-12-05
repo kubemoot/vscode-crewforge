@@ -17,6 +17,23 @@ function setup(crew: string | Error, found: typeof session | null = session) {
   return { api, sessions, advance: (ms: number) => (now += ms), identity: new CrewIdentity(api, sessions, () => 'crewforge', () => now) };
 }
 
+describe('who CrewForge acts as', () => {
+  it('is the kubeconfig user at a door that takes Kubernetes tokens, and nobody in particular without one', async () => {
+    const api = new FakeTransport();
+    const sessions = { sessionFor: vi.fn(), signIn: vi.fn() };
+    const named = new CrewIdentity(api, sessions, () => 'crewforge', Date.now, undefined, 'kube-admin');
+    expect(await named.viewOf({ kind: 'kubernetes' })).toEqual({ mode: 'kubernetes', user: 'kube-admin' });
+    expect(await new CrewIdentity(api, sessions, () => 'crewforge').viewOf({ kind: 'kubernetes' })).toEqual({ mode: 'kubernetes' });
+    expect(sessions.sessionFor).not.toHaveBeenCalled();
+  });
+
+  it('is the signed-in account at a door that signs people in, and says so when there is no session', async () => {
+    const target = { issuerURL: 'https://idp.test/dex', audience: 'door' };
+    expect(await setup(mootWith({})).identity.viewOf({ kind: 'oidc', target })).toEqual({ mode: 'oidc', issuerURL: target.issuerURL, signedIn: true, who: 'alice (idp.test)' });
+    expect(await setup(mootWith({}), null).identity.viewOf({ kind: 'oidc', target })).toEqual({ mode: 'oidc', issuerURL: target.issuerURL, signedIn: false });
+  });
+});
+
 describe('accessOf', () => {
   it('reads the oidc block, with its CA bundle trimmed', () => {
     expect(accessOf(JSON.parse(mootWith({ oidc })).items[0])).toEqual({ kind: 'oidc', target: { issuerURL: 'https://idp.test/dex', audience: 'door', caBundle: 'PEM' } });
@@ -99,7 +116,7 @@ describe('CrewIdentity', () => {
   it('sends no token for a blocked crew, and says why', async () => {
     const a = setup(mootWith({ oidc: { issuerURL: 'https://idp.test' } }));
     await expect(a.identity.bearer('team-a', 'demo')).rejects.toThrow('will not send your Kubernetes token');
-    await expect(a.identity.view('team-a', 'demo')).rejects.toThrow('issuerURL and an audience');
+    expect(await a.identity.view('team-a', 'demo')).toMatchObject({ mode: 'blocked', reason: expect.stringContaining('issuerURL and an audience') });
     await expect(a.identity.signIn('team-a', 'demo')).rejects.toThrow('audience');
     expect(a.sessions.sessionFor).not.toHaveBeenCalled();
   });

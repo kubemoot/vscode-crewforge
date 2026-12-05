@@ -333,7 +333,7 @@ describe('the context menus are grouped', () => {
   const menus = (manifest.contributes.menus['view/item/context'] as { command: string; group?: string }[]).filter((m) => m.group && !m.group.startsWith('inline'));
 
   it('uses ordered groups, with the destructive commands last and Copy Name with the leaf actions', () => {
-    for (const m of menus) expect(m.group, m.command).toMatch(/^[1-9]_(actions|deploy|run|open|edit|copy|danger)@\d+$/);
+    for (const m of menus) expect(m.group, m.command).toMatch(/^[1-9]_(actions|deploy|run|open|edit|identity|copy|danger)@\d+$/);
     for (const m of menus.filter((x) => /delete|remove/i.test(x.command))) expect(m.group, m.command).toMatch(/^9_danger/);
     expect(menus.filter((m) => m.command.startsWith('crewforge.copyName.')).every((m) => m.group === '4_copy@0')).toBe(true);
     expect(menus.some((m) => m.command === 'crewforge.openObjectPage' && m.group === '2_open@0')).toBe(true);

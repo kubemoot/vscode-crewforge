@@ -10,6 +10,8 @@ import { actionBar, badge, escape, facts, heading, moment, note, section, table,
 import { renderLiveTab, tabBar, type CrewTab } from './crewTabs';
 import { renderRuntime, runtimeOrError, type RuntimeTarget } from './runtime';
 import type { KubeTransport } from '../k8s/request';
+import type { IdentityView } from '../identity/crewIdentity';
+import { identityLine } from '../identity/line';
 
 /** The tabs of a Moot's page. */
 export const MOOT_TABS: readonly CrewTab[] = ['overview', 'live', 'runtime'];
@@ -27,6 +29,8 @@ export interface MootView {
   eventsNote?: string;
   /** Why the Moot could not be read, in words. */
   error?: string;
+  /** Who CrewForge acts as at the Moot's door. */
+  identity?: IdentityView;
 }
 
 /** Why a Moot action is not available: the Moot object or its crews are missing. */
@@ -81,7 +85,9 @@ export function renderMootOverview(v: MootView): string {
 export function renderMootPage(v: MootView, tab: CrewTab = 'overview', body?: string): string {
   const title = heading('h1', escape(v.name) + ' ' + stateBadge(v), undefined);
   const where = note('In ' + v.context);
-  return [title, where, actionBar(mootButtons(v)), tabBar(tab, MOOT_TABS), body ?? renderMootOverview(v)].join('');
+  const line = identityLine(v.identity);
+  const who = line ? note(line.text) : '';
+  return [title, where, who, actionBar(mootButtons(v)), tabBar(tab, MOOT_TABS), body ?? renderMootOverview(v)].join('');
 }
 
 /** The manifest of the Moot's one object, as the Live tab shows it; none until the operator has made it. */

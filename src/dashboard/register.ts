@@ -29,6 +29,7 @@ import type { CrewNode } from '../views/crewTree';
 import { openAt, type DeploymentNode, type SourceNode, type SourceTreeProvider } from '../views/sourceTree';
 import { renderCrewPage } from './crewPage';
 import { tabBody, type TabReads } from './crewTabs';
+import { mootIdentity } from '../identity/mootIdentity';
 import { listMoots, readMootByName, type MootSummary } from '../k8s/moot';
 import { readEvents, type EventRow } from './describe';
 import { MOOT_TABS, mootLiveBody, mootLiveObjects, mootRuntimeBody, renderMootPage, type MootView } from './mootPage';
@@ -132,7 +133,8 @@ export class Dashboards implements vscode.Disposable {
 
   /** What a Moot's page reads: the Moot, its crews and its events; a failure is carried as text, never thrown. */
   async mootView(name: string): Promise<MootView> {
-    const { client, context } = this.parts.connect();
+    const connection = this.parts.connect();
+    const { client, context } = connection;
     const base: MootView = { name, crews: [], context, events: [] };
     try {
       const [object, summaries] = await Promise.all([readMootByName(client, name), listMoots(client, [])]);
@@ -140,7 +142,8 @@ export class Dashboards implements vscode.Disposable {
       const namespace = summary?.namespace ?? object?.status?.namespace ?? name;
       const crews = (await listCrews(client, [namespace]).catch((): CrewSummary[] => [])).sort((a, b) => a.name.localeCompare(b.name));
       const { events, eventsNote } = await mootEvents(client, name, summary?.namespace);
-      return { ...base, object, summary, crews, events, eventsNote };
+      const identity = await mootIdentity(connection, object).catch(() => undefined);
+      return { ...base, object, summary, crews, events, eventsNote, identity };
     } catch (err) {
       return { ...base, error: errorText(err) };
     }
@@ -516,6 +519,8 @@ class MootDashboard implements PageModel {
     deploySource: () => run('crewforge.deploySourceHere', this.node),
     edit: () => run('crewforge.editMoot', this.node),
     memory: () => run('crewforge.openCrewMemory', this.node),
+    signIn: () => runCommand({ command: 'crewforge.signIn', title: '', arguments: [this.node] }),
+    signOut: () => runCommand({ command: 'crewforge.signOut', title: '' }),
     delete: () => run('crewforge.deleteMoot', this.node),
     ...this.state.actions,
     openCrew: async (arg) => {

@@ -449,6 +449,19 @@ describe('the inner loop in the extension', () => {
     expect(recorded.errors).toEqual([]);
   });
 
+  it('says who CrewForge acts as again when a sign-in changes, for CrewForge\'s own provider only', async () => {
+    let reads = 0;
+    PagePanel.show(Uri.file('/ext') as never, 'overview', { title: () => 'Moots', render: async () => `<p>${++reads}</p>`, actions: {}, refreshMs: () => undefined });
+    await recorded.panels[0].webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(0));
+    const before = reads;
+    recorded.sessionListeners.forEach((l) => l({ provider: { id: 'github' } }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(reads).toBe(before);
+    recorded.sessionListeners.forEach((l) => l({ provider: { id: 'crewforge-oidc' } }));
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(before));
+  });
+
   it('follows a context switch: the status bar and the open pages read the context the setting now names', async () => {
     const two = await startFakeApi({ otherContexts: [{ name: 'down', server: 'http://127.0.0.1:1' }] });
     try {

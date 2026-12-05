@@ -173,6 +173,9 @@ button.finding-agent:focus-visible { outline: 1px solid var(--color-accent); out
 .sidebar-resizer:focus-visible { outline: 1px solid var(--color-accent); }
 
 /* The sign-in bar: shown above the input when the crew checks who is asking and this person has not signed in. */
+.identity-line { margin: 0; padding: 0.35rem 1rem 0; color: var(--vscode-descriptionForeground); font-size: 0.9em; border-top: 1px solid var(--color-border); }
+.identity-line[hidden] { display: none; }
+.identity-line + .sign-in-bar { border-top: none; }
 .sign-in-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem 0; border-top: 1px solid var(--color-border); }
 .sign-in-bar[hidden] { display: none; }
 .sign-in-bar .primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; border-radius: 2px; padding: 0.25rem 0.9rem; cursor: pointer; }

@@ -41,6 +41,9 @@ export const MEMORY = 'Memory';
 
 const DEPLOYED = '^source-(helm|bundle)-deployed';
 
+const SIGN_IN = 'Sign In to a Crew Identity Provider...';
+const SIGN_OUT = 'Sign Out of a Crew Identity Provider...';
+
 export const MOOT_ACTIONS: ObjectActions = {
   view: 'crewforge.crews',
   rows: '^moot(-none)?(-empty)?$',
@@ -50,6 +53,8 @@ export const MOOT_ACTIONS: ObjectActions = {
     { command: 'crewforge.deploySourceHere', label: 'Deploy a Crew Source Here...', page: 'deploySource' },
     { command: 'crewforge.editMoot', label: 'Edit...', enabledOn: '^moot(-empty)?$', page: 'edit' },
     { command: 'crewforge.openCrewMemory', label: MEMORY, enabledOn: '^moot(-none)?$', page: 'memory' },
+    { command: 'crewforge.signIn', label: SIGN_IN, page: 'signIn' },
+    { command: 'crewforge.signOut', label: SIGN_OUT, page: 'signOut' },
     { command: 'crewforge.deleteMoot', label: 'Delete...', enabledOn: '^moot(-empty)?$', page: 'delete' },
   ],
 };

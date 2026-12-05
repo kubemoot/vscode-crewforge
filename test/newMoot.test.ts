@@ -97,6 +97,20 @@ describe("Deploy's Moot pick", () => {
     expect(offered[1].description).toMatch(/^(Starting|Ready|Not ready)$/);
   });
 
+  it.each([undefined, 'somewhere', 'moot-zed'])('returns exactly the space of the entry picked, at every position, with the remembered Moot %j', async (current) => {
+    // Names, spaces and the order by name all differ, and one space has crews and no Moot object.
+    const mixed = () => seedCrew(new FakeCluster().add(mootFor('zed', 'moot-zed'), mootFor('alpha', 'moot-alpha'), mootFor('mid')));
+    const expected: Record<string, string> = { alpha: 'moot-alpha', mid: 'mid', 'team-a': 'team-a', zed: 'moot-zed' };
+    recorded.quickPicks.push(pick(undefined));
+    await chooseMoot(connection(mixed()), 'Deploy demo', current);
+    const labels = offered.map((i) => i.label).filter((l) => l !== NEW_MOOT);
+    expect([...labels].sort()).toEqual(['alpha', 'mid', 'team-a', 'zed']);
+    for (const [index, label] of labels.entries()) {
+      recorded.quickPicks.push((items: { label: string }[]) => items[index]);
+      expect(await chooseMoot(connection(mixed()), 'Deploy demo', current), `position ${index} (${label})`).toBe(expected[label]);
+    }
+  });
+
   it('offers the Moot Redeploy uses first, named by its name or its namespace', async () => {
     recorded.quickPicks.push(pick('team-b'));
     await chooseMoot(connection(cluster()), 'Deploy demo', 'team-b');

@@ -255,6 +255,20 @@ describe("a Moot's page", () => {
     expect(html).not.toMatch(/namespace(?!Pattern)/i);
   });
 
+  it('says who CrewForge acts as, in each state, and nothing before it is read', () => {
+    expect(renderMootPage(view({ identity: { mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: false } }))).toContain('Not signed in');
+    expect(renderMootPage(view({ identity: { mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: true, who: 'alice (idp.test)' } }))).toContain('Signed in as alice at idp.test');
+    expect(renderMootPage(view({ identity: { mode: 'kubernetes', user: 'kube-admin' } }))).toContain('Acting as your kubeconfig user kube-admin');
+    expect(renderMootPage(view({ identity: { mode: 'blocked', reason: 'No audience.' } }))).toContain('No token is sent: No audience.');
+    expect(renderMootPage(view())).not.toContain('Acting as');
+  });
+
+  it('offers Sign In and Sign Out beside the other actions', () => {
+    const labels = mootButtons({ object: {} as never, crews: [crew] as never }).map((b) => b.label);
+    expect(labels).toContain('Sign In to a Crew Identity Provider...');
+    expect(labels).toContain('Sign Out of a Crew Identity Provider...');
+  });
+
   it('shows a Moot the operator has not reported, and one that could not be read', () => {
     const bare = renderMootPage(view({ summary: undefined, object: undefined, crews: [] }));
     for (const text of ['Starting', 'not up yet', 'Kubernetes tokens', 'No crews in this Moot yet.']) expect(bare).toContain(text);

@@ -80,7 +80,9 @@ describe('crew sections', () => {
     expect(prompts.map((i) => `${i.label}|${i.description}`)).toEqual(['rules|undefined', 'shared|undefined', 'gone|Missing', 'style|undefined']);
     expect((membersOf(sections[1]) as Member[]).map((m) => m.view.description)).toEqual(['order 5 · ADL · 2 agents', 'order 50 · prose · 1 agent', 'missing · 1 agent', 'order 100 · prose · 1 agent']);
     expect(String(prompts[1].tooltip)).not.toContain('\n');
-    expect(prompts[2].command).toBeUndefined();
+    // A missing object opens the page that says it is missing, and its menu has Open and Copy Name.
+    expect(prompts[2].command?.command).toBe('crewforge.openObjectPage');
+    expect(prompts[2].contextValue).toBe('liveObject-missing:PromptModule');
     expect((prompts[0].iconPath as ThemeIcon).id).toBe('symbol-structure');
     expect((prompts[3].iconPath as ThemeIcon).id).toBe('symbol-text');
 
@@ -137,6 +139,12 @@ describe('Tools: one group listing MCP servers, each expanding to its tools', ()
     const gone = row({ name: 'gone', reason: 'named by an agent, but not found' });
     expect(gone.command).toMatchObject({ command: 'crewforge.openObjectPage' });
     expect(gone.contextValue).toBe('liveObject-missing:MCPServer');
+  });
+
+  it('gives a fact without an object no context value and no page to open', () => {
+    const item = memberItem({ kind: 'member', crew: summary, view: { label: 'Tool catalog unavailable', tooltip: 'x', icon: 'info' } } as never);
+    expect(item.contextValue).toBeUndefined();
+    expect(item.command).toBeUndefined();
   });
 
   it('puts the tools no server lists in a bucket that says so, and reads the catalog only when it expands', () => {

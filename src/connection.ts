@@ -17,6 +17,8 @@ export interface Connection {
   client: KubeClient;
   /** The API server's URL, from the kubeconfig's current cluster. */
   server?: string;
+  /** The user the kubeconfig's context names: who the Kubernetes token acts as. */
+  user?: string;
   /** The namespace the kubeconfig's context sets, as `kubectl config set-context --namespace` does. */
   namespace?: string;
   /**
@@ -50,15 +52,17 @@ export function connect(contextOverride?: string): Connection {
   const { source, config } = loadKubeconfig(settings.get<string>('kubeconfig', ''), contextOverride ?? settings.get<string>('context', ''));
   const client = new KubeClient(config);
   const provider = currentProvider();
+  const user = config.getContextObject(config.getCurrentContext())?.user || undefined;
   const moots = new MootDirectory(client);
   const doors = new Doors(client, moots);
-  const identity = provider && new CrewIdentity(client, provider, oidcClientId, Date.now, moots);
+  const identity = provider && new CrewIdentity(client, provider, oidcClientId, Date.now, moots, user);
   return {
     source,
     context: config.getCurrentContext(),
     client,
     server: config.getCurrentCluster()?.server,
     namespace: config.getContextObject(config.getCurrentContext())?.namespace || undefined,
+    user,
     identity,
     doors,
     gateway: (namespace, crew) =>

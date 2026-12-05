@@ -64,11 +64,20 @@ beforeEach(() => {
 });
 
 describe('deploySource', () => {
+  it('ends in one question naming the crew, the Moot and the cluster, and deploys nothing when it is not answered Deploy', async () => {
+    recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
+    recorded.warningAnswers.push(undefined);
+    await commands().deploySource({ kind: 'source', entry: entry(chart) });
+    expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab)']);
+    expect(ran.filter((r) => r.command !== 'git')).toEqual([]);
+  });
+
   it('deploys a chart with helm to the Moot picked, without questions', async () => {
     recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
+    recorded.warningAnswers.push('Deploy');
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', '/w/demo-crew', '--namespace', 'team-a']);
-    expect(recorded.warnings).toEqual([]);
+    expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab)']);
     expect(recorded.said[0]).toBe('Deploying demo in team-a via helm: done. The operator reconciles it now.');
     expect(recorded.output).toEqual(['> Deploying demo in team-a via helm', 'helm done']);
     expect(changes).toBe(1);
@@ -78,10 +87,11 @@ describe('deploySource', () => {
     cluster.namespaces.add('team-a');
     cluster.add({ ...obj('Crew', 'demo', 'team-a'), metadata: { name: 'demo', namespace: 'team-a', annotations: { [ANNOTATIONS.source]: 'github.com/else//demo' } } });
     recorded.quickPicks.push(moot('team-a'), pickChannel('bundle'), moot('team-a'), pickChannel('bundle'));
-    recorded.warningAnswers.push(undefined, 'Deploy anyway');
+    recorded.warningAnswers.push('Deploy', undefined, 'Deploy', 'Deploy anyway');
     const c = commands([entry(bundle)]);
     await c.deploySource({ kind: 'source', entry: entry(bundle) });
-    expect(recorded.warnings[0]).toContain('came from github.com/else//demo');
+    expect(recorded.warnings[0]).toBe('Deploy demo to team-a (lab)');
+    expect(recorded.warnings[1]).toContain('came from github.com/else//demo');
     expect(tools('kubectl')).toHaveLength(0);
     await c.deploySource({ kind: 'source', entry: entry(bundle) });
     expect(tools('kubectl')).toHaveLength(1);
@@ -89,6 +99,7 @@ describe('deploySource', () => {
 
   it('refuses a disabled channel and explains Flux', async () => {
     recorded.quickPicks.push(moot('team-a'), pickChannel('flux'), moot('team-a'), (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
+    recorded.warningAnswers.push('Deploy', 'Deploy');
     const c = commands([entry(bundle)]);
     await c.deploySource({ kind: 'source', entry: entry(bundle) });
     expect(recorded.info[0]).toContain('HelmRelease');
@@ -101,6 +112,7 @@ describe('deploySource', () => {
     cluster.namespaces.add('team-a');
     cluster.add({ ...obj('Crew', 'demo', 'team-a'), metadata: { name: 'demo', namespace: 'team-a', labels: { 'helm.toolkit.fluxcd.io/name': 'demo' } } });
     recorded.quickPicks.push(moot('team-a'), pickChannel('flux'));
+    recorded.warningAnswers.push('Deploy');
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(recorded.info[0]).toContain('Commit and push');
   });
@@ -125,6 +137,7 @@ describe('deploySource', () => {
       metadata: { name: 'demo', namespace: 'team-a', labels: { 'app.kubernetes.io/managed-by': 'Helm' }, annotations: { 'meta.helm.sh/release-name': 'rel', [ANNOTATIONS.source]: 'local:demo-crew' } },
     });
     recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
+    recorded.warningAnswers.push('Deploy');
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(tools('helm')[0].args[4]).toBe('rel');
   });
@@ -132,6 +145,7 @@ describe('deploySource', () => {
   it('logs and rethrows a failed deploy, still refreshing', async () => {
     failTools = true;
     recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
+    recorded.warningAnswers.push('Deploy');
     await expect(commands().deploySource({ kind: 'source', entry: entry(chart) })).rejects.toThrow('helm upgrade failed: tool broke');
     expect(recorded.output.at(-1)).toBe('helm upgrade failed: tool broke');
     expect(changes).toBe(1);

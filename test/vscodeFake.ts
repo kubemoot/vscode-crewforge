@@ -224,6 +224,8 @@ export const recorded = {
   saveDialog: undefined as Uri | undefined,
   openDialog: undefined as Uri[] | undefined,
   configListeners: [] as Listener<{ affectsConfiguration: (s: string) => boolean }>[],
+  sessionRequests: [] as { id: string; scopes: readonly string[]; options?: unknown }[],
+  sessionListeners: [] as Listener<{ provider: { id: string } }>[],
   /** Workspace files findFiles answers with, by glob. */
   files: new Map<string, string[]>(),
   inputs: [] as (string | undefined)[],
@@ -301,6 +303,8 @@ export function resetFake(): void {
   recorded.saveDialog = undefined;
   recorded.openDialog = undefined;
   recorded.configListeners = [];
+  recorded.sessionRequests = [];
+  recorded.sessionListeners = [];
   recorded.files.clear();
   recorded.documentProviders.clear();
   recorded.inputs = [];
@@ -649,6 +653,14 @@ export const authentication = {
   registerAuthenticationProvider(id: string, _label: string, provider: unknown) {
     authenticationProviders.set(id, provider);
     return { dispose: () => authenticationProviders.delete(id) };
+  },
+  getSession(id: string, scopes: readonly string[], options?: unknown) {
+    recorded.sessionRequests.push({ id, scopes, options });
+    return Promise.resolve({ id: 's', accessToken: 'secret-token', account: { id: 'a', label: 'alice (idp.test)' }, scopes });
+  },
+  onDidChangeSessions(listener: Listener<{ provider: { id: string } }>) {
+    recorded.sessionListeners.push(listener);
+    return { dispose: () => undefined };
   },
 };
 

@@ -208,6 +208,19 @@ cluster serves, so a misspelled field is an error. A crew chart never renders a 
 named for its project, and a crew can only narrow who may ask it. The access, identity, connected accounts and
 network settings that used to sit on a Crew live on the Moot's `spec.door`, and CrewForge no longer offers them on a Crew.
 
+### Who CrewForge acts as
+
+A Moot's page and a crew's chat page each carry one line that says who CrewForge acts as at that Moot's door:
+
+- **Signed in as alice at idp.example.org** when the Moot's door signs people in at that provider and you have a sign-in.
+- **Not signed in** when the door signs people in and you have none; **Sign In to a Crew Identity Provider...** on the Moot page (or **Sign in** in the chat) makes one.
+- **Acting as your kubeconfig user dev-admin** when the door takes Kubernetes tokens: the user your current context names.
+- **No token is sent: ...** when the Moot names a sign-in CrewForge cannot use, with the reason. CrewForge never falls back to your Kubernetes token there.
+
+The line follows a change of context and any sign-in or sign-out, whether made here or in the Accounts menu. It never shows a token or any part of one, and CrewForge never writes one to its output.
+
+**CrewForge: Sign In to a Crew Identity Provider...** sits beside **Sign Out of a Crew Identity Provider...** in the palette and on the Moot page. It asks you to approve the provider the Moot names, then asks VS Code for a session from CrewForge's own provider (the same sign-in the chat page uses), so there is one flow.
+
 ### Signing in to a Moot that checks who is asking
 
 A Moot whose `spec.door.access.oidc` names an identity provider (`issuerURL`, `audience`,

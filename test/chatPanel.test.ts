@@ -129,6 +129,13 @@ describe('ChatPanel', () => {
     expect(panel.revealed).toBe(1);
   });
 
+  it('reveals the crew\'s one chat tab when it is opened again from a row that holds a different summary of the same crew', () => {
+    const panel = open();
+    ChatPanel.show(Uri.file('/ext') as never, connection, { ...crew, phase: 'Unknown', ready: false }, store);
+    expect(recorded.panels).toHaveLength(1);
+    expect(panel.revealed).toBe(1);
+  });
+
   it('answers ready with the state, and runs a turn on send, saving it', async () => {
     const panel = open();
     expect(ChatPanel.states()).toEqual([{ title: 'Ask lab-ops', ready: false, shown: undefined, errors: [] }]);

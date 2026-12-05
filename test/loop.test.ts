@@ -244,6 +244,7 @@ describe('DevLoop', () => {
   it('deploys to a namespace it asks for every time, offering the last one, and remembers it for Redeploy', async () => {
     await memory.setRedeployNamespace(ROOT, 'crew-demo');
     recorded.quickPicks.push(moot('team-two'), (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
+    recorded.warningAnswers.push('Deploy');
     onApply = () => liveCrew('team-two');
     const l = loop();
     await l.deployToNamespace(source);
@@ -255,6 +256,29 @@ describe('DevLoop', () => {
     expect(calls.filter((c) => c.startsWith('apply'))).toHaveLength(1);
     await l.deployToNamespace({ kind: 'source', entry: { ...entry, crewName: undefined } });
     expect(calls.filter((c) => c.startsWith('apply'))).toHaveLength(1);
+  });
+
+  it.each([0, 1, 2])('deploys to exactly the Moot at position %i of the pick, and the last question names it', async (index) => {
+    cluster = new FakeCluster().add(mootFor('zed', 'moot-zed'), mootFor('alpha', 'moot-alpha'), mootFor('mid'));
+    const spaces = ['moot-alpha', 'mid', 'moot-zed'];
+    const names = ['alpha', 'mid', 'zed'];
+    recorded.quickPicks.push((items: { label: string }[]) => items[index], (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
+    recorded.warningAnswers.push('Deploy');
+    onApply = () => liveCrew(spaces[index]);
+    await loop().deployToNamespace(source);
+    expect(recorded.warnings[0]).toBe(`Deploy demo to ${names[index]} (lab)`);
+    expect(calls[0]).toBe(`apply ${spaces[index]} helm `);
+    expect(memory.redeployNamespace(ROOT)).toBe(spaces[index]);
+  });
+
+  it('applies nothing when the last question is cancelled, in Deploy to Moot and in Deploy a Crew Source Here', async () => {
+    recorded.quickPicks.push(moot('crew-demo'));
+    recorded.warningAnswers.push(undefined, undefined);
+    const l = loop();
+    await l.deployToNamespace(source);
+    await l.deployToMoot(source, 'crew-demo');
+    expect(calls).toEqual([]);
+    expect(recorded.warnings).toEqual(['Deploy demo to crew-demo (lab)', 'Deploy demo to crew-demo (lab)']);
   });
 
   it('redeploys without a question, then offers to ask again and rerun the last fitness', async () => {
@@ -333,6 +357,7 @@ describe('DevLoop', () => {
 
   it('makes the channel a step of Deploy to Moot, asked only when more than one can carry the source, and never asked by Redeploy', async () => {
     let channels: string[] = [];
+    recorded.warningAnswers.push('Deploy');
     recorded.quickPicks.push(moot('crew-demo'), (items: { option: { channel: string; enabled: boolean } }[]) => {
       channels = items.map((i) => i.option.channel);
       return items.find((i) => i.option.channel === 'bundle');

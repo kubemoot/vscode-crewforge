@@ -47,7 +47,10 @@ export interface SignInSessions {
 }
 
 /** Where a crew's sign-in stands, for the chat page. */
-export type IdentityView = { mode: 'kubernetes' } | { mode: 'oidc'; issuerURL: string; signedIn: boolean; who?: string };
+export type IdentityView =
+  | { mode: 'kubernetes'; user?: string }
+  | { mode: 'oidc'; issuerURL: string; signedIn: boolean; who?: string }
+  | { mode: 'blocked'; reason: string };
 
 /**
  * Who CrewForge is at one cluster's doors: reads the namespace's Moot through the Kubernetes API
@@ -62,6 +65,8 @@ export class CrewIdentity {
     private readonly clientId: () => string,
     now: () => number = Date.now,
     private readonly moots: MootDirectory = new MootDirectory(api, now),
+    /** The user the kubeconfig's context names, which is who the Kubernetes token acts as. */
+    private readonly user?: string,
   ) {}
 
   /** Calls `listener` whenever a sign-in changes, so a page can show that it ended. */
@@ -82,9 +87,13 @@ export class CrewIdentity {
   }
 
   async view(namespace: string, crew: string): Promise<IdentityView> {
-    const access = await this.accessFor(namespace, crew);
-    if (access.kind === 'blocked') throw new OidcError(access.reason);
-    if (access.kind !== 'oidc') return { mode: 'kubernetes' };
+    return this.viewOf(await this.accessFor(namespace, crew));
+  }
+
+  /** Who CrewForge acts as at a door that checks callers this way, for a page to say. Reads the session, never shows its token. */
+  async viewOf(access: CrewAccess): Promise<IdentityView> {
+    if (access.kind === 'blocked') return { mode: 'blocked', reason: access.reason };
+    if (access.kind !== 'oidc') return { mode: 'kubernetes', ...(this.user ? { user: this.user } : {}) };
     const session = await this.sessions.sessionFor(access.target, this.clientId());
     return { mode: 'oidc', issuerURL: access.target.issuerURL, signedIn: session !== undefined, who: session?.account.label };
   }

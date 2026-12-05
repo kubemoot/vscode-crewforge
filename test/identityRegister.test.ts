@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROVIDER_ID } from '../src/identity/authProvider';
 import { confirmProvider, externalAddress, openInBrowser, registerIdentity, signOut } from '../src/identity/register';
 import { currentProvider } from '../src/identity/runtime';
-import { connect } from '../src/connection';
+import { connect, type Connection } from '../src/connection';
+import { signIn } from '../src/identity/register';
+import { FakeCluster, mootFor } from './fakeCluster';
 import { authenticationProviders, env, recorded, resetFake, Uri } from './vscodeFake';
 
 const secrets = () => {
@@ -15,7 +17,7 @@ beforeEach(() => resetFake());
 describe('registerIdentity', () => {
   it('registers the authentication provider and the sign-out command, and removes the provider when disposed', () => {
     const subscriptions: Array<{ dispose(): unknown }> = [];
-    registerIdentity({ secrets: secrets(), subscriptions } as never);
+    registerIdentity({ secrets: secrets(), subscriptions } as never, () => connect());
     expect(authenticationProviders.has(PROVIDER_ID)).toBe(true);
     expect(recorded.commands.has('crewforge.signOut')).toBe(true);
     expect(currentProvider()).toBeDefined();
@@ -27,7 +29,7 @@ describe('registerIdentity', () => {
   it('gives each connection a sign-in once the provider is registered', () => {
     recorded.settings.set('crewforge.kubeconfig', '/nonexistent');
     const subscriptions: Array<{ dispose(): unknown }> = [];
-    registerIdentity({ secrets: secrets(), subscriptions } as never);
+    registerIdentity({ secrets: secrets(), subscriptions } as never, () => connect());
     expect(connectionHasIdentity()).toBe(true);
     for (const s of subscriptions) s.dispose();
     expect(connectionHasIdentity()).toBe(false);
@@ -74,7 +76,7 @@ describe('the browser and the sign-out command', () => {
 
   it('runs the registered sign-out command against the provider', async () => {
     const subscriptions: Array<{ dispose(): unknown }> = [];
-    registerIdentity({ secrets: secrets(), subscriptions } as never);
+    registerIdentity({ secrets: secrets(), subscriptions } as never, () => connect());
     await recorded.commands.get('crewforge.signOut')!();
     expect(recorded.info.at(-1)).toContain('not signed in');
     for (const s of subscriptions) s.dispose();
@@ -112,5 +114,63 @@ describe('confirmProvider', () => {
     expect(shown).toContain('certificate authority');
     recorded.warningAnswers.push(undefined as never);
     expect(await confirmProvider({ ...request, privateCA: false })).toBe(false);
+  });
+});
+
+describe('Sign In to a Crew Identity Provider', () => {
+  const door = (name: string, access: unknown) => ({ ...mootFor(name), spec: { door: { access } } }) as never;
+  const connection = (...moots: unknown[]) => ({ source: '/k', context: 'lab', client: new FakeCluster().add(...(moots as never[])) }) as unknown as Connection;
+  const provider = () => {
+    const approved: unknown[] = [];
+    return { approved, ensureApproved: async (target: unknown, crew: string) => void approved.push([target, crew]) };
+  };
+  const oidc = { issuerURL: 'https://idp.test/dex', audience: 'door' };
+
+  it('is one command beside Sign Out, in the palette', () => {
+    const subscriptions: Array<{ dispose(): unknown }> = [];
+    registerIdentity({ secrets: secrets(), subscriptions } as never, () => connect());
+    expect(recorded.commands.has('crewforge.signIn')).toBe(true);
+    expect(recorded.commands.has('crewforge.signOut')).toBe(true);
+    for (const s of subscriptions) s.dispose();
+  });
+
+  it("asks VS Code's own session for the provider and audience the Moot names, after the person approved them, and shows no token", async () => {
+    const p = provider();
+    await signIn(p, connection(door('pilot', { oidc })), 'pilot');
+    expect(p.approved).toEqual([[{ issuerURL: 'https://idp.test/dex', audience: 'door' }, 'Moot pilot']]);
+    expect(recorded.sessionRequests).toHaveLength(1);
+    expect(recorded.sessionRequests[0]).toMatchObject({ id: PROVIDER_ID, options: { createIfNone: true } });
+    expect(recorded.sessionRequests[0].scopes.join(' ')).toContain('https://idp.test/dex');
+    expect(recorded.info.at(-1)).toBe('Signed in as alice (idp.test).');
+    expect(JSON.stringify([recorded.info, recorded.errors, recorded.said])).not.toContain('secret-token');
+  });
+
+  it('picks the Moot when none is given, and says so when there is none', async () => {
+    await signIn(provider(), connection(), undefined);
+    expect(recorded.info.at(-1)).toBe('There are no Moots in lab to sign in for.');
+    recorded.quickPicks.push((items: { label: string }[]) => items.find((i) => i.label === 'pilot'));
+    await signIn(provider(), connection(door('pilot', { oidc }), mootFor('plain')), undefined);
+    expect(recorded.sessionRequests).toHaveLength(1);
+    recorded.quickPicks.push(undefined);
+    await signIn(provider(), connection(door('pilot', { oidc })), undefined);
+    expect(recorded.sessionRequests).toHaveLength(1);
+  });
+
+  it('has nothing to sign in to at a door that takes Kubernetes tokens, and says why a Moot cannot be signed in to', async () => {
+    await signIn(provider(), connection(mootFor('plain')), 'plain');
+    expect(recorded.info.at(-1)).toContain('takes Kubernetes tokens');
+    await expect(signIn(provider(), connection(door('bad', { oidc: { issuerURL: 'https://idp.test' } })), 'bad')).rejects.toThrow('audience');
+    expect(recorded.sessionRequests).toEqual([]);
+  });
+
+  it('takes the Moot from the node it is run on', async () => {
+    const subscriptions: Array<{ dispose(): unknown }> = [];
+    registerIdentity({ secrets: secrets(), subscriptions } as never, () => connection(door('pilot', { oidc })));
+    recorded.warningAnswers.push('Approve and Sign In');
+    await recorded.commands.get('crewforge.signIn')!({ kind: 'moot', moot: { name: 'pilot' } });
+    await recorded.commands.get('crewforge.signIn')!({ kind: 'namespace', group: { moot: { name: 'pilot' } } });
+    expect(recorded.warnings[0]).toBe('Sign in for crew Moot pilot?');
+    expect(recorded.sessionRequests).toHaveLength(2);
+    for (const x of subscriptions) x.dispose();
   });
 });

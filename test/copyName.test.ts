@@ -50,6 +50,12 @@ describe('Copy Name', () => {
     expect(offered('crews', 'liveObject-missing:Widget')).toEqual(['Copy Object Name']);
   });
 
+  it('offers Open, with Copy Name, on a missing object as on a live one', () => {
+    const open = manifest.contributes.menus['view/item/context'].filter((m) => m.command === 'crewforge.openObjectPage' && m.when.startsWith('view == crewforge.crews'));
+    const matches = (value: string) => open.some((m) => new RegExp(m.when.slice(m.when.indexOf('/') + 1, m.when.lastIndexOf('/'))).test(value));
+    for (const value of ['liveObject:Agent', 'liveObject-shared:Model', 'liveObject-missing:MCPServer', 'liveObject-missing:PromptModule']) expect(matches(value), value).toBe(true);
+  });
+
   it('offers exactly one on each row of Crew Sources', () => {
     expect(offered('sources', 'source-helm-deployed')).toEqual(['Copy Crew Source Name']);
     expect(offered('sources', 'declared-object:Agent')).toEqual(['Copy Agent Name']);

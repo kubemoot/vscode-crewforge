@@ -138,6 +138,24 @@ describe('the chat page of a crew that signs people in', () => {
     expect($('signin').hidden).toBe(true);
   });
 
+  it('says who CrewForge acts as, in each state, and takes the line away before the sign-in is read', () => {
+    identity = signedOut;
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('identity-line').textContent).toBe('Not signed in');
+    identity = { mode: 'oidc', issuerURL: 'https://idp.test/dex', signedIn: true, who: 'alice (idp.test)' };
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('identity-line').textContent).toBe('Signed in as alice at idp.test');
+    identity = { mode: 'kubernetes', user: 'kube-admin' };
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('identity-line').textContent).toBe('Acting as your kubeconfig user kube-admin');
+    identity = { mode: 'blocked', reason: 'No audience.' };
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('identity-line').textContent).toBe('No token is sent: No audience.');
+    identity = undefined;
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('identity-line').hidden).toBe(true);
+  });
+
   it('has a tooltip on every control', () => {
     identity = signedOut;
     post(newConversation('ctx', 'team-a', 'lab-ops'));
