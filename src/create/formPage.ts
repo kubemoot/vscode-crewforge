@@ -7,6 +7,7 @@ import { textField } from './addCrewPage';
 export type FormField =
   | { key: string; type: 'text'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
   | { key: string; type: 'area'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
+  | { key: string; type: 'select'; label: string; hint?: string; items: { value: string; label: string }[]; value?: string }
   | { key: string; type: 'pick'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; value?: string }
   | { key: string; type: 'many'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; values?: string[] };
 
@@ -29,7 +30,7 @@ export type FormAnswers = Record<string, string | string[]>;
 /** What a field holds before the person touches it. */
 function initial(f: FormField): string | string[] {
   if (f.type === 'many') return [...(f.values ?? [])];
-  if (f.type === 'pick') return f.value ?? f.items[0]?.value ?? '';
+  if (f.type === 'pick' || f.type === 'select') return f.value ?? f.items[0]?.value ?? '';
   return f.value ?? '';
 }
 
@@ -73,7 +74,7 @@ export class FormPage implements PageModel {
   problemOf(f: FormField): string | undefined {
     const value = this.answers[f.key];
     if (f.type === 'text' || f.type === 'area') return f.check?.(String(value));
-    if (f.type === 'pick') return f.items.some((i) => i.value === value) ? undefined : 'Choose one.';
+    if (f.type === 'pick' || f.type === 'select') return f.items.some((i) => i.value === value) ? undefined : 'Choose one.';
     return undefined;
   }
 
@@ -109,6 +110,11 @@ export class FormPage implements PageModel {
       const value = String(this.answers[f.key]);
       const problem = value.trim() === '' ? undefined : this.problemOf(f);
       return textField(`f-${f.key}`, f.label, f.key, value, hint, problem, autofocus);
+    }
+    if (f.type === 'select') {
+      const chosen = this.answers[f.key];
+      const options = f.items.map((i) => `<option value="${escape(i.value)}"${i.value === chosen ? ' selected' : ''}>${escape(i.label)}</option>`).join('');
+      return `<div class="field"><label for="f-${f.key}">${escape(f.label)}</label><select id="f-${f.key}" data-field="${escape(f.key)}" aria-describedby="f-${f.key}-hint">${options}</select><p class="muted" id="f-${f.key}-hint">${hint}</p></div>`;
     }
     const id = (v: string) => `f-${f.key}-${escape(v)}`;
     const chosen = this.answers[f.key];
