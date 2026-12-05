@@ -43,7 +43,7 @@ jobs:
 
       - name: Calculate the release candidate version
         id: version
-        uses: kubemoot/release-actions/release-candidate-version@2e4abc96ac64b259051eb467f4794d7408b7b9d2 # v0.12.6
+        uses: kubemoot/release-actions/release-candidate-version@77017e17f344408ea83996348d7c52acaacbe80b # v0.13.1
         with:
           tag_prefix: "v"
           force: ${{ github.event_name == 'repository_dispatch' }}
@@ -94,7 +94,7 @@ jobs:
 
       - name: Set up Node
         if: steps.version.outputs.release_created == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
