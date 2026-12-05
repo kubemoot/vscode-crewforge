@@ -49,6 +49,7 @@ import { SourceList } from './source/sourceList';
 import { SourceListCommands } from './source/listCommands';
 import { NewMootPage } from './moot/newMootPage';
 import { askForm } from './create/formPage';
+import { discoverKinds, listNames } from './source/live';
 import { AddAgentPage } from './create/addAgent';
 import { AddCrewPage, browseDialog, LAST_FOLDER_KEY } from './create/addCrewPage';
 import { ConversationStore } from './store/conversations';
@@ -251,6 +252,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   });
   const definitions = new SourceDefinitions({
     askForm: (spec) => askForm(context.extensionUri, `form:${spec.title}`, spec),
+    clusterNames: async (kind) => {
+      const { client } = tree.connection ?? connect();
+      return listNames(client, await discoverKinds(client), kind);
+    },
     service,
     readText,
     reload: () => sources.reload(),

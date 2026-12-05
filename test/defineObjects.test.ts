@@ -205,12 +205,24 @@ describe('the questions of Add <Kind>', () => {
     const queue: (FormAnswers | undefined)[] = [];
     const specs: FormSpec[] = [];
     const form = async (spec: FormSpec) => (specs.push(spec), queue.shift());
-    queue.push({ name: ' new-agent ', role: 'tooler', capabilities: 'tool-calling', promptRefs: ['rules'], tools: '' });
-    expect(await ask(DEFINITIONS.Agent.questions, context, form)).toEqual({ name: 'new-agent', role: 'tooler', capabilities: 'tool-calling', promptRefs: ['rules'], tools: '' });
-    expect(specs[0].fields.map((f) => f.type)).toEqual(['text', 'pick', 'text', 'many', 'text']);
+    queue.push({ name: ' new-agent ', role: 'tooler', capabilities: ['tool-calling', 'vision'], promptRefs: ['rules'], tools: '' });
+    expect(await ask(DEFINITIONS.Agent.questions, context, form)).toEqual({ name: 'new-agent', role: 'tooler', capabilities: 'tool-calling, vision', promptRefs: ['rules'], tools: '' });
+    expect(specs[0].fields.map((f) => f.type)).toEqual(['text', 'pick', 'many', 'many', 'text']);
+    expect(specs[0].fields[2]).toMatchObject({ values: ['tool-calling'] });
+    expect(specs[0].validate?.({ capabilities: [] })).toMatch(/at least one capability/);
     expect(specs[0].fields.map((f) => f.label)).toEqual(DEFINITIONS.Agent.questions.map((q) => q.title));
     expect(await ask(DEFINITIONS.Agent.questions, context, form)).toBeUndefined();
     expect(questionsForm('x', DEFINITIONS.Agent.questions, { crew: 'lab', objects: [] }).fields[3]).toMatchObject({ type: 'many', items: [] });
+  });
+
+  it('asks for what exists as a dropdown with the current value chosen, and as a line of text when nothing is known', () => {
+    const known: DefineContext = { crew: 'lab', objects: context.objects, cluster: { ModelServer: ['vllm', 'ollama'], MootArchetype: ['standard'], EmbeddingModel: ['nomic'] } };
+    const model = questionsForm('x', DEFINITIONS.Model.questions, known).fields.find((f) => f.key === 'server');
+    expect(model).toMatchObject({ type: 'select', value: 'gpu' });
+    expect((model as { items: { value: string }[] }).items.map((i) => i.value)).toEqual(['gpu', 'ollama', 'vllm']);
+    expect(questionsForm('x', DEFINITIONS.RAGSource.questions, known).fields.find((f) => f.key === 'embeddingModel')).toMatchObject({ type: 'select' });
+    expect(questionsForm('x', DEFINITIONS.CrewSchedulingPolicy.questions, known).fields.find((f) => f.key === 'archetype')).toMatchObject({ type: 'select', items: expect.arrayContaining([{ value: 'standard', label: 'standard' }]) });
+    expect(questionsForm('x', DEFINITIONS.Model.questions, { crew: 'lab', objects: [] }).fields.find((f) => f.key === 'server')).toMatchObject({ type: 'text' });
   });
 });
 
@@ -301,10 +313,21 @@ describe('Add <Kind> and Remove from Source', () => {
     expect(folderFor(entryAt(root, 'bundle'))).toBe(root);
   });
 
+  it("offers the cluster's model servers in the Model form, and still asks when the cluster cannot be read", async () => {
+    const specs: FormSpec[] = [];
+    const ask = async (spec: FormSpec) => (specs.push(spec), undefined);
+    recorded.warningAnswers.push('Add Crew-Local Model', 'Add Crew-Local Model');
+    await new SourceDefinitions({ ...deps(), askForm: ask, clusterNames: async (kind) => (kind === 'ModelServer' ? ['vllm'] : []) }).add('Model', section(entryAt(root)));
+    expect(specs[0].fields.find((f) => f.key === 'server')).toMatchObject({ type: 'select' });
+    await new SourceDefinitions({ ...deps(), askForm: ask, clusterNames: async () => Promise.reject(new Error('down')) }).add('Model', section(entryAt(root)));
+    expect(specs[1].fields.find((f) => f.key === 'server')).toMatchObject({ type: 'text' });
+  });
+
   it('refuses a kind the source cannot take, a file that exists, and does nothing when cancelled or without a crew', async () => {
     located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab' }), line: 0 });
+    // A crew has one policy: asking for another opens the one it has, as Edit Scheduling Needs (this one has no file to edit).
     expect(await definitions().add('CrewSchedulingPolicy', section(entryAt(root)))).toBeUndefined();
-    expect(recorded.errors[0]).toMatch(/already declares CrewSchedulingPolicy lab-scheduling/);
+    expect(recorded.errors[0]).toMatch(/CrewSchedulingPolicy lab-scheduling is not in a file/);
     await fs.writeFile(path.join(root, 'templates', 'skill-restart.yaml'), 'taken');
     forms.push({ name: 'restart', description: 'Restart a pod', order: '100' });
     expect(await definitions().add('Skill', section(entryAt(root)))).toBeUndefined();

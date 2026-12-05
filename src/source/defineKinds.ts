@@ -23,6 +23,8 @@ import {
 export interface DefineContext {
   crew: string;
   objects: Manifest[];
+  /** The names of the cluster's objects by kind (ModelServer, MootArchetype, EmbeddingModel), when the cluster could be read. */
+  cluster?: Record<string, string[]>;
 }
 
 type Check = (value: string, context: DefineContext) => string | undefined;
@@ -35,7 +37,18 @@ export interface PickItem {
 
 /** One question asked before a new object is written: a line of text, one choice, or several. */
 export type Question =
-  | { key: string; type: 'text'; title: string; prompt: string | ((c: DefineContext) => string); value?: (c: DefineContext) => string; check: Check }
+  | {
+      key: string;
+      type: 'text';
+      title: string;
+      prompt: string | ((c: DefineContext) => string);
+      value?: (c: DefineContext) => string;
+      check: Check;
+      /** The names of what exists, for a field that refers to another object: asked as a dropdown with the current value chosen; empty means a text line. */
+      choices?: (c: DefineContext) => string[];
+      /** The offered tokens of a list answer, asked as checkboxes and stored comma-separated. */
+      ticks?: readonly string[];
+    }
   | { key: string; type: 'pick'; title: string; items: (c: DefineContext) => PickItem[] }
   | { key: string; type: 'pickMany'; title: string; items: (c: DefineContext) => string[] };
 
@@ -50,6 +63,9 @@ export interface KindDefinition {
   /** For a kind added only as an advanced action: the warning confirmed before its questions, and the button that goes on. */
   advanced?: { title: string; detail: string; action: string };
 }
+
+/** The names of a kind that exist: in the source, and on the cluster when it could be read; sorted, without repeats. */
+const existing = (c: DefineContext, kind: string): string[] => [...new Set([...names(c, kind), ...(c.cluster?.[kind] ?? [])])].sort(byCodeUnits);
 
 const ofKind = (c: DefineContext, kind: string) => c.objects.filter((m) => m.kind === kind);
 const names = (c: DefineContext, kind: string) => ofKind(c, kind).map((m) => m.metadata.name);
@@ -116,7 +132,7 @@ const AGENT: KindDefinition = {
   questions: [
     nameQuestion('Agent'),
     { key: 'role', type: 'pick', title: "The agent's role in the Moot", items: () => ROLES },
-    { key: 'capabilities', type: 'text', title: 'Capabilities', prompt: 'What the agent asks the scheduler for, comma-separated; never a model name. Example: tool-calling, kubernetes', value: () => 'tool-calling', check: tokenList('capability') },
+    { key: 'capabilities', type: 'text', title: 'Capabilities', prompt: 'What the agent asks the scheduler for, never a model name. Tick the abilities it needs.', value: () => 'tool-calling', check: tokenList('capability'), ticks: ABILITIES },
     { key: 'promptRefs', type: 'pickMany', title: 'PromptModules the agent composes', items: (c) => names(c, 'PromptModule').sort(byCodeUnits) },
     { key: 'tools', type: 'text', title: 'Tools', prompt: toolsPrompt, value: () => '', check: tokenList('tool name', true) },
   ],
@@ -180,7 +196,7 @@ const RAG_SOURCE: KindDefinition = {
     { key: 'url', type: 'text', title: 'Git repository', prompt: 'The URL of the git repository to index.', check: plainText('a repository URL') },
     { key: 'branch', type: 'text', title: 'Branch', prompt: 'The branch to index.', value: () => 'main', check: tokenList('branch') },
     { key: 'paths', type: 'text', title: 'Paths', prompt: 'The folders or files to index, comma-separated (no globs).', value: () => 'docs/', check: tokenList('path') },
-    { key: 'embeddingModel', type: 'text', title: 'Embedding model', prompt: 'The EmbeddingModel that embeds the documents.', value: (c) => names(c, 'EmbeddingModel')[0] ?? 'nomic-embed-text', check: (v) => nameProblem('EmbeddingModel', v) },
+    { key: 'embeddingModel', type: 'text', title: 'Embedding model', prompt: 'The EmbeddingModel that embeds the documents.', value: (c) => existing(c, 'EmbeddingModel')[0] ?? 'nomic-embed-text', check: (v) => nameProblem('EmbeddingModel', v), choices: (c) => existing(c, 'EmbeddingModel') },
     { key: 'endpoint', type: 'text', title: 'Vector store', prompt: 'The pgvector endpoint, host:port/database.', value: (c) => firstField(c, 'RAGSource', (s) => (s.vectorStore as { endpoint?: unknown } | undefined)?.endpoint) ?? '', check: plainText('the vector store endpoint') },
   ],
   yaml: ragSourceYaml,
@@ -192,7 +208,7 @@ const EMBEDDING_MODEL: KindDefinition = {
   questions: [
     nameQuestion('EmbeddingModel'),
     { key: 'model', type: 'text', title: 'Model', prompt: 'The embedding model the server serves, such as nomic-embed-text.', value: () => 'nomic-embed-text', check: plainText('a model name') },
-    { key: 'server', type: 'text', title: 'ModelServer', prompt: 'The ModelServer that serves it.', value: (c) => firstField(c, 'Model', (s) => s.serverRef) ?? 'ollama', check: (v) => nameProblem('ModelServer', v) },
+    { key: 'server', type: 'text', title: 'ModelServer', prompt: 'The ModelServer that serves it.', value: (c) => firstField(c, 'Model', (s) => s.serverRef) ?? existing(c, 'ModelServer')[0] ?? 'ollama', check: (v) => nameProblem('ModelServer', v), choices: (c) => existing(c, 'ModelServer') },
     { key: 'dimensions', type: 'text', title: 'Dimensions', prompt: 'The size of the vectors the model makes.', value: () => '768', check: wholeNumber('The dimensions', 65536) },
   ],
   yaml: embeddingModelYaml,
@@ -204,7 +220,7 @@ const MODEL: KindDefinition = {
   questions: [
     nameQuestion('Model'),
     { key: 'model', type: 'text', title: 'Model', prompt: 'The model the server serves, such as qwen3:8b.', check: plainText('a model name') },
-    { key: 'server', type: 'text', title: 'ModelServer', prompt: 'The ModelServer it runs on.', value: (c) => firstField(c, 'Model', (s) => s.serverRef) ?? 'ollama', check: (v) => nameProblem('ModelServer', v) },
+    { key: 'server', type: 'text', title: 'ModelServer', prompt: 'The ModelServer it runs on.', value: (c) => firstField(c, 'Model', (s) => s.serverRef) ?? existing(c, 'ModelServer')[0] ?? 'ollama', check: (v) => nameProblem('ModelServer', v), choices: (c) => existing(c, 'ModelServer') },
     {
       key: 'parameters',
       type: 'text',
@@ -213,7 +229,7 @@ const MODEL: KindDefinition = {
       value: () => '',
       check: parametersCheck,
     },
-    { key: 'capabilities', type: 'text', title: 'Capabilities', prompt: `The abilities the model has, comma-separated, from ${ABILITIES.join(', ')}; the crew's scheduling rules match them. Empty for none.`, value: () => 'tool-calling', check: tokenList('ability', true) },
+    { key: 'capabilities', type: 'text', title: 'Capabilities', prompt: `The abilities the model has, comma-separated, from ${ABILITIES.join(', ')}; the crew's scheduling rules match them. Empty for none.`, value: () => 'tool-calling', check: tokenList('ability', true), ticks: ABILITIES },
     { key: 'contextLength', type: 'text', title: 'Context length', prompt: 'The context window in tokens; empty to leave it unset.', value: () => '', check: wholeNumber('The context length', 10_000_000, true) },
   ],
   yaml: modelYaml,
@@ -233,7 +249,7 @@ export function parametersCheck(v: string): string | undefined {
 const SCHEDULING_POLICY: KindDefinition = {
   kind: 'CrewSchedulingPolicy',
   section: 'policies',
-  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`), { key: 'archetype', type: 'text', title: 'Archetype', prompt: 'The MootArchetype whose phases the rules name.', value: () => DEFAULT_ARCHETYPE, check: (v) => nameProblem('MootArchetype', v) }],
+  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`), { key: 'archetype', type: 'text', title: 'Archetype', prompt: 'The MootArchetype whose phases the rules name.', value: () => DEFAULT_ARCHETYPE, check: (v) => nameProblem('MootArchetype', v), choices: (c) => existing(c, 'MootArchetype') }],
   yaml: schedulingPolicyYaml,
   refuse: (c) => {
     const have = ofKind(c, 'CrewSchedulingPolicy').find((p) => specOf(p).crewRef === c.crew);

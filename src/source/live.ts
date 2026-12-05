@@ -76,3 +76,11 @@ export async function crewObjects(client: KubeTransport, kinds: Map<string, Kube
   const ofCrew = (m: Manifest) => (m.kind === 'Crew' && m.metadata.name === crew) || madeForCrew(m, crew);
   return lists.flat().filter(ofCrew).sort((a, b) => a.kind.localeCompare(b.kind) || a.metadata.name.localeCompare(b.metadata.name));
 }
+
+/** The names of every object of a Kubemoot kind, across namespaces when it is namespaced; none when the cluster does not serve the kind. */
+export async function listNames(client: KubeTransport, kinds: Map<string, KubemootKind>, kind: string): Promise<string[]> {
+  const served = kinds.get(kind);
+  if (!served) return [];
+  const body = JSON.parse(await client.request('GET', clusterPath(served))) as { items?: { metadata?: { name?: string } }[] };
+  return [...new Set((body.items ?? []).map((i) => i.metadata?.name).filter((n): n is string => !!n))];
+}

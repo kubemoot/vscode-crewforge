@@ -1,9 +1,10 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { specOf } from '../crew/values';
+import { specOf, splitList } from '../crew/values';
 import { openAt, type SourceNode } from '../views/sourceTree';
 import type { FormAnswers, FormField, FormSpec } from '../create/formPage';
+import { ABILITY_TIPS } from '../definitions';
 import { DEFINITIONS, fileName, type DefineContext, type KindDefinition, type Question } from './defineKinds';
 import { refuseIfDirty } from './fsEdit';
 import type { Located } from './locate';
@@ -23,6 +24,8 @@ export interface DefineDeps {
   reveal: (file: string) => Promise<void>;
   /** Shows a form page and resolves with its answers, or undefined when it is cancelled or closed. */
   askForm?: AskForm;
+  /** The names of the cluster's objects of a kind (ModelServer, MootArchetype, EmbeddingModel); rejects or is absent when the cluster cannot be read. */
+  clusterNames?: (kind: string) => Promise<string[]>;
 }
 
 /** What shows a form: the page in the extension, a stand-in in a test. */
@@ -79,10 +82,13 @@ export class SourceDefinitions {
     const located = await locatedOf(this.deps, entry);
     const context: DefineContext = { crew: entry.crewName, objects: located.map((l) => l.manifest) };
     const refusal = definition.refuse?.(context);
+    // A crew has one policy: asking for another edits the one it has, as Edit Scheduling Needs.
+    if (refusal && kind === 'CrewSchedulingPolicy' && !preset) return this.editNeeds(node, undefined, false);
     if (refusal) {
       void vscode.window.showErrorMessage(`CrewForge: ${refusal}`);
       return undefined;
     }
+    if (!preset) context.cluster = await this.clusterObjects(definition);
     const answers = await answersFor(definition, context, this.deps.askForm, preset);
     if (!answers) return undefined;
     const file = path.join(folderFor(entry), fileName(kind, String(answers.name)));
@@ -97,6 +103,13 @@ export class SourceDefinitions {
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
     await this.afterChange(entry, file);
     return file;
+  }
+
+  /** The names a kind's reference questions offer from the cluster; none when the cluster cannot be read. */
+  private async clusterObjects(definition: KindDefinition): Promise<Record<string, string[]>> {
+    const kinds = definition.questions.some((q) => q.type === 'text' && q.choices) ? ['ModelServer', 'MootArchetype', 'EmbeddingModel'] : [];
+    const read = async (kind: string): Promise<[string, string[]]> => [kind, (await this.deps.clusterNames?.(kind).catch(() => undefined)) ?? []];
+    return Object.fromEntries(await Promise.all(kinds.map(read)));
   }
 
   /**
@@ -222,19 +235,36 @@ export function presetProblem(q: Question, answer: string | string[] | undefined
   return bad === undefined ? undefined : `"${bad}" is not one of: ${offered.join(', ')}.`;
 }
 
+/** A text question as its control: checkboxes for a list of offered tokens, a dropdown of what exists for a reference, else a line of text. */
+function textField(q: Extract<Question, { type: 'text' }>, context: DefineContext): FormField {
+  const hint = typeof q.prompt === 'string' ? q.prompt : q.prompt(context);
+  const value = q.value?.(context) ?? '';
+  if (q.ticks) return { key: q.key, type: 'many', label: q.title, hint, items: q.ticks.map((t) => ({ value: t, label: t, says: ABILITY_TIPS[t] })), values: splitList(value) };
+  const choices = q.choices?.(context) ?? [];
+  if (choices.length > 0) return { key: q.key, type: 'select', label: q.title, hint, value: value || choices[0], items: [...new Set([...(value ? [value] : []), ...choices])].map((c) => ({ value: c, label: c })) };
+  return { key: q.key, type: 'text', label: q.title, hint, value, check: (v) => q.check(v, context) };
+}
+
 /** A kind's questions as the form that asks them all at once. */
 export function questionsForm(title: string, questions: Question[], context: DefineContext): FormSpec {
   const fields = questions.map((q): FormField => {
-    if (q.type === 'text') return { key: q.key, type: 'text', label: q.title, hint: typeof q.prompt === 'string' ? q.prompt : q.prompt(context), value: q.value?.(context) ?? '', check: (v) => q.check(v, context) };
+    if (q.type === 'text') return textField(q, context);
     if (q.type === 'pick') return { key: q.key, type: 'pick', label: q.title, items: q.items(context).map((i) => ({ value: i.value, label: i.label, says: i.description })) };
     return { key: q.key, type: 'many', label: q.title, items: q.items(context).map((label) => ({ value: label, label })) };
   });
-  return { title, submit: 'Create', fields };
+  const ticked = questions.filter((q): q is Extract<Question, { type: 'text' }> => q.type === 'text' && q.ticks !== undefined);
+  const validate = ticked.length ? (a: FormAnswers) => ticked.map((q) => q.check(joined(a[q.key]), context)).find(Boolean) : undefined;
+  return { title, submit: 'Create', fields, validate };
 }
 
 /** Asks the questions on one form page; undefined when the person cancels or closes it. */
 export async function ask(questions: Question[], context: DefineContext, form: AskForm, title = 'New object'): Promise<Answers | undefined> {
   const answers = await form(questionsForm(title, questions, context));
   if (!answers) return undefined;
-  return Object.fromEntries(questions.map((q) => [q.key, typeof answers[q.key] === 'string' && q.type === 'text' ? String(answers[q.key]).trim() : answers[q.key]]));
+  return Object.fromEntries(questions.map((q) => [q.key, q.type === 'text' ? joined(answers[q.key]).trim() : answers[q.key]]));
+}
+
+/** A text answer as one line: a ticked list joined with commas. */
+function joined(answer: string | string[] | undefined): string {
+  return Array.isArray(answer) ? answer.join(', ') : (answer ?? '');
 }

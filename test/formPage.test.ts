@@ -111,3 +111,17 @@ describe('the generic form page', () => {
     expect(await second).toBeUndefined();
   });
 });
+
+describe('a dropdown field', () => {
+  it('renders every item with the current one selected, takes only a listed value, and ends in the one button bar', async () => {
+    const page = new FormPage({ title: 'T', submit: 'Save', fields: [{ key: 'server', type: 'select', label: 'Server', value: 'b', items: [{ value: 'a', label: 'a' }, { value: 'b', label: 'b' }] }] }, () => undefined, async () => undefined);
+    const html = await page.render();
+    expect(html).toContain('<select id="f-server" data-field="server"');
+    expect(html).toContain('<option value="b" selected>');
+    expect(html).toContain('class="actions bar"');
+    page.field(JSON.stringify({ field: 'server', value: 'zzz' }));
+    expect(page.answers.server).toBe('b');
+    page.field(JSON.stringify({ field: 'server', value: 'a' }));
+    expect(page.answers.server).toBe('a');
+  });
+});
