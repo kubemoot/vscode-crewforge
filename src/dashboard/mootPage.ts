@@ -31,6 +31,8 @@ export interface MootView {
   error?: string;
   /** Who CrewForge acts as at the Moot's door. */
   identity?: IdentityView;
+  /** The Moot this page showed is no longer on the cluster: it was deleted. */
+  gone?: boolean;
 }
 
 /** Why a Moot action is not available: the Moot object or its crews are missing. */
@@ -64,6 +66,8 @@ export function mootButtons(v: Pick<MootView, 'object' | 'crews' | 'identity'>):
 }
 
 function stateBadge(v: MootView): string {
+  if (v.gone) return badge('Deleted', 'warn', 'This Moot is no longer on the cluster.');
+  if (v.object?.metadata?.deletionTimestamp) return badge('Deleting', 'warn', 'The operator is removing this Moot, its crews and its data.');
   if (!v.summary) return badge('Starting', 'warn', 'The operator has not reported this Moot yet.');
   return badge(mootState(v.summary), readyTone(v.summary.ready), 'How the operator reports this Moot.');
 }
@@ -99,6 +103,7 @@ export function renderMootOverview(v: MootView): string {
 /** A Moot's page: its name and state, the action set, the tabs, and the shown tab. */
 export function renderMootPage(v: MootView, tab: CrewTab = 'overview', body?: string): string {
   const title = heading('h1', escape(v.name) + ' ' + stateBadge(v), undefined);
+  if (v.gone) return title + note(`The Moot ${v.name} was deleted from ${v.context}, with its crews and its data.`);
   const where = note('In ' + v.context);
   const line = identityLine(v.identity);
   const who = line ? note(line.text) : '';

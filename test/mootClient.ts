@@ -3,11 +3,17 @@ import { KubeError, type KubeTransport } from '../src/k8s/request';
 /** A transport that answers each GET path from a table: a body, or an error; an unlisted path is a 404. */
 export class PathTransport implements KubeTransport {
   calls: string[] = [];
+  /** A DELETE leaves the object where it is, as a cluster does while finalizers run. */
+  keepOnDelete = false;
   constructor(public answers: Record<string, string | Error> = {}) {}
 
   async request(method: string, path: string): Promise<string> {
     this.calls.push(`${method} ${path}`);
     const answer = this.answers[path];
+    if (method === 'DELETE' && !this.keepOnDelete && answer !== undefined) {
+      delete this.answers[path];
+      return '';
+    }
     if (answer instanceof Error) throw answer;
     if (answer === undefined) throw new KubeError(`${path} not found`, 404);
     return answer;

@@ -509,6 +509,8 @@ class ObjectDashboard implements PageModel {
 /** The Moot's page: its crews, its door and conditions, its manifest in the chosen format, and what it runs. */
 class MootDashboard implements PageModel {
   private view?: MootView;
+  /** Whether the page has shown the Moot's object: one that then disappears was deleted. */
+  private seen = false;
   private readonly state = new TabbedPageState(MOOT_TABS, () => `/moots/${this.name}`);
 
   constructor(
@@ -521,7 +523,9 @@ class MootDashboard implements PageModel {
   }
 
   async render(): Promise<string> {
-    const view = await this.dashboards.mootView(this.name);
+    const read = await this.dashboards.mootView(this.name);
+    if (read.object) this.seen = true;
+    const view = this.seen && !read.object && !read.error ? { ...read, gone: true, crews: [] } : read;
     this.view = view;
     const { tab, raw, format } = this.state;
     if (tab === 'overview') return renderMootPage(view);
