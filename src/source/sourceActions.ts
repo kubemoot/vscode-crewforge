@@ -253,6 +253,7 @@ async function askNewName(from: string): Promise<string | undefined> {
     title: `Rename crew ${from}`,
     prompt: 'The new Kubernetes name. The chart, the Crew, and the names built on it (agents, prompt modules, policy, fitness suites) change with it.',
     value: from,
+    valueSelection: [0, from.length],
     validateInput: (v) => (v.trim() === from ? 'Enter a different name.' : crewNameProblem(v)),
   });
   return value?.trim() || undefined;

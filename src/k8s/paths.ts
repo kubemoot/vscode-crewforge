@@ -10,13 +10,19 @@ export function checkName(kind: string, value: string): string {
   return value;
 }
 
-/** Why value is not a valid Kubernetes name, or undefined when it is; for input validation. */
+/** Where Kubernetes states what a name may be. */
+export const NAMES_URL = 'https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names';
+
+/** The rule for a name, in one line. */
+export const NAME_RULE = 'use lowercase letters, digits and hyphens, start and end with a letter or digit, at most 63 characters';
+
+/** Why value is not a valid Kubernetes name, or undefined when it is; for input validation. The message states the rule in one line. */
 export function nameProblem(kind: string, value: string): string | undefined {
   try {
     checkName(kind, value.trim());
     return undefined;
   } catch (err) {
-    return (err as Error).message;
+    return `${(err as Error).message}: ${NAME_RULE}.`;
   }
 }
 

@@ -213,6 +213,12 @@ describe('deployments', () => {
     ]);
     expect(deploymentDescription(deployments[1], 'in sync')).toBe('bundle · Ready · in sync');
     expect(deploymentDescription(deployments[0])).toBe('helm · Ready · same name, other source?');
+    // A crew another release made from the same chart is a deployment of the source too, under whatever name it has.
+    const copy = { name: 'demo-copy', namespace: 'n2', ready: true, phase: 'Ready', labels: { 'helm.sh/chart': 'oguide-0.1.0' } };
+    expect(deploymentsOf('x', 'oguide', [copy], 'oguide').map((d) => d.namespace)).toEqual(['n2']);
+    expect(deploymentsOf('x', 'oguide', [copy], 'oguide-x')).toEqual([]);
+    expect(deploymentsOf('x', 'oguide', [{ ...copy, labels: { 'helm.sh/chart': 'oguide-extra-0.1.0' } }], 'oguide')).toEqual([]);
+    expect(deploymentsOf('x', 'oguide', [copy])).toEqual([]);
     expect(deploymentsOf('x', 'demo', [{ name: 'demo', namespace: 'n', ready: true, phase: 'Ready' }])[0].linked).toBe(false);
   });
 

@@ -60,7 +60,7 @@ CrewForge says so and names the command.
    ModelServers that publish the catalog, each with the models it offers. Click a
    crew, deployed or in your workspace, for its page: **Overview**, **Source**,
    **Live** (YAML, JSON or KYAML, normalized or raw, chosen in the tab's Format dropdown, with **Open in Editor** for a read-only document; `crewforge.yamlFormat` sets the default),
-   **Runtime** (read-only pods, usage and events), and **Diff** tabs. A Moot has a page too, with
+   **Runtime** (read-only pods as `kubectl get pods` shows them, each opening to its containers with their images, state and a **Logs** button; usage and events), and **Diff** tabs. A Moot has a page too, with
    Overview, Live and Runtime. A crew's state reads the way Kubemoot reports it: `Ready` means
    the crew is reconciled as declared, while a reconciled crew whose models are away shows
    `WaitingForCapacity` and a warning, with the model catalog's reason ("waiting for an
@@ -86,11 +86,11 @@ CrewForge says so and names the command.
    (Advanced)...** is there for a crew that must bring its own: it writes the Model's
    parameters and abilities, and warns first that a crew with Models of its own stops
    using the catalog. The status bar says where the crew stands against its deployment:
-   not deployed, in sync, or changed. **Lint** checks the chart against your cluster's
+   not deployed, in sync, or differs from the Moot it is deployed to (the row's tooltip says what differs). **Lint** checks the chart against your cluster's
    schemas.
 6. Choose **Deploy to Moot...** to run it with Helm or as a bundle in a Moot you pick, and the
    channel it goes by when more than one applies. A crew source whose git checkout is behind its
-   upstream gets a warning first, from git's own state. Then **Ask**, **Run Fitness**, and
+   upstream gets a warning first, from git's own state. A source deploys the version its release build would stamp: the newest `vX.Y.Z` tag of its git repository goes on the chart and on every image tag git holds as `0.0.0`; a repository with no such tag is refused with a message saying so. The progress names both sides, "Deploying crew X to Moot Y", and ends when every agent is Ready or waits on something the cluster explains (an accelerator, an image that cannot be pulled, no room to schedule). Then **Ask**, **Run Fitness**, and
    **Redeploy** after each edit; Redeploy keeps the channel the crew already uses. A deployed crew carries its fitness scenarios: its
    Fitness group runs all of them, a batch you pick, or one.
 
@@ -160,8 +160,7 @@ owns and removes it, with the crews and data in it, when the Moot is deleted.
 
 **New Moot...** asks for a name (the project's, a valid Kubernetes name), applies the Moot with the install's defaults, and
 opens its page. The pattern for the Moot's space in the cluster (`spec.namespacePattern`; one `*` stands for the name) and
-whether the door signs people in at an OpenID Connect provider are set afterwards: **Edit...** opens the live Moot as a
-manifest, and **Delete...** names the Moot's crews and says its crews and data go with it, and offers to open each
+whether the door signs people in at an OpenID Connect provider are set afterwards: **Edit...** opens the live Moot's spec in a file of its own and applies it when you save (its name, like any Kubernetes name, cannot change, so there is no rename; the Moot's page links the rules for names), and **Delete...** names the Moot's crews and says its crews and data go with it, and offers to open each
 crew's memory page first so you can export it; it then deletes only the Moot resource, and the operator
 removes the rest. Deleting needs `delete` on that Moot.
 

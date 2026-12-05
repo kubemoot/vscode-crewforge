@@ -47,7 +47,7 @@ import { SourceWatcher } from './source/watcher';
 import { listFilesUnder } from './source/walk';
 import { SourceActions } from './source/sourceActions';
 import { SourceList } from './source/sourceList';
-import { SourceListCommands } from './source/listCommands';
+import { LAST_FOLDER_KEY, SourceListCommands } from './source/listCommands';
 import { ConversationStore } from './store/conversations';
 import { CrewTreeProvider, type CrewNode } from './views/crewTree';
 import { askPickEntries } from './views/treeModel';
@@ -62,6 +62,8 @@ import { YamlCommands, type YamlTarget } from './views/yamlCommands';
 import { showError, useErrorOutput } from './views/notify';
 
 const REFRESH_MS = 30_000;
+/** How often a view with something not Ready yet reads again. */
+const SETTLING_MS = 5_000;
 
 /** True for a Crew Sources node: every one carries its source entry; Moots nodes never do. */
 export function isSourceNode(node: CrewNode | SourceNode | undefined): node is SourceNode {
@@ -115,7 +117,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       return readAvailability(client, await service.kinds(client), crew.namespace, crew.name, doors ?? new Doors(client));
     },
   };
-  const commands = new Commands(context.extensionUri, tree, view, store, links);
+  const commands = new Commands(context.extensionUri, tree, view, store, links, context.globalState);
   const activity = new FitnessActivity();
   const fitness = new FitnessCommands(service, () => sources.refresh(), undefined, activity);
   const busy = (namespace: string, crew: string) => activity.isBusy(namespace, crew);
@@ -155,7 +157,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     tree.refresh();
   });
   const pickers: CrewForgeApi['pickers'] = {};
-  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true }), pickFolder: () => pickers.folder?.() });
+  const listCommands = new SourceListCommands({ list: sourceList, find: (folder) => service.find(folder), reload: () => sources.reload(), reveal: (node) => sourcesView.reveal(node, { select: true, focus: true }), workspaceFolders: () => (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath), memory: context.globalState, pickFolder: () => pickers.folder?.() });
   const actions = new SourceActions({
     sources,
     deploy,
@@ -284,11 +286,19 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     timer = view.visible ? setInterval(() => tree.refresh(), REFRESH_MS) : undefined;
   };
   followVisibility();
+  // State, not the clock: while a Moot or crew is not Ready the view reads every few seconds, and stops once all are.
+  const settle = setInterval(() => view.visible && tree.settling && tree.refresh(), SETTLING_MS);
 
   context.subscriptions.push(
     view,
     view.onDidChangeVisibility(followVisibility),
     { dispose: () => timer && clearInterval(timer) },
+    { dispose: () => clearInterval(settle) },
+    vscode.workspace.onDidSaveTextDocument((doc) =>
+      guard(async () => {
+        await moots.saved(doc.uri.fsPath);
+      }),
+    ),
     // A sign-in made, renewed or ended here or in the Accounts menu: every open page says who CrewForge acts as now.
     vscode.authentication.onDidChangeSessions((e) => {
       if (e.provider.id === PROVIDER_ID) PagePanel.refreshAll();
@@ -447,6 +457,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.openText', (text?: { path: string; text: string; language: string }) => guard(async () => {
         if (text) await liveDocuments.show({ kind: 'text', ...text });
       })),
+    vscode.commands.registerCommand('crewforge.openPodLogs', (pod?: unknown) => guard(async () => {
+        const at = podLogsTarget(pod);
+        if (at) await liveDocuments.show({ kind: 'logs', ...at });
+      })),
     vscode.commands.registerCommand('crewforge.showToolDetails', (node?: CrewNode) => guard(() => showToolDetails(liveDocuments, node, (crew) => tree.catalogFor(crew)))),
     ...Object.keys(DEFINITIONS).map((kind) =>
       vscode.commands.registerCommand(`crewforge.add${kind}`, (node?: SourceNode, answers?: Answers) =>
@@ -486,6 +500,7 @@ export class Commands {
     private readonly view: vscode.TreeView<CrewNode>,
     private readonly store: ConversationStore,
     private readonly links?: ChatLinks,
+    private readonly memory?: Pick<vscode.Memento, 'get' | 'update'>,
   ) {}
 
   async askCrew(node?: CrewNode): Promise<void> {
@@ -595,8 +610,10 @@ export class Commands {
   }
 
   async selectKubeconfig(): Promise<void> {
-    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, defaultUri: vscode.Uri.file(kubeconfigStartDir()), openLabel: 'Use this kubeconfig', title: 'Select a kubeconfig file' });
+    const start = this.memory?.get<string>(LAST_FOLDER_KEY) ?? kubeconfigStartDir();
+    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, defaultUri: vscode.Uri.file(start), openLabel: 'Use this kubeconfig', title: 'Select a kubeconfig file' });
     if (!picked?.[0]) return;
+    await this.memory?.update(LAST_FOLDER_KEY, path.dirname(picked[0].fsPath));
     const settings = vscode.workspace.getConfiguration('crewforge');
     await settings.update('kubeconfig', picked[0].fsPath, vscode.ConfigurationTarget.Global);
     await settings.update('context', '', vscode.ConfigurationTarget.Global);
@@ -630,6 +647,23 @@ function currentConnection(tree: CrewTreeProvider): Connection | undefined {
 /** The namespace of the Moot a node of the Moots view stands for, which is where a crew deployed to it goes. */
 export function namespaceOf(node: MootTarget): string | undefined {
   return node?.kind === 'namespace' ? node.group?.namespace : undefined;
+}
+
+/** The container a page's Logs button names, or undefined when the argument is not one: the page is untrusted. */
+export function podLogsTarget(arg: unknown): { namespace: string; pod: string; container: string; previous: boolean } | undefined {
+  const at = typeof arg === 'string' ? safeParse(arg) : arg;
+  if (typeof at !== 'object' || at === null) return undefined;
+  const { namespace, pod, container, previous } = at as Record<string, unknown>;
+  if (typeof namespace !== 'string' || typeof pod !== 'string' || typeof container !== 'string') return undefined;
+  return { namespace, pod, container, previous: previous === true };
+}
+
+function safeParse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 async function showCrewBundleYaml(documents: LiveDocuments, node?: CrewNode): Promise<void> {

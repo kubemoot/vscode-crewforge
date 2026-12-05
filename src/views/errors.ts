@@ -44,6 +44,8 @@ export interface MessageNode {
   text: string;
   detail?: string;
   icon?: string;
+  /** A tree id when the same text can appear under more than one parent. */
+  id?: string;
   /** The file and line the message points at, which a click opens. */
   at?: SourceLocation;
   command?: { command: string; title: string };

@@ -7,7 +7,7 @@ import type { Exec, RenderDeps } from '../source/render';
 import type { SourceService } from '../source/service';
 import type { SourceTreeProvider } from '../views/sourceTree';
 import { DevLoop, type ChatActions, type LoopTarget } from './devLoop';
-import { readEveryState, stateWords, LoopMemory, LoopStates } from './state';
+import { differsDetail, readEveryState, stateWords, LoopMemory, LoopStates } from './state';
 import { CrewStatusBar } from './statusBar';
 
 export interface LoopParts {
@@ -52,7 +52,7 @@ export function registerLoop(context: vscode.ExtensionContext, parts: LoopParts)
   const activeFile = () => vscode.window.activeTextEditor?.document.uri.fsPath;
   sources.stateOf = (root) => {
     const state = states.get(root);
-    return state && { text: stateWords(state), changed: state.kind === 'changed', deployed: 'deployment' in state };
+    return state && { text: stateWords(state), detail: differsDetail(state), changed: state.kind === 'changed', deployed: 'deployment' in state };
   };
   const command = (id: string, run: (target?: LoopTarget) => Promise<unknown>) =>
     vscode.commands.registerCommand(id, (target?: LoopTarget) =>
@@ -70,14 +70,13 @@ export function registerLoop(context: vscode.ExtensionContext, parts: LoopParts)
     }),
     sources.onDidLoadSources(() => {
       statusBar.update(activeFile());
-      void readEveryState(sources.known, states, (entry) => loop.refreshState(entry));
+      void readEveryState(sources.known, states, (entry) => loop.refreshState(entry), true);
     }),
     vscode.window.onDidChangeActiveTextEditor((editor) => statusBar.update(editor?.document.uri.fsPath)),
     vscode.workspace.onDidSaveTextDocument((document) => loop.onSaved(document.uri.fsPath)),
     command('crewforge.lintCrew', (target) => loop.lint(target)),
     command('crewforge.deployToNamespace', (target) => loop.deployToNamespace(target)),
     command('crewforge.redeploy', (target) => loop.redeploy(target)),
-    command('crewforge.askSource', (target) => loop.ask(target)),
     command('crewforge.crewActions', (target) => loop.actions(target)),
   );
   void guard(async () => {

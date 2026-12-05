@@ -279,13 +279,6 @@
         "enablement": "viewItem =~ /^source-(helm|bundle)-deployed/"
       },
       {
-        "command": "crewforge.askSource",
-        "title": "Ask",
-        "category": "CrewForge",
-        "icon": "$(comment-discussion)",
-        "enablement": "viewItem =~ /^source-(helm|bundle)-deployed/"
-      },
-      {
         "command": "crewforge.crewActions",
         "title": "Next Steps...",
         "category": "CrewForge"
@@ -489,6 +482,11 @@
         "title": "Show Tool Details (Inputs and Server)",
         "category": "CrewForge",
         "icon": "$(info)"
+      },
+      {
+        "command": "crewforge.openPodLogs",
+        "title": "Open Container Logs",
+        "category": "CrewForge"
       },
       {
         "command": "crewforge.viewInCrewForge",
@@ -990,17 +988,7 @@
         },
         {
           "command": "crewforge.deployToNamespace",
-          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)(-running)?$/",
-          "group": "inline"
-        },
-        {
-          "command": "crewforge.askSource",
           "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
-          "group": "1_actions@0"
-        },
-        {
-          "command": "crewforge.askSource",
-          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)-deployed/",
           "group": "inline"
         },
         {
@@ -1384,10 +1372,6 @@
           "when": "false"
         },
         {
-          "command": "crewforge.askSource",
-          "when": "false"
-        },
-        {
           "command": "crewforge.crewActions",
           "when": "false"
         },
@@ -1505,6 +1489,10 @@
         },
         {
           "command": "crewforge.showToolDetails",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.openPodLogs",
           "when": "false"
         },
         {

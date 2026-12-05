@@ -7,7 +7,7 @@ import { scenariosDiffer } from '../fitness/deployed';
 import { titleOf } from '../crew/displayName';
 import { isConnectionProblem } from '../k8s/request';
 import { ALL_MOOTS, listCrewsEach, type CrewListing, type CrewSummary } from '../k8s/crews';
-import { listMoots, type MootSummary } from '../k8s/moot';
+import { listMoots, mootsServed, NO_MOOTS, type MootSummary } from '../k8s/moot';
 import { canAnswer } from '../k8s/crewState';
 import { channelOf } from '../source/deployments';
 import { discoverKinds, type KubemootKind } from '../source/live';
@@ -66,6 +66,10 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   );
   /** The fitness scenario scripts the workspace source of a crew defines; undefined without a source. */
   sourceScenarios?: (crew: CrewSummary) => Promise<{ name: string; content: string }[] | undefined>;
+  /** Whether the cluster's Kubemoot serves Moots; undefined until the first read. */
+  mootsServed?: boolean;
+  /** The clusters already told that their Kubemoot has no Moots, so it is said once. */
+  private readonly toldNoMoots = new Set<string>();
   /** Crews grouped under their Moots; false lists them flat, one row each. */
   grouped = true;
 
@@ -85,9 +89,20 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     return this.moots;
   }
 
+  private sayNoMoots(context: string): void {
+    if (this.toldNoMoots.has(context)) return;
+    this.toldNoMoots.add(context);
+    void vscode.window.showInformationMessage(NO_MOOTS);
+  }
+
+  /** True while a Moot or a crew of the last read is not Ready yet, so the view reads again soon instead of waiting for Refresh. */
+  get settling(): boolean {
+    return this.moots.some((m) => !m.ready) || this.crews.some((c) => !c.ready);
+  }
+
   async getChildren(node?: CrewNode): Promise<CrewNode[]> {
     if (!node) return this.reading.track(() => this.loadRoot());
-    if (node.kind === 'namespace') return node.group.crews.map((crew) => ({ kind: 'crew' as const, crew }));
+    if (node.kind === 'namespace') return node.group.crews.length ? node.group.crews.map((crew) => ({ kind: 'crew' as const, crew })) : [noCrews(node.group)];
     if (node.kind === 'crew') return this.reading.track(() => this.loadCrew(node.crew));
     if (node.kind === 'section') return membersOf(node);
     if (node.kind === 'toolServer') return toolsOfServer(node);
@@ -141,7 +156,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   private rowOf(node: CrewNode): vscode.TreeItem {
     switch (node.kind) {
       case 'namespace':
-        return namespaceItem(node.group);
+        return namespaceItem(node.group, this.mootsServed !== false);
       case 'crew':
         return crewItem(node.crew, { busy: this.fitnessBusy(node.crew.namespace, node.crew.name), moot: this.grouped ? undefined : this.mootNameOf(node.crew) });
       case 'section':
@@ -213,7 +228,9 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
       return errorItems(err);
     }
     const unread = failed.map(({ namespace, error }): CrewNode => ({ kind: 'message', text: `Cannot read ${namespace}: ${errorLabel(errorText(error))}`, detail: errorDetail(error) }));
-    this.moots = await listMoots(this.connection.client, mootNamespaces(this.connection, scope)).catch((): MootSummary[] => []);
+    this.mootsServed = await mootsServed(this.connection.client);
+    if (!this.mootsServed) this.sayNoMoots(this.connection.context);
+    this.moots = this.mootsServed ? await listMoots(this.connection.client, mootNamespaces(this.connection, scope)).catch((): MootSummary[] => []) : [];
     const crews = this.grouped
       ? groupByNamespace(this.crews, this.moots).map((group): CrewNode => ({ kind: 'namespace', group }))
       : sortCrews(this.crews).map((crew): CrewNode => ({ kind: 'crew', crew }));
@@ -231,22 +248,33 @@ function mootNamespaces(connection: Connection, scope: string): string[] {
  * A Moot in the tree: its name and how it stands. A namespace with crews and no Moot object yet is
  * shown by its name as starting. A click opens the Moot's page.
  */
-function namespaceItem(group: NamespaceGroup): vscode.TreeItem {
+function namespaceItem(group: NamespaceGroup, mootsServed = true): vscode.TreeItem {
   const crews = group.crews.length;
   const name = group.moot?.name ?? group.namespace;
-  const item = new vscode.TreeItem(name, crews ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+  const item = new vscode.TreeItem(name, vscode.TreeItemCollapsibleState.Expanded);
   item.id = `namespace:${group.namespace}`;
-  item.description = group.moot ? mootDescription(group.moot) : 'Starting';
+  item.description = group.moot ? mootDescription(group.moot) : groupWithoutMoot(crews, mootsServed);
   item.tooltip = group.moot ? mootTooltip(group.moot) : `${name}: Starting`;
-  item.iconPath = new vscode.ThemeIcon(group.moot && !group.moot.ready ? 'warning' : 'broadcast');
+  item.iconPath = new vscode.ThemeIcon(mootsServed || group.moot ? 'broadcast' : 'folder');
   item.contextValue = mootContext(group.moot !== undefined, crews);
   item.command = { command: 'crewforge.openMootPage', title: 'Open', arguments: [{ kind: 'namespace', group }] };
   return item;
 }
 
+/** What a group with no Moot object says: starting where Moots exist, else how many crews it holds. */
+function groupWithoutMoot(crews: number, mootsServed: boolean): string {
+  if (mootsServed) return 'Starting';
+  return crews === 1 ? '1 crew' : `${crews} crews`;
+}
+
+/** The one child of a Moot with no crews: a plain line, so the Moot is a row like any other. */
+function noCrews(group: NamespaceGroup): CrewNode {
+  return { kind: 'message', text: 'No crews yet', icon: 'info', id: `no-crews:${group.namespace}`, detail: 'Add a crew with Deploy to Moot, or Create Crew Here.' };
+}
+
 function messageItem(node: Extract<CrewNode, { kind: 'message' }>): vscode.TreeItem {
   const item = new vscode.TreeItem(node.text, vscode.TreeItemCollapsibleState.None);
-  item.id = `message:${node.text}`;
+  item.id = node.id ?? `message:${node.text}`;
   item.tooltip = node.detail ?? node.text;
   item.iconPath = new vscode.ThemeIcon(node.icon ?? 'warning');
   item.command = node.command;

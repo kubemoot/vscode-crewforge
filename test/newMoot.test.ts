@@ -136,9 +136,18 @@ describe("Deploy's Moot pick", () => {
     expect(await askMootName()).toBe('good');
     expect(checked[0]).toBeUndefined();
     expect(checked[1]).toBeUndefined();
-    expect(String(checked[2])).toMatch(/not a valid/);
+    expect(String(checked[2])).toMatch(/not a valid Kubernetes name: use lowercase letters, digits and hyphens/);
     expect(checked[3]).toBeUndefined();
     validate.mockRestore();
+  });
+
+  it('leaves New Moot out, and says why in the pick, when the cluster has no Moot resource', async () => {
+    const c = cluster();
+    c.noMoots = true;
+    recorded.quickPicks.push(pick());
+    await chooseMoot(connection(c as never), 'Deploy demo');
+    expect(offered.map((i) => i.label)).not.toContain(NEW_MOOT);
+    expect(recorded.quickPickPlaceholders.at(-1)).toBe("This cluster's Kubemoot has no Moots; Moots need Kubemoot 0.98 or later.");
   });
 
   it('continues with New Moot... by running the one New Moot flow, and asks to deploy again', async () => {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KubeClient } from '../src/k8s/request';
 import type { CrewSummary } from '../src/k8s/crews';
 import { DevLoop, nextActions, type DevLoopDeps } from '../src/loop/devLoop';
-import { readiness, waitUntilReady } from '../src/loop/ready';
+import { agentState, pendingLine, readiness, waitUntilReady } from '../src/loop/ready';
 import { type CrewState, LoopMemory, LoopStates, readEveryState, redeployTarget, stateFrom, stateText } from '../src/loop/state';
 import { CrewStatusBar } from '../src/loop/statusBar';
 import { ANNOTATIONS, type Deployment } from '../src/source/deployments';
@@ -31,9 +31,9 @@ describe('readiness', () => {
     const stamped = { annotations: { [ANNOTATIONS.deployedAt]: 'T2' }, revisions: [{ deployedAt: 'T1' }] };
     expect(readiness({ crew: crew(stamped), agents: [] }).message).toBe('Waiting for the operator to see this deploy');
     const seen = { annotations: { [ANNOTATIONS.deployedAt]: 'T2' }, revisions: [{ deployedAt: 'T2' }], agents: 2 };
-    expect(readiness({ crew: crew(seen), agents: [agent('a', true), agent('b', false, 'Pending')] })).toEqual({ state: 'waiting', message: 'Crew ready; 1 of 2 agents ready (b: Pending)' });
-    expect(readiness({ crew: crew({ ...seen, agents: 3 }), agents: [agent('a', true), agent('b', true)] }).message).toBe('Crew ready; 2 of 3 agents ready');
-    expect(readiness({ crew: crew({ ready: false, phase: 'Pending' }), agents: [agent('a', false)] }).message).toBe('Crew Pending; 0 of 1 agents ready (a: starting)');
+    expect(readiness({ crew: crew(seen), agents: [agent('a', true), agent('b', false, 'Pending')] })).toEqual({ state: 'waiting', message: '1 of 2 agents ready; b starting' });
+    expect(readiness({ crew: crew({ ...seen, agents: 3 }), agents: [agent('a', true), agent('b', true)] }).message).toBe('2 of 3 agents ready; 1 agent starting'.replace('1 agent starting', 'starting').replace('; starting', ''));
+    expect(readiness({ crew: crew({ ready: false, phase: 'Pending' }), agents: [agent('a', false)] }).message).toBe('0 of 1 agents ready; a starting');
     expect(readiness({ crew: crew({ ...seen, revisions: [] }), agents: [] }).state).toBe('waiting');
     expect(readiness({ crew: crew(seen), agents: [agent('a', true), agent('b', true)] }).state).toBe('ready');
     expect(readiness({ crew: crew({ annotations: { [ANNOTATIONS.deployedAt]: 'T' } }), agents: [agent('a', true)] }).state).toBe('ready');
@@ -46,6 +46,64 @@ describe('readiness', () => {
   });
 });
 
+describe('each agent by state', () => {
+  const seen = { annotations: { [ANNOTATIONS.deployedAt]: 'T2' }, revisions: [{ deployedAt: 'T2' }] };
+
+  it('tells ready, a state the cluster explains, and still starting, by the agent\'s phase', () => {
+    expect(agentState(agent('a', true, 'Running'))).toEqual({ kind: 'ready' });
+    expect(agentState(agent('a', false, 'Unschedulable'))).toEqual({ kind: 'waiting', words: 'unschedulable' });
+    expect(agentState(agent('a', false, 'ImagePullBackOff'))).toEqual({ kind: 'waiting', words: 'cannot pull its image' });
+    expect(agentState(agent('a', false, 'ErrImagePull')).kind).toBe('waiting');
+    expect(agentState(agent('a', false, 'Pending'))).toEqual({ kind: 'starting', words: 'starting' });
+    expect(agentState(agent('a', false, 'Running'))).toEqual({ kind: 'starting', words: 'running' });
+    expect(agentState(agent('a', false))).toEqual({ kind: 'starting', words: 'starting' });
+    expect(agentState(agent('a', false, 'Pending'), true)).toEqual({ kind: 'waiting', words: 'waiting for an accelerator' });
+  });
+
+  it('says what the agents that are not ready are doing, grouped, with a name or a count', () => {
+    const a = [agent('curator', false, 'Unschedulable'), agent('sage', false, 'Pending'), agent('scribe', true)];
+    expect(pendingLine(a, a.map((x) => agentState(x)))).toBe('curator unschedulable; sage starting');
+    const all = [agent('a', false), agent('b', false), agent('c', false), agent('d', false)];
+    expect(pendingLine(all, all.map((x) => agentState(x, true)))).toBe('4 agents waiting for an accelerator');
+    const many = [agent('a', false, 'Unschedulable'), agent('b', false, 'Unschedulable'), agent('c', false, 'Unschedulable'), agent('d', true)];
+    expect(pendingLine(many, many.map((x) => agentState(x)))).toBe('a, b and 1 more unschedulable');
+    expect(pendingLine([agent('a', false, 'Unschedulable'), agent('b', false, 'Unschedulable'), agent('c', true)], [{ kind: 'waiting', words: 'unschedulable' }, { kind: 'waiting', words: 'unschedulable' }, { kind: 'ready' }])).toBe('a and b unschedulable');
+  });
+
+  it('settles when every agent is ready or explained, and never says the crew is ready with no agent ready', () => {
+    const waiting = crew({ ...seen, ready: true, phase: 'WaitingForCapacity', agents: 4 });
+    const four = ['a', 'b', 'c', 'd'].map((n) => agent(n, false, 'Pending'));
+    expect(readiness({ crew: waiting, agents: four })).toEqual({ state: 'settled', message: '0 of 4 agents ready; 4 agents waiting for an accelerator' });
+    const mixed = [agent('a', true), agent('curator', false, 'Unschedulable'), agent('c', true), agent('d', true)];
+    expect(readiness({ crew: crew({ ...seen, agents: 4 }), agents: mixed })).toEqual({ state: 'settled', message: '3 of 4 agents ready; curator unschedulable' });
+    expect(readiness({ crew: crew({ ...seen, agents: 4 }), agents: [agent('a', true), agent('b', false, 'Pending')] }).state).toBe('waiting');
+    expect(readiness({ crew: crew({ ...seen, agents: 2 }), agents: [agent('a', false, 'Unschedulable'), agent('b', false, 'Pending')] }).state).toBe('waiting');
+    expect(readiness({ crew: crew({ ...seen, agents: 2 }), agents: [agent('a', true), agent('b', true)] }).message).toBe('2 of 2 agents ready');
+  });
+
+  it('follows the state it reads now: an agent that starts running after being unschedulable ends the wait as ready', async () => {
+    const c = crew({ ...seen, agents: 2 });
+    const reads = [
+      { crew: c, agents: [agent('a', true), agent('curator', false, 'Unschedulable')] },
+      { crew: c, agents: [agent('a', true), agent('curator', true, 'Running')] },
+    ];
+    const reports: string[] = [];
+    const out = await waitUntilReady({ read: async () => reads.shift()!, sleep: async () => undefined, report: (m) => reports.push(m) }, new AbortController().signal);
+    expect(out).toEqual({ outcome: 'ready', message: '2 of 2 agents ready' });
+    expect(reports).toEqual(['1 of 2 agents ready; curator unschedulable', '2 of 2 agents ready']);
+  });
+
+  it('stops on an explained state seen twice in a row, never spins, and starts counting again after a read that is not settled', async () => {
+    const c = crew({ ...seen, agents: 1 });
+    const stuck = { crew: c, agents: [agent('curator', false, 'Unschedulable')] };
+    const starting = { crew: c, agents: [agent('curator', false, 'Pending')] };
+    const reads = [stuck, starting, stuck, stuck, stuck];
+    const out = await waitUntilReady({ read: async () => reads.shift()!, sleep: async () => undefined, report: () => undefined }, new AbortController().signal);
+    expect(out).toEqual({ outcome: 'settled', message: '0 of 1 agents ready; curator unschedulable' });
+    expect(reads).toHaveLength(1);
+  });
+});
+
 describe('waitUntilReady', () => {
   const noSleep = async () => undefined;
 
@@ -53,8 +111,8 @@ describe('waitUntilReady', () => {
     const reads = [{ agents: [] }, { crew: crew(), agents: [agent('a', true)] }];
     const reports: string[] = [];
     const out = await waitUntilReady({ read: async () => reads.shift()!, sleep: noSleep, report: (m) => reports.push(m) }, new AbortController().signal);
-    expect(out).toEqual({ outcome: 'ready', message: 'Crew ready; 1 of 1 agents ready' });
-    expect(reports).toEqual(['Waiting for the Crew to appear', 'Crew ready; 1 of 1 agents ready']);
+    expect(out).toEqual({ outcome: 'ready', message: '1 of 1 agents ready' });
+    expect(reports).toEqual(['Waiting for the Crew to appear', '1 of 1 agents ready']);
   });
 
   it('stops when asked, and gives up at the safety limit', async () => {
@@ -131,6 +189,16 @@ describe('reading every source\'s state', () => {
       if (e === b) throw new Error('cluster down');
     });
     expect(read).toEqual(['/w/a', '/w/b']);
+  });
+
+  it('reads them all again when asked, so a removed deployment stops showing as deployed', async () => {
+    const states = new LoopStates();
+    states.set(ROOT, { kind: 'changed', deployment: node('ns') });
+    const read: string[] = [];
+    await readEveryState([entry], states, async (e) => void read.push(e.source.root), true);
+    expect(read).toEqual([ROOT]);
+    expect(stateFrom([], 'ns')).toEqual({ kind: 'not-deployed' });
+    expect(stateFrom([{ kind: 'message', text: 'No deployments', icon: 'circle-slash' }] as never, 'ns')).toEqual({ kind: 'not-deployed' });
   });
 });
 
@@ -238,8 +306,8 @@ describe('DevLoop', () => {
     await loop().redeploy(source);
     expect(calls.slice(0, 2)).toEqual(['apply crew-demo helm ', 'reveal crew-demo']);
     expect(memory.redeployNamespace(ROOT)).toBe('crew-demo');
-    expect(recorded.info).toEqual(['demo in crew-demo is ready.']);
-    expect(recorded.progress.at(-1)).toBe('Crew ready; 1 of 1 agents ready');
+    expect(recorded.info).toEqual(['Crew demo deployed to Moot crew-demo: 1 agent ready']);
+    expect(recorded.progress.at(-1)).toBe('1 of 1 agents ready');
     expect(states.get(ROOT)?.kind).toBe('in-sync');
     await vi.waitFor(() => expect(calls.at(-1)).toBe('ask crew-demo'));
   });
@@ -297,6 +365,28 @@ describe('DevLoop', () => {
     expect(recorded.warnings).toEqual(['Deploy demo to crew-demo (lab)', 'Deploy demo to crew-demo (lab)']);
   });
 
+  it('titles the progress with the crew and the Moot, and ends on an explained state with a line that says where it ended', async () => {
+    await memory.setRedeployNamespace(ROOT, 'crew-demo');
+    recorded.warningAnswers.push('Deploy');
+    onApply = () => {
+      liveCrew('crew-demo', { ready: true, phase: 'WaitingForCapacity', agentCount: 1 });
+      const agent = cluster.objects.find((o) => o.kind === 'Agent' && o.metadata.namespace === 'crew-demo');
+      if (agent) agent.status = { ready: false, phase: 'Pending' };
+    };
+    recorded.quickPicks.push(moot('crew-demo'), (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
+    await loop({ sources: { entries: async () => [{ ...entry, displayName: 'Demo Guide' }], known: [entry], loadDeployments, refresh: () => void refreshed++ } }).deployToNamespace({ kind: 'source', entry: { ...entry, displayName: 'Demo Guide' } });
+    expect(recorded.progressTitles).toEqual(['Deploying crew Demo Guide (demo) to Moot crew-demo']);
+    expect(recorded.progress.at(-1)).toBe('0 of 1 agents ready; demo-coordinator waiting for an accelerator');
+    expect(recorded.info.at(-1)).toBe('Crew Demo Guide (demo) deployed to Moot crew-demo: demo-coordinator waiting for an accelerator');
+  });
+
+  it('runs fitness when Run Fitness is picked from the first deploy\'s result', async () => {
+    recorded.quickPicks.push(moot('crew-demo'));
+    recorded.infoAnswers.push('Run Fitness');
+    await loop().redeploy(source);
+    await vi.waitFor(() => expect(calls.at(-1)).toBe('fitness crew-demo'));
+  });
+
   it('redeploys without a question, then offers to ask again and rerun the last fitness', async () => {
     await memory.setRedeployNamespace(ROOT, 'crew-demo');
     await memory.setLastFitness(ROOT, 'demo-starter');
@@ -313,7 +403,7 @@ describe('DevLoop', () => {
     await l.redeploy(source);
     expect(recorded.inputs).toEqual([]);
     expect(recorded.progress).toContain('Waiting for the operator to see this deploy');
-    expect(recorded.info).toEqual(['demo in crew-demo is redeployed and ready.']);
+    expect(recorded.info).toEqual(['Crew demo redeployed to Moot crew-demo: 1 agent ready']);
     await vi.waitFor(() => expect(calls).toEqual(['apply crew-demo helm demo', 'reveal crew-demo', 'reask crew-demo']));
     recorded.infoAnswers.push('Rerun fitness');
     await l.redeploy(source);
@@ -322,7 +412,9 @@ describe('DevLoop', () => {
     recorded.infoAnswers.push(undefined);
     const offer = recorded.infoReplies.length;
     await l.redeploy(source);
-    expect(recorded.info[offer]).toBe('demo in crew-demo is redeployed and ready.');
+    expect(recorded.info[offer]).toBe('Crew demo redeployed to Moot crew-demo: 1 agent ready');
+    // A Redeploy shows the same state-driven progress as a Deploy, named for both sides.
+    expect(recorded.progressTitles).toContain('Deploying crew demo to Moot crew-demo');
     // Dismissing the offer is acted on once its reply is handled; nothing follows it.
     await recorded.infoReplies[offer];
     expect(calls.at(-1)).toBe('reveal crew-demo');
@@ -332,12 +424,12 @@ describe('DevLoop', () => {
     await memory.setRedeployNamespace(ROOT, 'crew-demo');
     onApply = () => liveCrew('crew-demo', { ready: false, phase: 'Failed', message: 'no Models' });
     await loop().redeploy(source);
-    expect(recorded.errors).toEqual(['demo in crew-demo did not come up: Crew demo is Failed: no Models. See its agents in the Moots view.']);
+    expect(recorded.errors).toEqual(['Crew demo in Moot crew-demo did not come up: Crew demo is Failed: no Models. See its agents in the Moots view.']);
     cluster = new FakeCluster();
     onApply = () => liveCrew('crew-demo', { ready: false, phase: 'Pending' });
     onSleep = () => recorded.cancel?.();
     await loop().redeploy(source);
-    expect(recorded.said.at(-1)).toBe('Stopped waiting. demo in crew-demo keeps deploying; the Moots view shows its state.');
+    expect(recorded.said.at(-1)).toBe('Stopped waiting. Crew demo in Moot crew-demo keeps deploying; the Moots view shows its state.');
     expect(calls.filter((c) => c.startsWith('reveal'))).toEqual([]);
   });
 
@@ -352,7 +444,7 @@ describe('DevLoop', () => {
     } finally {
       clock.mockRestore();
     }
-    expect(recorded.warnings.at(-1)).toMatch(/^demo in crew-demo is not ready yet: Crew Pending/);
+    expect(recorded.warnings.at(-1)).toMatch(/^Crew demo in Moot crew-demo is not ready yet: 1 of 1 agents ready; the crew is pending/);
   });
 
   it('refuses a namespace another channel owns, and asks before replacing a crew from another source', async () => {
@@ -550,7 +642,7 @@ describe('DevLoop', () => {
     recorded.quickPicks.push(moot('crew-demo'));
     onApply = () => liveCrew('crew-demo', { ready: true, phase: 'Ready' });
     await loop({ service: { kinds: async () => new Map() } }).redeploy(source);
-    expect(recorded.info).toEqual(['demo in crew-demo is ready.']);
+    expect(recorded.info).toEqual(['Crew demo deployed to Moot crew-demo: Crew ready']);
     expect(recorded.progress.at(-1)).toBe('Crew ready');
     expect(readiness({ crew: crew({ ready: false, phase: 'Pending' }) }).message).toBe('Crew Pending');
   });

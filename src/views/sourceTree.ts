@@ -30,6 +30,8 @@ export type DeploymentNode = Extract<SourceNode, { kind: 'deployment' }>;
 export interface SourceState {
   text: string;
   changed: boolean;
+  /** What differs, for the tooltip, when the source differs from its deployment. */
+  detail?: string;
   /** A deployment of the source is on the cluster, so Ask, Redeploy and Undeploy can act. */
   deployed?: boolean;
 }
@@ -399,12 +401,18 @@ export function sourceContext(kind: string, state: SourceState | undefined, busy
 }
 
 /** A source's row: its name and where it stands in a word or two; the page a click opens has the rest. */
+/** What a source row's tooltip says after its title: where it stands and, when it differs, what differs. */
+function stateTip(state?: SourceState): string {
+  if (!state) return 'checking where it stands';
+  return state.detail ? `${state.text} (${state.detail})` : state.text;
+}
+
 function sourceItem(node: Extract<SourceNode, { kind: 'source' }>, state: SourceState | undefined, busy: boolean): vscode.TreeItem {
   const { entry } = node;
   const item = new vscode.TreeItem(sourceTitle(entry), vscode.TreeItemCollapsibleState.Collapsed);
   item.id = `source:${entry.source.root}`;
   item.description = state?.text;
-  item.tooltip = rowTip(state ? `${sourceTitle(entry)}: ${state.text}` : `${sourceTitle(entry)}: checking where it stands`);
+  item.tooltip = rowTip(`${sourceTitle(entry)}: ${stateTip(state)}`);
   item.iconPath = new vscode.ThemeIcon(entry.source.kind === 'helm' ? 'package' : 'files');
   item.contextValue = sourceContext(entry.source.kind, state, busy);
   item.command = { command: 'crewforge.openCrewDashboard', title: 'Open', arguments: [node] };

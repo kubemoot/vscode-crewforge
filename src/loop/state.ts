@@ -20,13 +20,22 @@ const TEXT: Record<CrewState['kind'], string> = {
 const WORDS: Record<CrewState['kind'], string> = {
   'not-deployed': 'Not deployed',
   'in-sync': 'Deployed',
-  changed: 'Changed',
+  changed: 'differs from the cluster',
   unknown: 'Unknown',
 };
 
 /** A source's state as its row says it: one or two plain words. */
 export function stateWords(state: CrewState): string {
-  return WORDS[state.kind];
+  return state.kind === 'changed' ? `Differs from ${state.deployment.deployment.namespace}` : WORDS[state.kind];
+}
+
+/** What differs between a deployed source and the cluster, in one line: the first few objects and the field that differs in each. */
+export function differsDetail(state: CrewState): string | undefined {
+  if (state.kind !== 'changed') return undefined;
+  const changed = (state.deployment.drift ?? []).filter((d) => d.state !== 'in-sync');
+  const named = changed.slice(0, 3).map((d) => (d.paths[0] ? `${d.kind} ${d.name}: ${d.paths[0]}` : `${d.kind} ${d.name} is ${d.state}`));
+  const more = changed.length > 3 ? `; and ${changed.length - 3} more` : '';
+  return named.join('; ') + more;
 }
 
 /** The state in a few words, with the namespace when deployed: "deployed in crew-demo, changed". */
@@ -54,11 +63,11 @@ export function stateFrom(nodes: SourceNode[], redeployNamespace?: string): Crew
 }
 
 /**
- * Reads the state of every source that renders a crew and has none yet, so each source's
- * line says where it stands; a read that fails leaves that source without a state.
+ * Reads the state of every source that renders a crew and has none yet (every one with `again`, so a removed
+ * deployment stops showing as deployed), so each source's line says where it stands; a read that fails leaves that source without a state.
  */
-export function readEveryState(entries: SourceEntry[], states: Pick<LoopStates, 'get'>, read: (entry: SourceEntry) => Promise<unknown>): Promise<unknown[]> {
-  const unread = entries.filter((e) => e.crewName && !states.get(e.source.root));
+export function readEveryState(entries: SourceEntry[], states: Pick<LoopStates, 'get'>, read: (entry: SourceEntry) => Promise<unknown>, again = false): Promise<unknown[]> {
+  const unread = entries.filter((e) => e.crewName && (again || !states.get(e.source.root)));
   return Promise.all(unread.map((e) => read(e).catch(() => undefined)));
 }
 

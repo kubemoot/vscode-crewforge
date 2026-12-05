@@ -92,7 +92,8 @@ export function renderMootOverview(v: MootView): string {
   ]);
   const events = v.eventsNote ? section('Events', note(v.eventsNote)) : renderEvents(v.events);
   const related = renderRelated(v.crews.map((c) => ({ kind: 'Crew', name: titleOf(c), note: 'runs in this Moot' })));
-  return `${section('Crews', crewsTable(v.crews))}${section('Details', head)}${renderConditions(s?.conditions)}${events}${related}`;
+  const learn = `<p class="muted">The name ${escape(v.name)} is a Kubernetes name and cannot be changed. <button type="button" class="link" data-action="learnNames" title="Opens the Kubernetes page on names">Learn more about names</button></p>`;
+  return `${section('Crews', crewsTable(v.crews))}${section('Details', head + learn)}${renderConditions(s?.conditions)}${events}${related}`;
 }
 
 /** A Moot's page: its name and state, the action set, the tabs, and the shown tab. */

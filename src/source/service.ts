@@ -5,6 +5,7 @@ import type { KubeTransport } from '../k8s/request';
 import { deploymentsOf, type Deployment } from './deployments';
 import type { CrewSource, ReadText } from './discover';
 import { addedOnly, searchCrewSources } from './sourceList';
+import { newestFinalTag, stampManifests } from '../deploy/stamp';
 import { compare, type ResourceDrift } from './drift';
 import { identify, type SourceIdentity } from './identity';
 import { discoverKinds, liveObjects, type KubemootKind } from './live';
@@ -106,7 +107,7 @@ export class SourceService {
   }
 
   deployments(entry: SourceEntry, crews: CrewSummary[]): Deployment[] {
-    return entry.crewName ? deploymentsOf(entry.identity.id, entry.crewName, crews) : [];
+    return entry.crewName ? deploymentsOf(entry.identity.id, entry.crewName, crews, entry.chart?.name) : [];
   }
 
   /**
@@ -116,7 +117,10 @@ export class SourceService {
    * not source, so only fitness objects the source itself renders take part.
    */
   async drift(entry: SourceEntry, deployment: Deployment, client: KubeTransport, flux?: FluxState): Promise<ResourceDrift[]> {
-    const rendered = await render(entry.source, { namespace: deployment.namespace, release: deployment.release, values: flux?.values }, this.deps);
+    // Compared like with like: the images are stamped the way a deploy from the source would stamp them, so git's 0.0.0 is not a difference.
+    const version = await newestFinalTag(this.deps.exec, entry.source.root);
+    const unstamped = await render(entry.source, { namespace: deployment.namespace, release: deployment.release, values: flux?.values }, this.deps);
+    const rendered = version ? stampManifests(unstamped, version) : unstamped;
     const kinds = await this.kinds(client);
     const live = await liveObjects(client, kinds, deployment.namespace, rendered, deployment.crew.name);
     const renderedKeys = new Set(rendered.map(objectKey));

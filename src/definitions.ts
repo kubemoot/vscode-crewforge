@@ -129,6 +129,12 @@ export const COLUMNS: Record<string, string> = {
   'Last deploy': 'When CrewForge or Helm last deployed this crew.',
   Activity: 'The question a turn is answering right now in an open chat with this crew, or the problems CrewForge found in its recent saved turns with it.',
   'Recent problems': 'How many problems CrewForge found in its recent saved turns with this crew.',
+  NAMESPACE: 'Where the pod runs: the cluster space of the Moot, as kubectl names this column.',
+  NAME: 'The pod. Open it to see its containers.',
+  READY: 'How many of the pod\'s containers are ready, out of how many it has.',
+  STATUS: 'What kubectl get pods shows: Running, ImagePullBackOff, Completed, and so on.',
+  RESTARTS: 'How many times the pod\'s containers restarted.',
+  AGE: 'How long ago the pod was created.',
   Pod: 'A pod the object runs.',
   Container: 'A container of the pod.',
   Restarts: 'How many times the container restarted.',
@@ -219,6 +225,8 @@ export const STOP_EFFECTS = {
 
 /** What each button of a page does, by what it is for. A button's tooltip is its text; a disabled one says why instead. */
 export const ACTIONS = {
+  logs: 'Opens the last lines of this container\'s log in a read-only document.',
+  previousLogs: 'Opens the log of the run before the last restart in a read-only document.',
   chooseAccount: 'Pick a ServiceAccount you may create tokens for; CrewForge mints a short-lived token for it to read the memory, and remembers the choice in the crewforge.tokenServiceAccount setting',
   openTokenSetting: 'Open the crewforge.tokenServiceAccount setting, which names the ServiceAccount a token is minted for',
   deploy: 'Deploy to a Moot you pick, or make a new one; the channel (Helm, a bundle, or Flux) is a step of the flow',

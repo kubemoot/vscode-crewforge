@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { eventsPath, parseEvents, readEvents, renderConditions, renderEvents, renderRelated } from '../src/dashboard/describe';
 import { withoutEmptyColumns } from '../src/dashboard/overview';
 import { MOOT_TABS, mootButtons, mootLiveBody, mootLiveObjects, mootRuntimeBody, renderMootOverview, renderMootPage, type MootView } from '../src/dashboard/mootPage';
-import { AGENT_LABEL, parsePods, parseUsage, readOwners, readRuntime, renderRuntime, runsFor, runtimeOrError } from '../src/dashboard/runtime';
+import { age, AGENT_LABEL, logsPath, parsePods, podStatus, parseUsage, readOwners, readRuntime, renderRuntime, runsFor, runtimeOrError } from '../src/dashboard/runtime';
 import { KubeError, type KubeTransport } from '../src/k8s/request';
 import { kubeconfigStartDir } from '../src/k8s/kubeconfig';
 import { behindUpstream, FETCH_DEADLINE_MS, staleMessage } from '../src/source/staleCheckout';
@@ -157,8 +157,12 @@ describe('the Runtime tab reads what an object runs', () => {
     const rows = parsePods(pods, { kind: 'Moot', name: 'm', namespace: 'n' });
     expect(rows.map((r) => r.name)).toEqual(['', 'agent-a', 'lab-xyz', 'moot-b', 'unrelated']);
     expect(parsePods(pods, { kind: 'Agent', name: 'lab', namespace: 'n' }, new Map([['ReplicaSet/rs', [{ kind: 'Agent', name: 'lab' }]]])).map((r) => r.name)).toEqual(['lab-xyz']);
-    expect(rows.find((r) => r.name === 'moot-b')?.containers).toEqual([{ name: 'app', ready: true, restarts: 2 }, { name: 'side', ready: false, restarts: 0 }]);
-    expect(rows.find((r) => r.name === '')?.phase).toBe('Unknown');
+    expect(rows.find((r) => r.name === 'moot-b')?.containers).toEqual([
+      { name: 'app', image: '', ready: true, restarts: 2, state: 'Waiting', previous: true },
+      { name: 'side', image: '', ready: false, restarts: 0, state: 'Waiting', previous: false },
+    ]);
+    expect(rows.find((r) => r.name === '')?.status).toBe('Unknown');
+    expect(rows.find((r) => r.name === 'moot-b')).toMatchObject({ ready: '1/2', status: 'Running', restarts: 2 });
     expect(parsePods('{}', { kind: 'Moot', name: 'm', namespace: 'n' })).toEqual([]);
     expect(parsePods(pods, { kind: 'Crew', name: 'lab', namespace: 'n' }).map((r) => r.name)).toEqual(['agent-a', 'moot-b']);
   });
@@ -199,11 +203,73 @@ describe('the Runtime tab reads what an object runs', () => {
 
   it('renders pods, containers, usage and events read-only, and says when usage or pods are missing', async () => {
     const html = renderRuntime(await readRuntime(client('ok'), target), target);
-    for (const text of ['Read-only', 'agent-a', 'moot-b', '5m', '20Mi', 'BackOff', 'Restarts']) expect(html).toContain(text);
+    for (const text of ['Read-only', 'agent-a', 'moot-b', '5m', '20Mi', 'BackOff', 'RESTARTS', 'NAMESPACE', '>NAME<', '>READY<', '>STATUS<', '>AGE<']) expect(html).toContain(text);
     expect(html).not.toContain('Usage is unavailable');
     expect(renderRuntime(await readRuntime(client(new KubeError('x', 403)), target), target)).toContain('Usage is unavailable');
     expect(renderRuntime({ pods: [], metrics: true, events: [] }, target)).toContain('No pods found for lab.');
     expect(renderRuntime({ error: '<b>no</b>' }, target)).toContain('Cannot read what lab runs: &lt;b&gt;no&lt;/b&gt;');
+  });
+});
+
+describe('a pod as kubectl shows it', () => {
+  const container = (state: object, extra: object = {}) => ({ name: 'app', image: 'ghcr.io/kubemoot/code-sandbox:1.4.0', ready: false, restartCount: 0, state, ...extra });
+  const pod = (status: object, metadata: object = {}) => ({ metadata: { name: 'p', ...metadata }, status });
+
+  it('words STATUS the way kubectl does: reason, init containers, the container that waits or ended, Terminating', () => {
+    expect(podStatus(pod({ phase: 'Running', containerStatuses: [container({ running: {} }, { ready: true })] }))).toBe('Running');
+    expect(podStatus(pod({ phase: 'Pending', containerStatuses: [container({ waiting: { reason: 'ImagePullBackOff' } })] }))).toBe('ImagePullBackOff');
+    expect(podStatus(pod({ phase: 'Succeeded', containerStatuses: [container({ terminated: { reason: 'Completed', exitCode: 0 } })] }))).toBe('Completed');
+    expect(podStatus(pod({ phase: 'Failed', containerStatuses: [container({ terminated: { exitCode: 2 } })] }))).toBe('ExitCode:2');
+    expect(podStatus(pod({ phase: 'Failed', containerStatuses: [container({ terminated: { signal: 9 } })] }))).toBe('Signal:9');
+    expect(podStatus(pod({ phase: 'Failed', reason: 'Evicted' }))).toBe('Evicted');
+    expect(podStatus(pod({ phase: 'Pending', initContainerStatuses: [container({ running: {} })] }))).toBe('Init:0/1');
+    expect(podStatus(pod({ phase: 'Pending', initContainerStatuses: [container({ terminated: { exitCode: 0 } }), container({ waiting: { reason: 'PodInitializing' } })] }))).toBe('Init:1/2');
+    expect(podStatus(pod({ phase: 'Pending', initContainerStatuses: [container({ waiting: { reason: 'ErrImagePull' } })] }))).toBe('Init:ErrImagePull');
+    expect(podStatus(pod({ phase: 'Pending', initContainerStatuses: [container({ terminated: { reason: 'Error', exitCode: 1 } })] }))).toBe('Init:Error');
+    expect(podStatus(pod({ phase: 'Running' }, { deletionTimestamp: '2026-12-01T10:00:00Z' }))).toBe('Terminating');
+    expect(podStatus(pod({ phase: 'Running', reason: 'NodeLost' }, { deletionTimestamp: '2026-12-01T10:00:00Z' }))).toBe('Unknown');
+  });
+
+  it('writes an age the way kubectl does', () => {
+    const at = Date.parse('2026-12-01T10:00:00Z');
+    const ago = (seconds: number) => age(new Date(at - seconds * 1000).toISOString(), at);
+    expect([ago(45), ago(90), ago(330), ago(600), ago(3600), ago(2 * 3600 + 300), ago(4 * 3600 + 600), ago(9 * 3600), ago(3 * 86400 + 4 * 3600), ago(20 * 86400), ago(800 * 86400)]).toEqual(['45s', '90s', '5m30s', '10m', '60m', '125m', '4h10m', '9h', '3d4h', '20d', '2y70d']);
+    expect(age(undefined)).toBe('');
+    expect(age('not a time')).toBe('');
+    expect(age(new Date(at + 5000).toISOString(), at)).toBe('0s');
+  });
+
+  it('lists every container of a pod with its image, ready, restarts and state, and a Logs action each', () => {
+    const body = JSON.stringify({
+      items: [
+        {
+          metadata: { name: 'oguide-curator-1', namespace: 'test-a-new-moot', creationTimestamp: '2026-12-01T10:00:00Z' },
+          spec: { containers: [{ name: 'agent', image: 'ghcr.io/kubemoot/agent:1.0.0' }, { name: 'sidecar', image: 'ghcr.io/kubemoot/sidecar:1.0.0' }] },
+          status: { phase: 'Running', containerStatuses: [container({ running: {} }, { name: 'agent', ready: true, image: 'ghcr.io/kubemoot/agent:1.0.0' }), container({ terminated: { reason: 'Error', exitCode: 1 } }, { name: 'sidecar', restartCount: 3, image: 'ghcr.io/kubemoot/sidecar:1.0.0' })] },
+        },
+      ],
+    });
+    const rows = parsePods(body, { kind: 'Moot', name: 'm', namespace: 'test-a-new-moot' });
+    const waiting = parsePods(JSON.stringify({ items: [{ metadata: { name: 'w' }, status: { containerStatuses: [container({ waiting: { reason: 'ImagePullBackOff' } }), container({ waiting: {} }, { name: 'b' })] } }] }), { kind: 'Moot', name: 'm', namespace: 'n' });
+    expect(waiting[0].containers.map((c) => c.state)).toEqual(['Waiting: ImagePullBackOff', 'Waiting']);
+    expect(rows[0]).toMatchObject({ namespace: 'test-a-new-moot', ready: '1/2', status: 'Error', restarts: 3 });
+    expect(rows[0].containers.map((c) => [c.name, c.image, c.ready, c.restarts, c.state, c.previous])).toEqual([
+      ['agent', 'ghcr.io/kubemoot/agent:1.0.0', true, 0, 'Running', false],
+      ['sidecar', 'ghcr.io/kubemoot/sidecar:1.0.0', false, 3, 'Terminated: Error', true],
+    ]);
+    const html = renderRuntime({ pods: rows, metrics: true, events: [] }, { kind: 'Moot', name: 'm', namespace: 'test-a-new-moot' }, Date.parse('2026-12-01T10:05:30Z'));
+    expect(html).toContain('5m30s');
+    expect(html).toContain('<details data-key="pod:test-a-new-moot/oguide-curator-1">');
+    expect(html.match(/data-action="logs"/g)).toHaveLength(3);
+    expect(html).toContain('ghcr.io/kubemoot/sidecar:1.0.0');
+    expect(html).toContain('&quot;previous&quot;:true');
+    expect(renderRuntime({ pods: [{ ...rows[0], containers: [] }], metrics: true, events: [] }, { kind: 'Moot', name: 'm', namespace: 'n' })).toContain('No containers reported yet.');
+  });
+
+  it('asks for the last lines of one container, of the previous run when asked, and refuses a namespace that is not a name', () => {
+    expect(logsPath({ namespace: 'n', pod: 'p-1', container: 'app' })).toBe('/api/v1/namespaces/n/pods/p-1/log?container=app&tailLines=500');
+    expect(logsPath({ namespace: 'n', pod: 'p-1', container: 'a b', previous: true })).toBe('/api/v1/namespaces/n/pods/p-1/log?container=a%20b&tailLines=500&previous=true');
+    expect(() => logsPath({ namespace: 'Bad Name', pod: 'p', container: 'c' })).toThrow();
   });
 });
 

@@ -39,13 +39,19 @@ export function channelOf(crew: CrewSummary): Channel {
   return recorded === 'flux' || recorded === 'helm' ? recorded : 'bundle';
 }
 
+/** Whether a live Crew was installed from the chart: Helm's chart label is the chart's name and version. */
+function fromChart(crew: CrewSummary, chartName?: string): boolean {
+  const label = crew.labels?.['helm.sh/chart'];
+  return Boolean(chartName && label?.startsWith(`${chartName}-`) && /^\d/.test(label.slice(chartName.length + 1)));
+}
+
 /**
- * The deployments of a source: live Crews with the name the source renders. A source can
+ * The deployments of a source: live Crews with the name the source renders, or installed from the same chart (a copy of the crew another release made). A source can
  * be deployed to many namespaces; each is its own deployment.
  */
-export function deploymentsOf(sourceId: string, crewName: string, crews: CrewSummary[]): Deployment[] {
+export function deploymentsOf(sourceId: string, crewName: string, crews: CrewSummary[], chartName?: string): Deployment[] {
   return crews
-    .filter((c) => c.name === crewName)
+    .filter((c) => c.name === crewName || fromChart(c, chartName))
     .map((crew) => {
       const annotations = crew.annotations ?? {};
       return {

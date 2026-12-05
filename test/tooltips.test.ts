@@ -339,14 +339,15 @@ describe('the context menus are grouped', () => {
     expect(menus.some((m) => m.command === 'crewforge.openObjectPage' && m.group === '2_open@0')).toBe(true);
   });
 
-  it('puts Ask and Lint first on a crew source, Deploy and Redeploy together after them, and the destructive commands last', () => {
+  it('puts Lint first on a crew source, with Deploy and Redeploy together after them, and the destructive commands last', () => {
     const rows = manifest.contributes.menus['view/item/context'] as { command: string; when: string; group?: string }[];
     const on = (c: string) => rows.find((m) => m.command === c && m.when.startsWith('view == crewforge.sources && viewItem =~ /^source-(helm|bundle)') && !m.group?.startsWith('inline'))?.group ?? '';
-    const [ask, lint, deploy, redeploy, remove, del] = ['askSource', 'lintCrew', 'deployToNamespace', 'redeploy', 'removeFromList', 'deleteSource'].map((c) => on(`crewforge.${c}`));
-    expect(ask).toMatch(/^1_/);
-    expect(lint.split('@')[0]).toBe(ask.split('@')[0]);
+    const [lint, deploy, redeploy, remove, del] = ['lintCrew', 'deployToNamespace', 'redeploy', 'removeFromList', 'deleteSource'].map((c) => on(`crewforge.${c}`));
+    expect(lint).toMatch(/^1_/);
     expect(deploy.split('@')[0]).toBe(redeploy.split('@')[0]);
-    expect(deploy.split('@')[0] > ask.split('@')[0]).toBe(true);
+    expect(deploy.split('@')[0] > lint.split('@')[0]).toBe(true);
+    const inline = rows.filter((m) => m.group === 'inline' && m.when.includes('crewforge.sources') && /source-/.test(m.when));
+    expect(inline.map((m) => m.command)).toEqual(['crewforge.deployToNamespace']);
     expect(remove).toMatch(/^9_danger/);
     expect(del).toMatch(/^9_danger/);
   });
