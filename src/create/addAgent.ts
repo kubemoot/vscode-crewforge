@@ -117,6 +117,8 @@ export const agentAddArgs = (request: AgentRequest, root: string): string[] => [
 /** What the Add Agent page needs from the extension. */
 export interface AddAgentDeps {
   crew: string;
+  /** The name people read for the crew; the Kubernetes name when it has no display name. */
+  crewTitle?: string;
   root: string;
   kind: 'helm' | 'bundle';
   exec: Exec;
@@ -148,7 +150,7 @@ export class AddAgentPage implements PageModel {
   }
 
   title(): string {
-    return `Add Agent to ${this.deps.crew}`;
+    return `Add Agent to ${this.deps.crewTitle ?? this.deps.crew}`;
   }
 
   refreshMs(): undefined {
@@ -171,7 +173,7 @@ export class AddAgentPage implements PageModel {
       ? `<span class="action"><button type="button" class="btn primary" data-action="create" aria-describedby="why-create" disabled>Create</button><span class="reason" id="why-create">${escape(blocked)}</span></span>`
       : '<button type="button" class="btn primary" data-action="create">Create</button>';
     const error = s.error ? `<p class="error" role="alert">${escape(s.error)}</p>` : '';
-    const title = `Add Agent to ${this.deps.crew}`;
+    const title = `Add Agent to ${this.deps.crewTitle ?? this.deps.crew}`;
     const nameHint = `Lowercase letters, digits and '-'. The agent's Kubernetes name is ${agentFullName(this.deps.crew, s.name.trim() || 'name')}.`;
     const nameField = textField('f-name', 'Name', 'name', s.name, escape(nameHint), problem?.startsWith('Name') ? problem : undefined, true);
     const categoryField = textField('f-category', 'Category (optional)', 'category', s.category, 'Your own word for this kind of agent. It is written as a label that only people read.');

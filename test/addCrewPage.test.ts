@@ -257,7 +257,7 @@ describe('Add an existing crew', () => {
     expect(html).toContain('already added');
     expect(html).toContain('Add 1 crew<');
     type(page, 'pick:/w/crews/beta', 'false');
-    expect(await page.render()).toMatch(/Add 0 crews<\/button><span class="reason"[^>]*>Tick a crew to add/);
+    expect(await page.render()).toMatch(/Add crews<\/button><span class="reason"[^>]*>Tick a crew to add/);
     type(page, 'pick:/w/crews/beta', 'true');
     expect(page.chosen).toHaveLength(1);
   });

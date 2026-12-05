@@ -69,6 +69,7 @@ function crewLabel(source: CrewSource): string {
 
 /** What to count in a button: "Add 1 crew", "Add 2 crews". */
 function addLabel(n: number): string {
+  if (n === 0) return 'Add crews';
   return `Add ${n} ${n === 1 ? 'crew' : 'crews'}`;
 }
 
@@ -402,7 +403,7 @@ function addForm(state: FormState): string {
 export function renderForm(state: FormState, blocked: string | undefined, chosen: number): string {
   const releases = state.kmctlError ? ' <button type="button" class="link" data-action="openReleases">Open Releases</button>' : '';
   const output = state.hasOutput ? ' <button type="button" class="link" data-action="showOutput">Show Output</button>' : '';
-  const error = state.error ? `<p class="error" role="alert">${escape(state.error)}${releases}${output}</p>` : '';
+  const error = state.error && !state.busy ? `<p class="error" role="alert">${escape(state.error)}${releases}${output}</p>` : '';
   const body = state.mode === 'create' ? createForm(state) : addForm(state);
   const why = state.found ? 'Tick a crew to add.' : 'Search a folder first.';
   const primary: ButtonSpec = state.mode === 'create'

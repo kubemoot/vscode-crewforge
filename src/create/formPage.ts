@@ -91,7 +91,9 @@ export class FormPage implements PageModel {
     const first = this.spec.fields.find((f) => f.type === 'text' || f.type === 'area')?.key;
     const fields = this.spec.fields.map((f) => this.control(f, f.key === first)).join('');
     const blocked = this.blocked;
-    const submit = formBar({ action: 'submit', label: this.spec.submit, title: '', disabled: blocked });
+    // A problem already shown under its field is not said a second time beside the button.
+    const shown = this.spec.fields.some((f) => (f.type === 'text' || f.type === 'area') && String(this.answers[f.key]).trim() !== '' && this.problemOf(f));
+    const submit = formBar({ action: 'submit', label: this.spec.submit, title: '', disabled: blocked && shown ? 'Fix the problem above.' : blocked });
     const intro = this.spec.intro ? `<p>${escape(this.spec.intro)}</p>` : '';
     const error = this.error ? `<p class="error" role="alert">${escape(this.error)}</p>` : '';
     return `<div class="form">${heading('h1', escape(this.spec.title), undefined)}${intro}${fields}${error}${submit}</div>`;
