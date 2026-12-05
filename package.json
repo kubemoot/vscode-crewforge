@@ -370,6 +370,16 @@
         "icon": "$(database)"
       },
       {
+        "command": "crewforge.exportMemory",
+        "title": "Export Memory...",
+        "category": "CrewForge"
+      },
+      {
+        "command": "crewforge.importMemory",
+        "title": "Import Memory...",
+        "category": "CrewForge"
+      },
+      {
         "command": "crewforge.signIn",
         "title": "Sign In to a Crew Identity Provider...",
         "category": "CrewForge",
@@ -413,7 +423,7 @@
       },
       {
         "command": "crewforge.addAgent",
-        "title": "Add an Agent to the Crew...",
+        "title": "Add Agent...",
         "category": "CrewForge",
         "icon": "$(add)"
       },
@@ -932,6 +942,16 @@
           "group": "1_actions@4"
         },
         {
+          "command": "crewforge.exportMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "group": "1_actions@5"
+        },
+        {
+          "command": "crewforge.importMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "group": "1_actions@6"
+        },
+        {
           "command": "crewforge.deleteMoot",
           "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "9_danger@5"
@@ -977,6 +997,16 @@
           "group": "1_actions@6"
         },
         {
+          "command": "crewforge.exportMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "group": "1_actions@7"
+        },
+        {
+          "command": "crewforge.importMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "group": "1_actions@8"
+        },
+        {
           "command": "crewforge.removeDeployment",
           "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
           "group": "9_danger@7"
@@ -1005,6 +1035,11 @@
           "command": "crewforge.lintCrew",
           "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
           "group": "1_actions@1"
+        },
+        {
+          "command": "crewforge.addAgent",
+          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
+          "group": "3_edit@0"
         },
         {
           "command": "crewforge.renameCrew",
@@ -1425,6 +1460,14 @@
         },
         {
           "command": "crewforge.openCrewMemory",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.exportMemory",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.importMemory",
           "when": "false"
         },
         {

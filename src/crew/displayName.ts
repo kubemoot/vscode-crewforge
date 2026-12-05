@@ -105,6 +105,18 @@ function trimHyphens(text: string): string {
   return text.slice(start, end);
 }
 
+/**
+ * The name a crew's own object shows inside the crew: its display-name annotation when it has one, else its Kubernetes
+ * name without the "<crew>-" prefix (only when the name starts with it and something follows). Kubernetes names keep the
+ * prefix because a Moot holds several crews and Agent names are unique in its namespace.
+ */
+export function shortName(crew: string, name: string, annotations?: Record<string, string>): string {
+  const display = annotations?.[DISPLAY_NAME_ANNOTATION]?.trim();
+  if (display) return display;
+  const prefix = `${crew}-`;
+  return crew !== '' && name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : name;
+}
+
 /** Why value cannot be a crew's technical name, in plain words; undefined when it can. */
 export function crewNameProblem(value: string): string | undefined {
   const name = value.trim();

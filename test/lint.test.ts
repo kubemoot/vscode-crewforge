@@ -135,7 +135,7 @@ describe('lintSource', () => {
     const { findings } = await lintSource(chart, deps());
     expect(findings[0]).toMatchObject({ file: `${ROOT}/Chart.yaml`, severity: 'error', message: 'helm lint failed: Error unable to check Chart.yaml file in chart' });
     lintAnswer = { code: 127, stdout: '', stderr: 'helm was not found on PATH' };
-    await expect(lintSource(chart, deps())).rejects.toThrow(/needs helm on your PATH.*https:\/\/helm\.sh/);
+    await expect(lintSource(chart, deps())).rejects.toThrow(/needs helm on your PATH.*Helm installation page/);
   });
 
   it('lints a bundle without helm, and checks objects whose file cannot be read on the first line', async () => {
@@ -217,13 +217,16 @@ describe('CrewLinter', () => {
     expect(recorded.warnings).toHaveLength(1);
     await l.lintCommand(entry);
     expect(recorded.warnings).toHaveLength(2);
+    recorded.warningAnswers.push('Helm installation page');
+    await l.lintCommand(entry);
+    await vi.waitFor(() => expect(recorded.opened.at(-1)).toContain('helm.sh'));
     const failing = linter(deps(SCHEMA, { schema: async () => Promise.reject(new Error('no cluster')) }));
     lintAnswer = { code: 0, stdout: '', stderr: '' };
     await failing.run(entry, false);
     expect(recorded.errors).toEqual([]);
     await failing.lintCommand(entry);
     expect(recorded.errors).toEqual(['CrewForge: no cluster']);
-    expect(recorded.output.filter((l) => l.startsWith('Lint: '))).toHaveLength(5);
+    expect(recorded.output.filter((l) => l.startsWith('Lint: '))).toHaveLength(6);
   });
 
   it('lints on save once the saves settle, and stops waiting when disposed', async () => {

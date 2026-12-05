@@ -18,8 +18,8 @@ export interface CreateCrewRequest {
  * server: its scheduling policy states what it needs, and the scheduler matches that
  * against the cluster's model catalog.
  */
-export function createArgs(request: CreateCrewRequest, context?: string): string[] {
-  const args = ['create', request.name, '--display-name', request.displayName, '--chart', '--no-input', '--members', String(request.members), '-o', request.parent];
+export function createArgs(request: CreateCrewRequest, context?: string, crewInit = false): string[] {
+  const args = [...(crewInit ? ['crew', 'init'] : ['create']), request.name, '--display-name', request.displayName, '--chart', '--no-input', '--members', String(request.members), '-o', request.parent];
   if (context) args.push('--context', context);
   return args;
 }
@@ -92,7 +92,7 @@ export function atLeast(version: Version, minimum: Version): boolean {
 const MINIMUM = parseVersion(KMCTL_MIN_BUILD) as Version;
 
 function missingKmctl(): string {
-  return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later on your PATH, and none was found. Install it from ${KMCTL_RELEASES}`;
+  return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later on your PATH, and none was found. Install it from the kmctl releases page.`;
 }
 
 /** The flag of `kmctl create` that stores the crew's display name. */
@@ -109,10 +109,16 @@ export async function kmctlProblem(exec: Exec, where: Where = whereOnPath): Prom
   const found = result.stdout.trim();
   const at = await where('kmctl');
   const place = at ? ` at ${at}` : '';
-  if (result.code !== 0) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later; \`kmctl version\` failed${place}: ${result.stderr.trim() || found}. Install a current release from ${KMCTL_RELEASES}`;
+  if (result.code !== 0) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later; \`kmctl version\` failed${place}: ${result.stderr.trim() || found}. Install a current release from the kmctl releases page.`;
   const version = parseVersion(found);
-  if (version && !atLeast(version, MINIMUM)) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later (for the starter crew); found kmctl ${found}${place}. Install a current release from ${KMCTL_RELEASES}`;
+  if (version && !atLeast(version, MINIMUM)) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later (for the starter crew); found kmctl ${found}${place}. Install a current release from the kmctl releases page.`;
   return lacksDisplayNames(exec, found, place);
+}
+
+/** Whether this kmctl scaffolds with `kmctl crew init` (0.23 or later), which it reports by answering that command's help; older ones have only `kmctl create`. */
+export async function supportsCrewInit(exec: Exec): Promise<boolean> {
+  const help = await exec('kmctl', ['crew', 'init', '--help']).catch(() => undefined);
+  return help?.code === 0 && help.stdout.includes('init');
 }
 
 /** Where a program is found, as a path; undefined when it is not on the search path. */
@@ -142,15 +148,15 @@ const whereOnPath: Where = (program) => Promise.resolve(findOnPath(program, proc
  * its version, so the check holds whichever release first carries the flag.
  */
 async function lacksDisplayNames(exec: Exec, found: string, place = ''): Promise<string | undefined> {
-  const help = await exec('kmctl', ['create', '--help']);
+  const help = await exec('kmctl', (await supportsCrewInit(exec)) ? ['crew', 'init', '--help'] : ['create', '--help']);
   if (help.code === 0 && help.stdout.includes(DISPLAY_NAME_FLAG)) return undefined;
-  return `Creating a crew needs a kmctl whose create command takes ${DISPLAY_NAME_FLAG}, which stores the name people read; found kmctl ${found}${place}. Install a current release from ${KMCTL_RELEASES}`;
+  return `Creating a crew needs a kmctl whose create command takes ${DISPLAY_NAME_FLAG}, which stores the name people read; found kmctl ${found}${place}. Install a current release from the kmctl releases page.`;
 }
 
 /** Runs kmctl create; returns the new chart's folder and kmctl's warnings. */
 export async function scaffoldCrew(exec: Exec, request: CreateCrewRequest, connection?: Pick<Connection, 'source' | 'context'>): Promise<{ root: string; warnings: string }> {
   const env = connection ? { KUBECONFIG: connection.source } : undefined;
-  const result = await exec('kmctl', createArgs(request, connection?.context), { env, cwd: request.parent });
+  const result = await exec('kmctl', createArgs(request, connection?.context, await supportsCrewInit(exec)), { env, cwd: request.parent });
   if (result.code === 127) throw new Error(missingKmctl());
   if (result.code !== 0) throw new Error(`kmctl create failed: ${result.stderr.trim() || result.stdout.trim()}`);
   return { root: path.join(request.parent, request.name), warnings: result.stderr.trim() };

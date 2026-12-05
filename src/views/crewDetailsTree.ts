@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { agentLine, agentTooltip, lines, missingPromptTooltip, promptLine, promptTooltip, usersText } from '../crew/describe';
 import type { AgentInfo, CrewDetails, McpServerInfo, PromptModuleInfo, SkillInfo, ToolInfo } from '../crew/details';
+import { shortName } from '../crew/displayName';
 import { COUNTS, emptyLine, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
 import { factsOf } from '../crew/kindFacts';
 import type { Related } from '../crew/related';
@@ -61,14 +62,14 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   agents: (crew, d) => d.agents.map((a) => agentView(crew, a)),
   prompts: (crew, d) => d.promptModules.map((m) => promptView(crew, m)),
   skills: (crew, d) => d.skills.map((s) => skillView(crew, s)),
-  models: (_crew, d) => d.related.models.map(relatedView),
-  rag: (_crew, d) => d.related.rag.map(relatedView),
-  mcp: (crew, d) => [...d.mcpServers.map((s) => serverView(crew, s)), ...d.related.mcp.map(relatedView)],
+  models: (crew, d) => d.related.models.map((r) => relatedView(r, crew.name)),
+  rag: (crew, d) => d.related.rag.map((r) => relatedView(r, crew.name)),
+  mcp: (crew, d) => [...d.mcpServers.map((s) => serverView(crew, s)), ...d.related.mcp.map((r) => relatedView(r, crew.name))],
   tools: () => [],
-  policies: (_crew, d) => d.related.policies.filter(isShownPolicy).map(relatedView),
-  notifications: (_crew, d) => d.related.notifications.map(relatedView),
+  policies: (crew, d) => d.related.policies.filter(isShownPolicy).map((r) => relatedView(r, crew.name)),
+  notifications: (crew, d) => d.related.notifications.map((r) => relatedView(r, crew.name)),
   fitness: (_crew, d) => [...(d.scenarios ?? []).map(scenarioView), ...d.related.fitness.map(fitnessRunView)],
-  deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map(relatedView), ...d.related.operator.map(relatedView)],
+  deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.map((r) => relatedView(r))],
 };
 
 export function membersOf(node: Extract<DetailNode, { kind: 'section' }>): DetailNode[] {
@@ -221,14 +222,19 @@ function relatedStatus(r: Related, ready: boolean | undefined, shared: boolean):
 /** A word with its first letter capitalized. */
 const sentenceCase = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
+/** The name a related object shows: the crew's own drop the "<crew>-" prefix; a shared one keeps the name others know it by. */
+function relatedLabel(r: Related, crew?: string): string {
+  return crew && r.sharedBy === undefined ? shortName(crew, r.name, r.object?.metadata.annotations) : r.name;
+}
+
 /** A related object: its facts, marked shared with its owner when it is not the crew's own; a missing one warns. */
-export function relatedView(r: Related): MemberView {
+export function relatedView(r: Related, crew?: string): MemberView {
   const facts = factsOf(r);
   const shared = r.sharedBy !== undefined;
   const state = facts.ready === undefined ? {} : readyIcon(facts.ready);
   const icon = r.object ? { icon: facts.icon, ...state } : { icon: 'warning', color: 'list.warningForeground' };
   return {
-    label: r.name,
+    label: relatedLabel(r, crew),
     description: [shared ? `${r.kind} · ${SHARED}` : r.kind, facts.description].filter(Boolean).join(' · '),
     status: relatedStatus(r, facts.ready, shared),
     tooltip: lines(`${r.kind} ${r.namespace ? r.namespace + '/' : ''}${r.name}`, `Why it is listed: ${r.reason}`, ...facts.lines, shared && sharedLine(r.sharedBy as string)),
@@ -244,14 +250,24 @@ const ref = (crew: CrewSummary, kind: string, name: string): ObjectRef => ({ kin
 export const readyIcon = (ready?: boolean): Pick<MemberView, 'icon' | 'color'> =>
   ready ? { icon: 'pass-filled', color: 'testing.iconPassed' } : { icon: 'circle-large-outline', color: 'list.warningForeground' };
 
+/** The short name a per-crew object shows under its crew. */
+function shortOf(crew: CrewSummary, name: string, object?: { metadata?: { annotations?: Record<string, string> } }): string {
+  return shortName(crew.name, name, object?.metadata?.annotations);
+}
+
+/** A tooltip that names the object by its full Kubernetes name when the row shows a shorter one. */
+function withFullName(tooltip: string, crew: CrewSummary, name: string, object?: { metadata?: { annotations?: Record<string, string> } }): string {
+  return shortOf(crew, name, object) === name ? tooltip : `${tooltip}\nKubernetes name: ${name}`;
+}
+
 export function agentView(crew: CrewSummary, a: AgentInfo): MemberView {
   const state = a.ready ? 'ready' : (a.phase ?? 'not ready');
   const shownState = a.ready ? '' : ` · ${state}`;
   return {
-    label: a.name,
+    label: shortOf(crew, a.name, a.object),
     description: `${agentLine(a)}${shownState}`,
     status: a.ready ? 'Ready' : sentenceCase(state),
-    tooltip: agentTooltip(a, state),
+    tooltip: withFullName(agentTooltip(a, state), crew, a.name, a.object),
     ...readyIcon(a.ready),
     ref: ref(crew, 'Agent', a.name),
   };
@@ -263,9 +279,9 @@ export function promptView(crew: CrewSummary, m: PromptModuleInfo): MemberView {
     return { label: m.name, status: 'Missing', description: `missing · ${users}`, tooltip: missingPromptTooltip(m, 'does not exist'), icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'PromptModule', m.name) };
   }
   return {
-    label: m.name,
+    label: shortOf(crew, m.name, m.object),
     description: promptLine(m),
-    tooltip: promptTooltip(m, m.shared && 'Agents outside this crew compose it too.'),
+    tooltip: withFullName(promptTooltip(m, m.shared && 'Agents outside this crew compose it too.'), crew, m.name, m.object),
     icon: m.form === 'ADL' ? 'symbol-structure' : 'symbol-text',
     ref: ref(crew, 'PromptModule', m.name),
   };
@@ -273,7 +289,7 @@ export function promptView(crew: CrewSummary, m: PromptModuleInfo): MemberView {
 
 export function skillView(crew: CrewSummary, s: SkillInfo): MemberView {
   return {
-    label: s.name,
+    label: shortName(crew.name, s.name),
     description: `order ${s.order}${s.ready === false ? ' · not ready' : ''}`,
     status: s.ready === false ? 'Not ready' : undefined,
     tooltip: lines(`Skill ${s.name}`, `Order: ${s.order}`, s.description),
@@ -289,11 +305,11 @@ function readyWord(ready: boolean | undefined): string | undefined {
 }
 
 export function serverView(crew: CrewSummary, s: McpServerInfo): MemberView {
-  if (!s.object) return { label: s.name, status: 'Missing', description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'MCPServer', s.name) };
+  if (!s.object) return { label: shortName(crew.name, s.name), status: 'Missing', description: 'missing', tooltip: `MCPServer ${s.name}: ${s.reason}.`, icon: 'warning', color: 'list.warningForeground', missing: ref(crew, 'MCPServer', s.name) };
   const tools = s.toolCount === undefined ? undefined : `${s.toolCount} tools`;
   const state = readyWord(s.ready);
   return {
-    label: s.name,
+    label: shortOf(crew, s.name, s.object),
     description: [state, tools].filter(Boolean).join(' · ') || undefined,
     status: s.ready === undefined ? undefined : serverWords(s),
     tooltip: lines(`MCPServer ${s.name}`, `Why it is listed: ${s.reason}`, state && `State: ${state}`, tools),

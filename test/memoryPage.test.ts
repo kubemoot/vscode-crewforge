@@ -27,7 +27,8 @@ describe('renderMemoryPage', () => {
     expect(html).toContain('datetime="2026-11-18T10:00:00Z"');
     expect(html).toContain('<span title="Learned in the Moot thread-abc"><time datetime="2026-11-18T10:00:00Z" title="2026-11-18T10:00:00Z">');
     expect(html).not.toMatch(/<th[^>]*>Thread<\/th>/);
-    expect(html).toContain(`3 facts${META_SEPARATOR}read-only${META_SEPARATOR}exported`);
+    expect(html).toContain(`3 facts${META_SEPARATOR}exported`);
+    expect(html).not.toContain('read-only');
     expect(html).toContain('title="crew-demo/demo, OMPI protocol');
   });
 
@@ -56,7 +57,7 @@ describe('renderMemoryPage', () => {
   });
 
   it('says so when the crew has learned nothing', () => {
-    expect(renderMemoryPage({ ...view, parsed: { ...read.parsed, facts: [] } })).toContain('This crew has learned no facts yet.');
+    expect(renderMemoryPage({ ...view, parsed: { ...read.parsed, facts: [] } })).toContain('This memory holds no facts yet.');
   });
 
   it('shows an error with Refresh, Export disabled, and Select Kubernetes Context for a connection problem', () => {
@@ -133,27 +134,31 @@ describe('MemoryDashboard', () => {
     expect(recorded.errors.at(-1)).toMatch(/already exists/);
   });
 
-  it('exports nothing before a read has succeeded, or when no folder is picked', async () => {
+  it('reads before it exports when the page has not read yet, and exports nothing when the read fails or no folder is picked', async () => {
     const page = new MemoryDashboard(crew, connect);
     recorded.openDialog = [Uri.file(dir)];
+    failure = new MemoryError('down');
     await page.actions.exportZip();
-    await page.render();
+    expect(fs.readdirSync(dir)).toEqual([]);
+    failure = undefined;
     recorded.openDialog = undefined;
     await page.actions.exportZip();
     expect(fs.readdirSync(dir)).toEqual([]);
+    recorded.openDialog = [Uri.file(dir)];
+    await page.actions.exportZip();
+    expect(fs.readdirSync(dir)).toEqual([exportFileName('demo')]);
   });
 });
 
 describe('Dashboards.openMemory', () => {
-  it('reuses the one tab of a crew whichever row opens it: the crew, its deployment under a source, or its Moot', () => {
+  it('reuses the one tab of a crew whichever row opens it: the crew, or its deployment under a source', () => {
     resetFake();
     const dashboards = new Dashboards({ extensionUri: { fsPath: '/ext' }, crewforgeVersion: '0', connect: () => ({}) } as never);
     const crew = { name: 'demo', namespace: 'crew-demo', ready: true, phase: 'Ready' } as never;
     const first = dashboards.openMemory({ kind: 'crew', crew });
     dashboards.openMemory({ kind: 'deployment', deployment: { crew: { ...(crew as object), phase: 'Unknown' } } } as never);
-    dashboards.openMemory({ kind: 'namespace', group: { namespace: 'crew-demo', crews: [crew] } } as never);
     expect(recorded.panels.filter((p) => p.title === 'demo memory')).toHaveLength(1);
-    expect(recorded.panels[0].revealed).toBe(2);
+    expect(recorded.panels[0].revealed).toBe(1);
     expect(dashboards.openMemory({ kind: 'crew', crew })).toBe(first);
     for (const p of recorded.panels) p.dispose();
   });

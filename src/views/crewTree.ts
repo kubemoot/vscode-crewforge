@@ -102,7 +102,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
 
   async getChildren(node?: CrewNode): Promise<CrewNode[]> {
     if (!node) return this.reading.track(() => this.loadRoot());
-    if (node.kind === 'namespace') return node.group.crews.length ? node.group.crews.map((crew) => ({ kind: 'crew' as const, crew })) : [noCrews(node.group)];
+    if (node.kind === 'namespace') return node.group.crews.length ? [...node.group.crews.map((crew) => ({ kind: 'crew' as const, crew })), mootMemoryRow(node)] : [noCrews(node.group)];
     if (node.kind === 'crew') return this.reading.track(() => this.loadCrew(node.crew));
     if (node.kind === 'section') return membersOf(node);
     if (node.kind === 'toolServer') return toolsOfServer(node);
@@ -201,7 +201,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     try {
       const details = await this.detailsOf(crew);
       const problems = details.problems.map((p): CrewNode => ({ kind: 'message', text: errorLabel(`Cannot read ${p}`), detail: p }));
-      return [...sectionsOf(crew, details), ...problems];
+      return [...sectionsOf(crew, details), crewMemoryRow(crew), ...problems];
     } catch (err) {
       return errorItems(err);
     }
@@ -259,6 +259,16 @@ function namespaceItem(group: NamespaceGroup, mootsServed = true): vscode.TreeIt
   item.contextValue = mootContext(group.moot !== undefined, crews);
   item.command = { command: 'crewforge.openMootPage', title: 'Open', arguments: [{ kind: 'namespace', group }] };
   return item;
+}
+
+/** The row under a crew that opens its memory: the facts it learned, to search, change, export and import. */
+function crewMemoryRow(crew: CrewSummary): CrewNode {
+  return { kind: 'message', id: `memory:${crew.namespace}/${crew.name}`, text: 'Memory', icon: 'database', detail: 'Memory: what this crew learned and keeps.', command: { command: 'crewforge.openCrewMemory', title: 'Open', arguments: [{ kind: 'crew', crew }] } };
+}
+
+/** The row under a Moot that opens the memory its crews share. */
+function mootMemoryRow(node: Extract<CrewNode, { kind: 'namespace' }>): CrewNode {
+  return { kind: 'message', id: `memory:moot:${node.group.namespace}`, text: 'Memory', icon: 'database', detail: "Memory: what this Moot's crews share.", command: { command: 'crewforge.openCrewMemory', title: 'Open', arguments: [node] } };
 }
 
 /** A crew that waits on something polling will not change: an accelerator it is waiting for, or a failure it reported. */

@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { askForm, FormPage, type FormAnswers, type FormSpec } from '../src/create/formPage';
+import { PagePanel } from '../src/dashboard/pagePanel';
+import { recorded, resetFake, Uri } from './vscodeFake';
+
+const spec: FormSpec = {
+  title: 'Add Thing',
+  intro: 'Say what it is.',
+  submit: 'Create',
+  fields: [
+    { key: 'name', type: 'text', label: 'Name', hint: 'Lowercase.', value: '', check: (v) => (/^[a-z]+$/.test(v) ? undefined : 'Use lowercase letters.') },
+    { key: 'note', type: 'area', label: 'Note', hint: 'Any text.', value: 'a\nb', check: (v) => (v.length > 20 ? 'Too long.' : undefined) },
+    { key: 'kind', type: 'pick', label: 'Kind', items: [{ value: 'a', label: 'A', says: 'The first.' }, { value: 'b', label: 'B' }] },
+    { key: 'extras', type: 'many', label: 'Extras', items: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }], values: ['x'] },
+  ],
+  validate: (a) => (a.name === 'taken' ? 'That name is taken.' : undefined),
+};
+
+function make() {
+  const state: { done: (FormAnswers | undefined)[]; closed: number } = { done: [], closed: 0 };
+  const page = new FormPage(spec, (a) => state.done.push(a), async () => void state.closed++);
+  const send = (field: string, value: string) => page.field(JSON.stringify({ field, value }));
+  return { page, state, send };
+}
+
+describe('the generic form page', () => {
+  it('renders labelled controls with defaults, the intro, a disabled primary button with its reason, and Cancel', async () => {
+    const { page } = make();
+    const html = await page.render();
+    expect(page.title()).toBe('Add Thing');
+    expect(page.refreshMs()).toBeUndefined();
+    expect(html).toContain('Say what it is.');
+    expect(html).toContain('<label for="f-name">Name</label>');
+    expect(html).toContain('data-autofocus');
+    expect(html).toMatch(/type="radio" name="kind" id="f-kind-a" value="a" data-field="kind" checked/);
+    expect(html).toContain('The first.');
+    expect(html).toMatch(/type="checkbox" id="f-extras-x" value="x" data-field="extras:x" checked/);
+    expect(html).toMatch(/data-action="submit"[^>]*disabled/);
+    expect(html).toContain('Name: Use lowercase letters.');
+    expect(html).toContain('data-cancel');
+  });
+
+  it('checks as the person types, shows the problem on a field with text, and enables the button when every answer passes', async () => {
+    const { page, send } = make();
+    send('name', 'Bad1');
+    expect(await page.render()).toContain('aria-invalid="true"');
+    send('name', 'good');
+    expect(page.blocked).toBeUndefined();
+    expect(await page.render()).not.toMatch(/data-action="submit"[^>]*disabled/);
+    send('name', 'taken');
+    expect(page.blocked).toBe('That name is taken.');
+  });
+
+  it('takes a pick and ticks, ignoring what the form did not offer and reports that are not field reports', () => {
+    const { page, send } = make();
+    send('kind', 'b');
+    send('kind', 'zzz');
+    send('extras:y', 'true');
+    send('extras:x', 'false');
+    send('nope', 'x');
+    page.field('not json');
+    page.field(JSON.stringify({ field: 1, value: 'x' }));
+    expect(page.answers).toMatchObject({ kind: 'b', extras: ['y'] });
+    send('name', 'good');
+    page.answers.kind = 'gone';
+    expect(page.blocked).toContain('Kind: Choose one.');
+  });
+
+  it('hands the answers over on submit and closes; a refused submit says why on the page; Cancel and closing hand over nothing', async () => {
+    const { page, state, send } = make();
+    await page.actions.submit();
+    expect(page.error).toBe('Name: Use lowercase letters.');
+    expect(await page.render()).toContain('Name: Use lowercase letters.');
+    send('name', 'good');
+    send('note', 'x'.repeat(30));
+    expect(page.blocked).toBe('Note: Too long.');
+    expect(await page.render()).toContain('aria-invalid="true"');
+    send('note', 'two\nlines');
+    await page.actions.submit();
+    expect(state.done).toEqual([{ name: 'good', note: 'two\nlines', kind: 'a', extras: ['x'] }]);
+    expect(state.closed).toBe(1);
+    page.closed();
+    expect(state.done).toHaveLength(1);
+    const again = make();
+    await again.page.actions.cancel();
+    expect(again.state.done).toEqual([undefined]);
+    const gone = make();
+    gone.page.closed();
+    expect(gone.state.done).toEqual([undefined]);
+  });
+
+  it('renders a block of text first on a form with no other field, with no hint, and ignores a report with no argument', async () => {
+    const page = new FormPage({ title: 'T', submit: 'Go', fields: [{ key: 'body', type: 'area', label: 'Body' }] }, () => undefined, async () => undefined);
+    const html = await page.render();
+    expect(html).toMatch(/<textarea id="f-body"[^>]*data-autofocus>/);
+    expect(html).not.toContain('aria-invalid');
+    page.field();
+    expect(page.answers).toEqual({ body: '' });
+    expect(page.blocked).toBeUndefined();
+  });
+
+  it('opens as a page and resolves with the answers, or with nothing when the tab is closed', async () => {
+    resetFake();
+    const pending = askForm(Uri.file('/ext') as never, 'form:test', spec);
+    await PagePanel.press('form:test', 'field', JSON.stringify({ field: 'name', value: 'good' }));
+    await PagePanel.press('form:test', 'submit');
+    expect(await pending).toMatchObject({ name: 'good' });
+    const second = askForm(Uri.file('/ext') as never, 'form:test', spec);
+    recorded.panels.at(-1)?.dispose();
+    expect(await second).toBeUndefined();
+  });
+});

@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { FormAnswers, FormSpec } from '../create/formPage';
 import type { DeployCommands } from '../deploy/commands';
 import { crewNameProblem, DISPLAY_NAME_ANNOTATION, displayNameProblem } from '../crew/displayName';
 import type { DeploymentNode, SourceNode, SourceTreeProvider } from '../views/sourceTree';
@@ -18,10 +19,9 @@ export interface SourceActionDeps {
   annotateCrew: (namespace: string, crew: string, annotations: Record<string, string>) => Promise<void>;
   /** Takes a source's folder off the Crew Sources list, once its files are gone. */
   forget?: (root: string) => Promise<void>;
+  /** Shows a form page and resolves with its answers, or undefined when it is cancelled or closed. */
+  askForm?: (spec: FormSpec) => Promise<FormAnswers | undefined>;
 }
-
-/** The two ways to rename a crew, as the picker offers them. */
-type RenameChoice = vscode.QuickPickItem & { change: 'display' | 'technical' };
 
 const UNDEPLOY_FIRST = 'Undeploy First';
 const KEEP_DEPLOYED = 'Keep It Deployed';
@@ -102,9 +102,20 @@ export class SourceActions {
       void vscode.window.showInformationMessage(`${label(entry)} declares no Crew to rename.`);
       return;
     }
-    const choice = await vscode.window.showQuickPick(renameChoices(entry, entry.crewName), { placeHolder: `Rename ${sourceTitle(entry)}: which name?` });
-    if (choice?.change === 'display') await this.renameDisplay(entry, entry.crewName);
-    if (choice?.change === 'technical') await this.renameTechnical(entry, entry.crewName);
+    const crew = entry.crewName;
+    const answers = await this.deps.askForm?.(renameForm(sourceTitle(entry), crew));
+    if (!answers) return;
+    await this.applyNames(entry, crew, String(answers.name).trim(), String(answers.display).trim());
+  }
+
+  /** Renames the Kubernetes name when it changed, then the display name when it differs from what the crew shows now. */
+  private async applyNames(entry: SourceEntry, crew: string, to: string, display: string): Promise<void> {
+    // A display name left as it was is not an edit: one that was the old Kubernetes name follows the rename by itself.
+    const wantsDisplay = display !== sourceTitle(entry);
+    if (to !== crew && !(await this.renameTechnical(entry, crew, to))) return;
+    if (!wantsDisplay) return;
+    const renamed = to === crew ? entry : (await this.deps.sources.reload()).find((n): n is Extract<SourceNode, { kind: 'source' }> => n.kind === 'source' && n.entry.crewName === to)?.entry;
+    if (renamed?.crewName) await this.renameDisplay(renamed, renamed.crewName, display);
   }
 
   /**
@@ -112,7 +123,7 @@ export class SourceActions {
    * Chart.yaml), and on each deployed copy, so it shows without a redeploy. A copy Flux
    * deploys takes it from git.
    */
-  private async renameDisplay(entry: SourceEntry, crewName: string): Promise<void> {
+  private async renameDisplay(entry: SourceEntry, crewName: string, value: string): Promise<void> {
     const crewFile = entry.rendered?.find((r) => r.manifest.kind === 'Crew' && r.manifest.metadata.name === crewName)?.file;
     if (!crewFile) {
       void vscode.window.showErrorMessage(`CrewForge cannot tell which file holds the Crew ${crewName}; add the annotation ${DISPLAY_NAME_ANNOTATION} to it by hand.`);
@@ -120,8 +131,6 @@ export class SourceActions {
     }
     const files = [crewFile, ...chartFileOf(entry)];
     if (refuseIfDirty(files, 'changing the display name; it rewrites the file')) return;
-    const value = await askDisplayName(sourceTitle(entry), crewName);
-    if (!value) return;
     try {
       const changed = await writeDisplayName(entry, crewFile, value);
       const live = await this.annotateDeployed(entry, crewName, value);
@@ -151,12 +160,12 @@ export class SourceActions {
    * name becomes the new one. A deployed crew keeps its old name until it is undeployed,
    * so the developer is offered that first.
    */
-  private async renameTechnical(entry: SourceEntry, from: string): Promise<void> {
-    if (refuseIfDirty([entry.source.root, ...outsideFitness(entry)], 'renaming the crew; the rename rewrites its files')) return;
-    const to = await askNewName(from);
-    if (!to) return;
+  private async renameTechnical(entry: SourceEntry, from: string, to: string): Promise<boolean> {
+    if (refuseIfDirty([entry.source.root, ...outsideFitness(entry)], 'renaming the crew; the rename rewrites its files')) return false;
     const prompt = (where: string) => renamePrompt(from, to, where);
-    if (await this.offerUndeploy(entry, prompt, UNDEPLOY_THEN_RENAME, RENAME_ONLY)) await this.applyRename(entry, from, to);
+    if (!(await this.offerUndeploy(entry, prompt, UNDEPLOY_THEN_RENAME, RENAME_ONLY))) return false;
+    await this.applyRename(entry, from, to);
+    return true;
   }
 
   /** Rewrites the files and moves the folder, saying what changed, or how far it got when something failed. */
@@ -231,42 +240,18 @@ function renamePrompt(from: string, to: string, where: string): { message: strin
   };
 }
 
-function renameChoices(entry: SourceEntry, crewName: string): RenameChoice[] {
-  return [
-    {
-      label: 'Change the Display Name',
-      description: 'what people read; no redeploy',
-      detail: `Now "${sourceTitle(entry)}". Edits the Crew's ${DISPLAY_NAME_ANNOTATION} annotation in the source and on each deployed copy.`,
-      change: 'display',
-    },
-    {
-      label: 'Change the Kubernetes Name...',
-      description: 'renames every object built on it',
-      detail: `Now ${crewName}. The chart, the Crew, its agents, prompt modules, policy, and fitness suites change with it; a deployed crew keeps the old name until it is redeployed as a new crew.`,
-      change: 'technical',
-    },
-  ];
-}
-
-async function askNewName(from: string): Promise<string | undefined> {
-  const value = await vscode.window.showInputBox({
-    title: `Rename crew ${from}`,
-    prompt: 'The new Kubernetes name. The chart, the Crew, and the names built on it (agents, prompt modules, policy, fitness suites) change with it.',
-    value: from,
-    valueSelection: [0, from.length],
-    validateInput: (v) => (v.trim() === from ? 'Enter a different name.' : crewNameProblem(v)),
-  });
-  return value?.trim() || undefined;
-}
-
-async function askDisplayName(current: string, crewName: string): Promise<string | undefined> {
-  const value = await vscode.window.showInputBox({
-    title: `Display name of ${crewName}`,
-    prompt: 'The name people read: any text. The Kubernetes name stays the same.',
-    value: current,
-    validateInput: (v) => (v.trim() === current ? 'Enter a different name.' : displayNameProblem(v)),
-  });
-  return value?.trim() || undefined;
+/** The one form that renames a crew: the name people read and the Kubernetes name, each as it is now. */
+export function renameForm(display: string, crew: string): FormSpec {
+  return {
+    title: `Rename ${display}`,
+    intro: 'Change either name or both. The display name needs no redeploy; a new Kubernetes name renames every object built on it, and a deployed crew keeps its old name until it is redeployed as a new crew.',
+    submit: 'Rename',
+    fields: [
+      { key: 'display', type: 'text', label: 'Display name', hint: 'The name people read: any text.', value: display, check: displayNameProblem },
+      { key: 'name', type: 'text', label: 'Kubernetes name', hint: 'The chart, the Crew, and the names built on it (agents, prompt modules, policy, fitness suites) change with it.', value: crew, check: crewNameProblem },
+    ],
+    validate: (a) => (String(a.display).trim() === display && String(a.name).trim() === crew ? 'Change a name first.' : undefined),
+  };
 }
 
 /** A chart's Chart.yaml, which carries the display name too; none for a bundle. */

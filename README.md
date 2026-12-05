@@ -38,11 +38,21 @@ CrewForge says so and names the command.
    in progress) and then lists the Moots you may view: Moot, then its crews, then each crew's
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
-   the object's page, where the detail lives. **New Moot...** in the title bar makes a Moot; it asks only for the name, applies the Moot with
+   the object's page, where the detail lives. **New Moot...** in the title bar opens a form that asks only for the name (checked as you type, with a link to the Kubernetes naming rules), applies the Moot with
    the install's defaults, and opens its page; **Edit Moot** sets its sign-in later, in a manifest with comments that show the lines to add.
-   **Crew Sources** lists the crews you added: it starts empty, **Add Crew...** either adds an
-   existing crew from a folder you pick or creates a new one, and **Remove from List** forgets one
-   and keeps its files. Each crew shows by its display name, such as "Help Desk".
+   **Crew Sources** lists the crews you added: it starts empty, and **Add Crew...** opens one form
+   page with two choices. **Create a new crew** asks for a display name and a Kubernetes name (it
+   follows the display name until you edit it), and a folder with **Browse...** (the last folder you
+   used, else the workspace root), shows the path it will create, and scaffolds the crew with
+   `kmctl crew init` (`kmctl create` on an older kmctl), adds it to the list and opens its page.
+   **Add an existing crew** searches a folder and lists the crews found, each with its kind and its
+   path inside the folder; the ones already listed show checked as "already added", and **Add 2 crews**
+   adds the ones ticked. Enter in a field presses the main button when the form is valid, Escape
+   cancels, and problems show on the page. **Remove from List** forgets a crew and keeps its files.
+   Each crew shows by its display name, such as "Help Desk". Inside a crew, agents and prompts show their short name (the display-name annotation, else the Kubernetes name without the "<crew>-" prefix); the tooltip keeps the full Kubernetes name. A new crew is one coordinator; add agents afterwards. A row says where the crew is
+   deployed ("Not deployed", "Deployed to Moot oguide", "Deployed to 2 Moots") and adds ", edited"
+   with a delta icon when the source differs from what runs; its tooltip says what differs.
+   The chart version of 0.0.0 that git holds never counts as a difference.
 2. Choose **Ask** on a deployed crew. A chat opens; type a question and press Enter. Each
    agent reports as it works, then the crew's answer follows, with how long it took.
    Under the answer, **The Moot** folds open to show what each agent said. The **...**
@@ -73,11 +83,11 @@ CrewForge says so and names the command.
    own Moot, with 1 to 5 specialists. It ships no models and names no model server:
    its scheduling policy states what it needs, a model that can call tools, and the
    cluster's model catalog supplies the models. Name it in plain words; CrewForge suggests
-   the Kubernetes name from it, and **Rename...** later changes either. Creating a crew
+   the Kubernetes name from it, and **Rename...** later changes either on one form. **Create Crew Here...** on a Moot opens the same form. Creating a crew
    needs `kmctl`: when it is missing or too old, the message names the path searched, the
    version found and the version needed, and offers **Open Releases**.
-5. Edit it, or use **Add an Agent to the Crew...**, **Add a PromptModule (Instructions)...** and the other **Add** entries on a group in Crew Sources to add an Agent, a
-   PromptModule, a RAG source, an MCP server, and more. **Edit Scheduling Needs...** on
+5. Edit it, or use **Add Agent...** (a form: the agent's name, what it does in plain words, how it takes part as a tooler, analyst or researcher, and an optional category label of your own; it writes the agent's manifests into the source, with `kmctl agent add` when kmctl has it), **Add a PromptModule (Instructions)...** and the other **Add** entries on a group in Crew Sources, each one a form, to add a
+   PromptModule, a Skill, a Model, a RAG source, an MCP server, a scheduling policy, a notification sink and more. **Edit Scheduling Needs...** (also a form) on
    the Models group states what the crew needs for a phase, such as triage or mulling, in
    its CrewSchedulingPolicy: the abilities a model must have (tool-calling, reasoning,
    vision), the size it prefers (small, medium, or large, by parameter count), and how
@@ -86,7 +96,7 @@ CrewForge says so and names the command.
    (Advanced)...** is there for a crew that must bring its own: it writes the Model's
    parameters and abilities, and warns first that a crew with Models of its own stops
    using the catalog. The status bar says where the crew stands against its deployment:
-   not deployed, in sync, or differs from the Moot it is deployed to (the row's tooltip says what differs). **Lint** checks the chart against your cluster's
+   not deployed, deployed, or edited since it was deployed (the row's tooltip says what differs). **Lint** checks the chart against your cluster's
    schemas.
 6. Choose **Deploy to Moot...** to run it with Helm or as a bundle in a Moot you pick, and the
    channel it goes by when more than one applies. A crew source whose git checkout is behind its
@@ -124,12 +134,26 @@ in `src/definitions.ts`, and a test fails when a command, tree item, or page con
 
 ### Crew memory
 
-Right-click a deployed crew and choose **Memory** to see what the crew has
-learned, read-only. The facts are grouped by topic, each with its value, the role that
-learned it, and when; hover the time to see the Moot it was learned in, when the export records one. Entries the
-export left out (a fact that holds a credential is never exported as memory) show as counts
-with the reason, never their text. **Refresh** reads again; **Export to Folder...** saves the
-crew's OMPI export as `<crew>-memory-ompi.zip` in a folder you pick.
+Every crew and every Moot has a **Memory** row in the Moots view (right-click a deployed crew or a Moot
+for **Memory**, **Export Memory...** and **Import Memory...**). The page is an inspector of the facts:
+a count, a search over topic, key, text and agent, filters by topic and by the agent that added a fact,
+the facts grouped by topic with their text, the agent and when (hover the time for the Moot thread it was
+learned in), and **Copy**, **Edit** and **Delete** on each. Entries the export left out (a fact that holds
+a credential is never exported as memory) show as counts with the reason, never their text. A Moot's
+page shows what all of its crews share. An empty memory says what memory is in a sentence.
+
+Changes go through the operator's report routes, the same ones `kmctl memory` uses, with your own
+credentials: **Edit** opens a form with the fact's text, then asks you to confirm naming the crew or
+the Moot; **Delete** confirms the same way; **Clear All...** asks you to type the name of the crew or
+the Moot. Each needs `update` on the Crew (on the Moot for a Moot's memory), and, through the
+report API, the matching `reports.kubemoot.ai` rights; when the cluster says your account lacks them,
+the buttons stay grey with the reason on the page. **Export...** saves the OMPI export as
+`<crew>-memory-ompi.zip` (`<moot>-moot-memory-ompi.zip` for a Moot's memory) in a folder you pick.
+**Import...** picks an OMPI export zip, shows what it holds (facts, topics and protocol version 0.6), asks
+you to confirm naming the crew or the Moot, sends it, and reports the facts added, merged,
+replaced and refused. A zip that is not an OMPI export, or names another protocol version, sends nothing.
+A fact whose topic or key the operator would refuse (anything but letters, digits, dots, hyphens and
+underscores) can be copied but not changed here.
 
 When the operator serves its aggregated report API (`reports.kubemoot.ai`, a chart value), CrewForge
 reads the export through the API server with your own kubeconfig, whatever it signs in with (a client

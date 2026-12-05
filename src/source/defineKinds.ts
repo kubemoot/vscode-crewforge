@@ -254,9 +254,9 @@ export function webhookUrl(v: string): string | undefined {
   if (plain) return plain;
   try {
     const url = new URL(v.trim());
-    return url.protocol === 'http:' || url.protocol === 'https:' ? undefined : 'The webhook URL starts with http:// or https://.';
+    return url.protocol === 'http:' || url.protocol === 'https:' ? undefined : 'The webhook URL starts with its scheme, http or https.';
   } catch {
-    return 'Enter a full URL, such as https://ntfy.example.com/topic.';
+    return 'Enter a full URL, with its scheme and host.';
   }
 }
 

@@ -1,4 +1,3 @@
-import { ABILITY_TIPS } from '../src/definitions';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -6,7 +5,8 @@ import Ajv from 'ajv';
 import { load } from 'js-yaml';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { strict } from '../src/schema/kubemootSchema';
-import { ask, folderFor, removeDetail, SourceDefinitions, styleOf } from '../src/source/defineCommands';
+import type { FormAnswers, FormSpec } from '../src/create/formPage';
+import { ask, folderFor, questionsForm, removeDetail, SourceDefinitions, styleOf } from '../src/source/defineCommands';
 import { DEFINITIONS, fileName, newName, plainText, tokenList, toolsPrompt, webhookUrl, wholeNumber, type DefineContext } from '../src/source/defineKinds';
 import type { Located } from '../src/source/locate';
 import type { Manifest } from '../src/source/manifests';
@@ -167,7 +167,7 @@ describe('the questions of Add <Kind>', () => {
     expect(plainText('a description')('{{ .Values.x }}', context)).toMatch(/cannot hold/);
     expect(plainText('a description')('fine', context)).toBeUndefined();
     expect(webhookUrl('https://ntfy.example.com/t')).toBeUndefined();
-    expect(webhookUrl('ftp://x')).toBe('The webhook URL starts with http:// or https://.');
+    expect(webhookUrl('ftp://x')).toBe('The webhook URL starts with its scheme, http or https.');
     expect(webhookUrl('nope')).toMatch(/^Enter a full URL/);
     expect(webhookUrl('https://x/{{ .Values.topic }}')).toMatch(/cannot hold "\{\{"/);
   });
@@ -201,23 +201,16 @@ describe('the questions of Add <Kind>', () => {
     expect(defaultOf('RAGSource', 'endpoint', context)).toBe('');
   });
 
-  it('asks each question in turn, and stops when one is cancelled', async () => {
-    resetFake();
-    recorded.inputs.push('new-agent', 'tool-calling', '');
-    recorded.quickPicks.push({ label: 'tooler', value: 'tooler' }, [{ label: 'rules' }]);
-    expect(await ask(DEFINITIONS.Agent.questions, context)).toEqual({ name: 'new-agent', role: 'tooler', capabilities: 'tool-calling', promptRefs: ['rules'], tools: '' });
-    recorded.inputs.push('another');
-    recorded.quickPicks.push(undefined);
-    expect(await ask(DEFINITIONS.Agent.questions, context)).toBeUndefined();
-    recorded.inputs.push('third');
-    recorded.quickPicks.push({ value: 'tooler' }, undefined);
-    recorded.inputs.push('x');
-    expect(await ask(DEFINITIONS.Agent.questions, context)).toBeUndefined();
-    recorded.inputs.length = 0;
-    recorded.inputs.push('agent-4', 'reasoning', '');
-    recorded.quickPicks.length = 0;
-    recorded.quickPicks.push({ value: 'analyst' });
-    expect(await ask(DEFINITIONS.Agent.questions, { crew: 'lab', objects: [] })).toMatchObject({ promptRefs: [] });
+  it('asks the questions on one form page, and stops when it is cancelled', async () => {
+    const queue: (FormAnswers | undefined)[] = [];
+    const specs: FormSpec[] = [];
+    const form = async (spec: FormSpec) => (specs.push(spec), queue.shift());
+    queue.push({ name: ' new-agent ', role: 'tooler', capabilities: 'tool-calling', promptRefs: ['rules'], tools: '' });
+    expect(await ask(DEFINITIONS.Agent.questions, context, form)).toEqual({ name: 'new-agent', role: 'tooler', capabilities: 'tool-calling', promptRefs: ['rules'], tools: '' });
+    expect(specs[0].fields.map((f) => f.type)).toEqual(['text', 'pick', 'text', 'many', 'text']);
+    expect(specs[0].fields.map((f) => f.label)).toEqual(DEFINITIONS.Agent.questions.map((q) => q.title));
+    expect(await ask(DEFINITIONS.Agent.questions, context, form)).toBeUndefined();
+    expect(questionsForm('x', DEFINITIONS.Agent.questions, { crew: 'lab', objects: [] }).fields[3]).toMatchObject({ type: 'many', items: [] });
   });
 });
 
@@ -226,20 +219,22 @@ describe('Add <Kind> and Remove from Source', () => {
   let reloads: number;
   let revealed: string[];
   let located: Located[];
+  let forms: (FormAnswers | undefined)[];
 
   const entryAt = (dir: string, kind: 'helm' | 'bundle' = 'helm'): SourceEntry => ({ source: { kind, root: dir, label: path.basename(dir) }, identity: { id: dir }, crewName: 'lab' });
-  const definitions = () =>
-    new SourceDefinitions({
-      service: { located: async () => located },
-      readText: (f) => fs.readFile(f, 'utf8'),
-      reload: async () => {
-        reloads++;
-        return [{ kind: 'source', entry: entryAt(root) }];
-      },
-      reveal: async (file) => {
-        revealed.push(file);
-      },
-    });
+  const deps = () => ({
+    service: { located: async () => located },
+    readText: (f: string) => fs.readFile(f, 'utf8'),
+    askForm: async () => forms.shift(),
+    reload: async (): Promise<SourceNode[]> => {
+      reloads++;
+      return [{ kind: 'source', entry: entryAt(root) }];
+    },
+    reveal: async (file: string) => {
+      revealed.push(file);
+    },
+  });
+  const definitions = () => new SourceDefinitions(deps());
   const section = (entry: SourceEntry): SourceNode => ({ kind: 'declSection', entry, section: 'agents', items: [] });
 
   beforeEach(async () => {
@@ -248,13 +243,13 @@ describe('Add <Kind> and Remove from Source', () => {
     await fs.mkdir(path.join(root, 'templates'));
     await fs.writeFile(path.join(root, 'templates', '_helpers.tpl'), '{{- define "lab-crew.labels" -}}\napp: lab\n{{- end }}\n');
     reloads = 0;
+    forms = [];
     revealed = [];
     located = [{ manifest: obj('Crew', 'lab', 'default'), line: 0 }, { manifest: obj('PromptModule', 'rules', 'default'), line: 0 }];
   });
 
   it('writes a new Agent into the chart with its helpers, opens it, shows it in the tree, and lints the source', async () => {
-    recorded.inputs.push('k8s-pods', 'tool-calling', 'pods_list');
-    recorded.quickPicks.push({ value: 'tooler' }, [{ label: 'rules' }]);
+    forms.push({ name: 'k8s-pods', role: 'tooler', capabilities: 'tool-calling', promptRefs: ['rules'], tools: 'pods_list' });
     const file = await definitions().add('Agent', section(entryAt(root)));
     expect(file).toBe(path.join(root, 'templates', 'agent-k8s-pods.yaml'));
     const text = await fs.readFile(file!, 'utf8');
@@ -293,7 +288,7 @@ describe('Add <Kind> and Remove from Source', () => {
     await fs.writeFile(crewFile, 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: lab\n  namespace: somewhere\n');
     // A render places the Crew in the namespace it renders for; the file says where the bundle goes.
     located = [{ manifest: obj('Crew', 'lab', 'default'), file: crewFile, line: 0 }];
-    recorded.inputs.push('pager', 'https://ntfy.example.com/lab');
+    forms.push({ name: 'pager', url: 'https://ntfy.example.com/lab' });
     const bundled = await definitions().add('NotificationSink', section(entryAt(root, 'bundle')));
     expect(bundled).toBe(path.join(root, 'notificationsink-pager.yaml'));
     expect(await fs.readFile(bundled!, 'utf8')).toContain('  namespace: somewhere');
@@ -311,14 +306,14 @@ describe('Add <Kind> and Remove from Source', () => {
     expect(await definitions().add('CrewSchedulingPolicy', section(entryAt(root)))).toBeUndefined();
     expect(recorded.errors[0]).toMatch(/already declares CrewSchedulingPolicy lab-scheduling/);
     await fs.writeFile(path.join(root, 'templates', 'skill-restart.yaml'), 'taken');
-    recorded.inputs.push('restart', 'Restart a pod', '100');
+    forms.push({ name: 'restart', description: 'Restart a pod', order: '100' });
     expect(await definitions().add('Skill', section(entryAt(root)))).toBeUndefined();
     expect(recorded.errors[1]).toMatch(/cannot add Skill restart: .*skill-restart.yaml already exists/);
     expect(await definitions().add('Skill', section(entryAt(root)))).toBeUndefined();
     expect(await definitions().add('Skill', undefined)).toBeUndefined();
     expect(await definitions().add('Widget', section(entryAt(root)))).toBeUndefined();
     expect(await definitions().add('Skill', section({ ...entryAt(root), crewName: undefined }))).toBeUndefined();
-    recorded.inputs.push('elsewhere', 'Somewhere', '1');
+    forms.push({ name: 'elsewhere', description: 'Somewhere', order: '1' });
     expect(await definitions().add('Skill', section(entryAt(path.join(root, 'missing-folder'))))).toBeUndefined();
     expect(recorded.errors[2]).toMatch(/cannot add Skill elsewhere: .*ENOENT/);
     expect(reloads).toBe(0);
@@ -331,7 +326,7 @@ describe('Add <Kind> and Remove from Source', () => {
     expect(recorded.warnings).toEqual(['Add a crew-local Model?']);
     expect(recorded.inputOffers).toEqual([]);
     recorded.warningAnswers.push('Add Crew-Local Model');
-    recorded.inputs.push('qwen-14b', 'qwen3:14b', 'ollama', '14B', 'tool-calling', '');
+    forms.push({ name: 'qwen-14b', model: 'qwen3:14b', server: 'ollama', parameters: '14B', capabilities: 'tool-calling', contextLength: '' });
     const file = await definitions().add('Model', models);
     expect(file).toBe(path.join(root, 'templates', 'model-qwen-14b.yaml'));
     const text = await fs.readFile(file!, 'utf8');
@@ -354,32 +349,16 @@ describe('Add <Kind> and Remove from Source', () => {
     };
     const rulesIn = async () => (load((await fs.readFile(policyFile(), 'utf8')).split('---\n')[1]) as { spec: { rules: Record<string, unknown>[] } }).spec.rules;
 
-    it("asks for a phase, its abilities, size, and preferFaster, offering what the policy states, and writes them into the crew's policy", async () => {
+    it("asks on one form for a phase, its abilities, size, and preferFaster, offering what the policy states, and writes them into the crew's policy", async () => {
       await withPolicy();
-      let phases: { label: string; description?: string }[] = [];
-      let abilities: { label: string; picked?: boolean }[] = [];
-      let sizes: { label: string; description?: string }[] = [];
-      recorded.quickPicks.push(
-        (items: typeof phases) => {
-          phases = items;
-          return items[1];
-        },
-        (items: typeof abilities) => {
-          abilities = items;
-          return [items[0], items[1]];
-        },
-        (items: typeof sizes) => {
-          sizes = items;
-          return items[1];
-        },
-      );
-      recorded.inputs.push('30');
-      expect(await definitions().editNeeds(models())).toBe(policyFile());
-      expect(phases.map((p) => `${p.label}|${p.description}`)).toEqual(['mulling|requires tool-calling', 'triage|preferFaster 50', "Another phase...|a phase of the policy's archetype"]);
-      expect(abilities).toEqual([{ label: 'tool-calling', description: ABILITY_TIPS['tool-calling'], picked: false }, { label: 'reasoning', description: ABILITY_TIPS.reasoning, picked: false }, { label: 'vision', description: ABILITY_TIPS.vision, picked: false }]);
-      expect(sizes.map((s) => s.label)).toEqual(['No size preference', 'small', 'medium', 'large']);
-      expect(sizes[0].description).toMatch(/\(now\)$/);
-      expect(recorded.inputOffers).toEqual(['50']);
+      let spec: FormSpec | undefined;
+      const offering = new SourceDefinitions({ ...deps(), askForm: async (f) => ((spec = f), { phase: 'triage', another: '', capabilities: ['tool-calling', 'reasoning'], size: 'small', preferFaster: '30' }) });
+      expect(await offering.editNeeds(models())).toBe(policyFile());
+      expect(spec?.fields.map((f) => f.key)).toEqual(['phase', 'another', 'capabilities', 'size', 'preferFaster']);
+      expect((spec?.fields[0] as { items: { value: string; says?: string }[] }).items.map((i) => `${i.value}|${i.says}`)).toEqual(['mulling|requires tool-calling', 'triage|preferFaster 50']);
+      expect((spec?.fields[2] as { items: { value: string; says?: string }[] }).items.map((i) => i.value)).toEqual(['tool-calling', 'reasoning', 'vision']);
+      expect((spec?.fields[3] as { items: { says?: string }[] }).items.map((i) => i.says?.endsWith('(now)'))).toEqual([true, false, false, false]);
+      expect((spec?.fields[4] as { value?: string }).value).toBe('0');
       expect((await rulesIn())[1]).toEqual({ phase: 'triage', require: { matchLabels: { 'capability/tool-calling': 'true', 'capability/reasoning': 'true' } }, preferFaster: 30, prefer: [{ weight: 100, selector: { matchLabels: { 'kubemoot.ai/size': 'small' } } }] });
       expect(recorded.executed.map((e) => e.id)).toEqual(['vscode.open', 'crewforge.lintCrew']);
       expect(recorded.executed[0].args[1]).toMatchObject({ selection: { startLine: 45 } });
@@ -387,23 +366,14 @@ describe('Add <Kind> and Remove from Source', () => {
       expect(revealed).toEqual([policyFile()]);
     });
 
-    it('takes another phase typed in, and stops when any question is cancelled', async () => {
+    it('takes another phase typed in, and changes nothing when the form is cancelled or holds nothing', async () => {
       await withPolicy();
-      recorded.quickPicks.push((items: { value: string }[]) => items.at(-1), [], { value: 'large' });
-      recorded.inputs.push('synthesis', '0');
+      forms.push({ phase: 'mulling', another: 'synthesis', capabilities: [], size: 'large', preferFaster: '0' });
       await definitions().editNeeds(models());
       expect((await rulesIn()).at(-1)).toEqual({ phase: 'synthesis', prefer: [{ weight: 100, selector: { matchLabels: { 'kubemoot.ai/size': 'large' } } }] });
       const before = await fs.readFile(policyFile(), 'utf8');
-      for (const cancelAt of [0, 1, 2, 3]) {
-        recorded.quickPicks.length = 0;
-        recorded.inputs.length = 0;
-        const answers: unknown[] = [{ value: 'mulling' }, [], { value: '' }];
-        recorded.quickPicks.push(...answers.slice(0, cancelAt), undefined);
-        if (cancelAt === 3) recorded.inputs.push(undefined);
-        expect(await definitions().editNeeds(models())).toBeUndefined();
-      }
-      recorded.quickPicks.push((items: { value: string }[]) => items.at(-1));
-      recorded.inputs.push(undefined);
+      expect(await definitions().editNeeds(models())).toBeUndefined();
+      forms.push({ phase: 'mulling', another: 'Bad Phase', capabilities: [], size: '', preferFaster: '0' });
       expect(await definitions().editNeeds(models())).toBeUndefined();
       expect(await fs.readFile(policyFile(), 'utf8')).toBe(before);
     });
@@ -418,12 +388,11 @@ describe('Add <Kind> and Remove from Source', () => {
     });
 
     it('offers to add a CrewSchedulingPolicy to a crew without one, then edits it', async () => {
-      const deps = { reloads: 0 };
+      const counted = { reloads: 0 };
       const offering = new SourceDefinitions({
-        service: { located: async () => located },
-        readText: (f) => fs.readFile(f, 'utf8'),
+        ...deps(),
         reload: async () => {
-          deps.reloads++;
+          counted.reloads++;
           const file = path.join(root, 'templates', 'crewschedulingpolicy-lab-scheduling.yaml');
           const text = await fs.readFile(file, 'utf8').catch(() => '');
           if (text && !located.some((l) => l.file === file)) located.push({ manifest: asRendered(text), file, line: text.split('\n').findIndex((l) => l.startsWith('apiVersion:')) });
@@ -435,8 +404,7 @@ describe('Add <Kind> and Remove from Source', () => {
       expect(await offering.editNeeds(models())).toBeUndefined();
       expect(recorded.info).toEqual(['lab has no CrewSchedulingPolicy to state its scheduling needs in. Add one first?']);
       recorded.infoAnswers.push('Add CrewSchedulingPolicy');
-      recorded.inputs.push('lab-scheduling', 'consent-3', '0');
-      recorded.quickPicks.push({ value: 'triage' }, [{ label: 'tool-calling' }], { value: 'small' });
+      forms.push({ name: 'lab-scheduling', archetype: 'consent-3' }, { phase: 'triage', another: '', capabilities: ['tool-calling'], size: 'small', preferFaster: '0' });
       const file = await offering.editNeeds(models());
       expect(file).toBe(path.join(root, 'templates', 'crewschedulingpolicy-lab-scheduling.yaml'));
       const rules = (load((await fs.readFile(file!, 'utf8')).replace('{{ .Release.Namespace }}', 'x').replace(/^.*\{\{- include .*$\n/m, '')) as { spec: { rules: unknown[] } }).spec.rules;
@@ -444,7 +412,7 @@ describe('Add <Kind> and Remove from Source', () => {
         { phase: 'mulling', require: { matchLabels: { 'capability/tool-calling': 'true' } } },
         { phase: 'triage', require: { matchLabels: { 'capability/tool-calling': 'true' } }, prefer: [{ weight: 100, selector: { matchLabels: { 'kubemoot.ai/size': 'small' } } }] },
       ]);
-      expect(deps.reloads).toBe(2);
+      expect(counted.reloads).toBe(2);
     });
 
     it('refuses a crew without a policy given preset needs, a policy outside a file, an unsaved file, and rules a template writes', async () => {

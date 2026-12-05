@@ -38,9 +38,13 @@ export interface LintDeps extends RenderDeps {
 }
 
 /** Thrown when a tool Lint needs is not on the PATH. */
+export const HELM_INSTALL = 'https://helm.sh/docs/intro/install/';
+
+/** The button of the missing-helm warning, which opens the Helm installation page in the browser. */
+export const HELM_PAGE = 'Helm installation page';
+
 export class MissingToolError extends Error {}
 
-export const HELM_INSTALL = 'https://helm.sh/docs/intro/install/';
 
 /** The namespace a source is rendered into for linting. */
 const LINT_NAMESPACE = 'default';
@@ -67,7 +71,7 @@ export async function lintSource(source: CrewSource, deps: LintDeps, namespace =
 /** Runs `helm lint` on a chart and reads its findings. */
 async function helmLint(root: string, exec: Exec): Promise<Finding[]> {
   const result = await exec('helm', ['lint', root], { cwd: path.dirname(root) });
-  if (result.code === 127) throw new MissingToolError(`Lint needs helm on your PATH to lint a Helm chart, and none was found. Install it from ${HELM_INSTALL}`);
+  if (result.code === 127) throw new MissingToolError(`Lint needs helm on your PATH to lint a Helm chart, and none was found. Install it from the Helm installation page.`);
   const findings = parseHelmLint(root, `${result.stdout}\n${result.stderr}`);
   if (result.code !== 0 && !findings.some((f) => f.severity === 'error')) {
     findings.push({ file: path.join(root, 'Chart.yaml'), line: 0, severity: 'error', message: `helm lint failed: ${(result.stderr || result.stdout).trim()}`, source: 'helm lint' });

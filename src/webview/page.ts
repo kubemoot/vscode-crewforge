@@ -31,15 +31,41 @@ const place = new ScrollPlace(
 /** What a render replaces: the page as it stood, so an unchanged page is left alone and a changed one keeps the place. */
 let shownHtml: string | undefined;
 
+/** A line or a block of text the person types in; a checkbox or radio button is not one. */
+function isTextControl(el: unknown): el is HTMLInputElement | HTMLTextAreaElement {
+  if (el instanceof HTMLTextAreaElement) return true;
+  return el instanceof HTMLInputElement && el.type !== 'checkbox' && el.type !== 'radio';
+}
+
+/** The field being typed in, so a render can give it back as it was: its id, its live text, and where the cursor is. */
+function fieldInUse(): { id: string; value: string; start: number | null; end: number | null } | undefined {
+  const el = document.activeElement;
+  if (!isTextControl(el) || !root.contains(el) || !el.id) return undefined;
+  return { id: el.id, value: el.value, start: el.selectionStart, end: el.selectionEnd };
+}
+
+/** Puts the focus, and what was typed, back in the field that had them before the render replaced it. */
+function giveBack(use: ReturnType<typeof fieldInUse>): void {
+  const el = use && document.getElementById(use.id);
+  if (!use || !isTextControl(el)) return;
+  el.value = use.value;
+  el.focus();
+  if (use.start !== null && use.end !== null) el.setSelectionRange(use.start, use.end);
+}
+
 function show(html: string): void {
   // The first render after the page was built again takes what was kept; later ones keep what is on screen.
-  const open = shownHtml === undefined ? (keeper.read().open ?? []) : openKeys(root);
+  const first = shownHtml === undefined;
+  const open = first ? (keeper.read().open ?? []) : openKeys(root);
   if (html !== shownHtml) {
-    if (shownHtml !== undefined) place.remember();
+    if (!first) place.remember();
+    const typing = fieldInUse();
     root.innerHTML = html;
     shownHtml = html;
     openSections(root, open);
     place.restore();
+    giveBack(typing);
+    if (first) root.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }
   vscode.postMessage({ type: 'shown', text: shownText(root) });
 }
@@ -75,7 +101,10 @@ function closeMenus(except?: HTMLElement): void {
   }
 }
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeMenus();
+  if (event.key !== 'Escape') return;
+  closeMenus();
+  // A form page cancels on Escape, as a dialog does.
+  root.querySelector<HTMLButtonElement>('button[data-cancel]')?.click();
 });
 
 document.addEventListener('click', (event) => {
@@ -84,6 +113,28 @@ document.addEventListener('click', (event) => {
   if (!target || (target as HTMLButtonElement).disabled) return;
   event.preventDefault();
   vscode.postMessage({ type: 'action', action: target.dataset.action ?? '', arg: target.dataset.arg });
+});
+
+// A form field reports its name and value as it changes, so the extension is the one place that validates; Enter in a text field presses the primary button.
+document.addEventListener('input', (event) => reportField(event.target as HTMLElement));
+document.addEventListener('keydown', (event) => {
+  const el = event.target as HTMLElement;
+  if (event.key !== 'Enter' || !(el instanceof HTMLInputElement) || !el.dataset.field || el.type === 'checkbox' || el.type === 'radio') return;
+  const primary = root.querySelector<HTMLButtonElement>('button.primary[data-action]');
+  if (primary && !primary.disabled) primary.click();
+});
+
+function reportField(el: HTMLElement): void {
+  const field = (el as HTMLInputElement).dataset?.field;
+  if (!field || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+  const value = el instanceof HTMLInputElement && el.type === 'checkbox' ? String(el.checked) : el.value;
+  vscode.postMessage({ type: 'action', action: 'field', arg: JSON.stringify({ field, value }) });
+}
+
+// A radio button or a checkbox reports when it changes; a text field already did as it was typed in.
+document.addEventListener('change', (event) => {
+  const el = event.target as HTMLElement;
+  if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) reportField(el);
 });
 
 // A dropdown reports its choice as the action's argument when it changes.

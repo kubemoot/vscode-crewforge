@@ -407,13 +407,19 @@ function stateTip(state?: SourceState): string {
   return state.detail ? `${state.text} (${state.detail})` : state.text;
 }
 
+/** The icon of a source row: a delta when the source differs from what is deployed, else its kind. */
+function sourceIcon(kind: string, state: SourceState | undefined): string {
+  if (state?.changed) return 'diff';
+  return kind === 'helm' ? 'package' : 'files';
+}
+
 function sourceItem(node: Extract<SourceNode, { kind: 'source' }>, state: SourceState | undefined, busy: boolean): vscode.TreeItem {
   const { entry } = node;
   const item = new vscode.TreeItem(sourceTitle(entry), vscode.TreeItemCollapsibleState.Collapsed);
   item.id = `source:${entry.source.root}`;
   item.description = state?.text;
   item.tooltip = rowTip(`${sourceTitle(entry)}: ${stateTip(state)}`);
-  item.iconPath = new vscode.ThemeIcon(entry.source.kind === 'helm' ? 'package' : 'files');
+  item.iconPath = new vscode.ThemeIcon(sourceIcon(entry.source.kind, state));
   item.contextValue = sourceContext(entry.source.kind, state, busy);
   item.command = { command: 'crewforge.openCrewDashboard', title: 'Open', arguments: [node] };
   return item;

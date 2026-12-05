@@ -17,6 +17,8 @@ export interface PageModel {
   actions: Record<string, (arg?: string) => Promise<unknown>>;
   /** How long until the page reads again while visible, or undefined to wait for a button or Refresh. */
   refreshMs(): number | undefined;
+  /** Called once when the person closes the page, so a form waiting on an answer can give up. */
+  closed?(): void;
 }
 
 /** Where an open page stands, by its key. */
@@ -122,6 +124,11 @@ export class PagePanel {
   }
 
   /** Renders the model into the page, and schedules the next read while the page is visible. A read under way is followed by one more. */
+  /** Closes the page's tab. */
+  close(): void {
+    this.panel.dispose();
+  }
+
   refresh(): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (this.reading) {
@@ -231,6 +238,7 @@ export class PagePanel {
 
   private dispose(): void {
     this.disposed = true;
+    this.model.closed?.();
     if (this.timer) clearTimeout(this.timer);
     clearTimeout(this.startTimer);
     PagePanel.panels.delete(this.key);

@@ -166,6 +166,7 @@ describe('the memory page of a crew read with a certificate kubeconfig', () => {
     await page.actions.chooseAccount();
     expect(recorded.settings.has('crewforge.tokenServiceAccount')).toBe(false);
     api = new Accounts({ 'crew-demo': [], kubemoot: [] }, new Set());
+    await page.actions.refresh();
     await page.render();
     await page.actions.chooseAccount();
     expect(recorded.info.at(-1)).toContain('lets you create tokens');
