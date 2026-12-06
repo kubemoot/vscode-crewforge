@@ -107,7 +107,8 @@ describe('the Add Fitness Scenario form in a real VS Code', () => {
 
   it('asks for a name, the question and a good answer, with no ADL or prose pick, and writes the scenario from the answers', async () => {
     const node = await sourceNode(api, 'demo/crew');
-    await vscode.commands.executeCommand('crewforge.addScenario', node);
+    // The command finishes when the form does, so it is awaited after the form is answered.
+    const command = Promise.resolve(vscode.commands.executeCommand('crewforge.addScenario', node));
     const shown = await pageShows(api, 'form:scenario', ['Add a fitness scenario to demo', 'The question', 'What a good answer says', 'Create']);
     assert.ok(!/ADL|prose/i.test(shown), shown);
     const field = (name: string, value: string) => api.press('form:scenario', 'field', JSON.stringify({ field: name, value }));
@@ -116,6 +117,7 @@ describe('the Add Fitness Scenario form in a real VS Code', () => {
     await field('expected', 'Paris.');
     await api.press('form:scenario', 'submit');
     const written = await until('the scenario file', () => filesNamed(workspace, 'walk-scenario')[0], () => filesNamed(workspace, 'walk'));
+    await command;
     const text = fs.readFileSync(written, 'utf8');
     assert.match(text, /What is the capital of France\?/);
     assert.match(text, /Paris\./);

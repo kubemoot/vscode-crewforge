@@ -93,8 +93,10 @@ describe('CrewForge webviews in a real VS Code', () => {
       'Lists every pod with its phase.',
       'Names the warning events but misses their reasons.',
       'transcripts stay in',
-      'Open in Kubemoot dashboard',
+      'open the run in the Kubemoot dashboard to read them',
     ]);
+    const shown = api.pages().find((p) => p.key === key)?.shown ?? '';
+    assert.ok(!shown.includes('Open in Kubemoot dashboard'), 'with no dashboard address set, the button is left out');
     const requests = (await (await fetch(`${API}${REQUESTS_ROUTE}`)).json()) as string[];
     const dashboardReads = requests.filter((r) => /\/api\/v1\/services\?|\/proxy(\/dashboard)?\/api\/(kubemoot|nats)\//.test(r));
     assert.deepEqual(dashboardReads, [], 'CrewForge reads no Kubemoot dashboard API');
