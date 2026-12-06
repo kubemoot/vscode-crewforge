@@ -4,7 +4,7 @@ import type { Deployment } from '../source/deployments';
 import type { Manifest } from '../source/manifests';
 import type { SourceService } from '../source/service';
 import type { SourceNode } from '../views/sourceTree';
-import { confirmModal } from '../views/confirm';
+import { askModal, confirmModal } from '../views/confirm';
 import type { KubeTransport } from '../k8s/request';
 import type { KubemootKind } from '../source/live';
 import type { FitnessActivity } from './controls';
@@ -93,7 +93,7 @@ export class FitnessCommands {
   private async confirmMemoryCleared(client: KubeTransport, deployment: Deployment): Promise<boolean> {
     const crew = deployment.crew.name;
     const moot = (await listMoots(client, [deployment.namespace]))[0]?.name ?? deployment.namespace;
-    const answer = await vscode.window.showWarningMessage(`Run fitness on crew ${crew} in Moot ${moot}?`, { modal: true, detail: memoryClearedWarning(crew, moot) }, RUN, ...(this.openMemory ? [EXPORT_FIRST] : []));
+    const answer = await askModal(`Run fitness on crew ${crew} in Moot ${moot}?`, memoryClearedWarning(crew, moot), [RUN, ...(this.openMemory ? [EXPORT_FIRST] : [])]);
     if (answer === EXPORT_FIRST) this.openMemory?.(deployment.crew);
     return answer === RUN;
   }

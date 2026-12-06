@@ -1,3 +1,4 @@
+import { modalAnswers } from './views/confirm';
 import { VIEW_DESCRIPTIONS } from './definitions';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -101,6 +102,8 @@ export interface CrewForgeApi {
   chats: () => ReturnType<typeof ChatPanel.states>;
   /** Answers for the native folder dialog, which no automated test can drive; unset, the dialog opens. */
   pickers: { folder?: () => Promise<vscode.Uri[] | undefined> };
+  /** Answers for modal warnings, which no automated test can press; unset, they are shown. */
+  modals: typeof modalAnswers;
 }
 
 export function activate(context: vscode.ExtensionContext): CrewForgeApi {
@@ -580,7 +583,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.selectKubeconfig', () => commands.selectKubeconfig()),
     vscode.commands.registerCommand('crewforge.openConversationsFolder', () => commands.openConversationsFolder()),
   );
-  return { crews: tree, sources, crewsView: view, sourcesView, pages: () => PagePanel.states(), press: (key, action, arg) => PagePanel.press(key, action, arg), chats: () => ChatPanel.states(), pickers };
+  return { crews: tree, sources, crewsView: view, sourcesView, pages: () => PagePanel.states(), press: (key, action, arg) => PagePanel.press(key, action, arg), chats: () => ChatPanel.states(), pickers, modals: modalAnswers };
 }
 
 export function deactivate(): void {
