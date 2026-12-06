@@ -399,6 +399,31 @@ describe("a Moot's page", () => {
     expect(recorded.opened).toContain('https://kubernetes.io/docs/concepts/overview/working-with-objects/names/#names');
   });
 
+  it('reads a Moot being deleted every few seconds, not at the pace of a settled one', async () => {
+    const delays: number[] = [];
+    const real = globalThis.setTimeout;
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (typeof ms === 'number') delays.push(ms);
+      return real(fn, ms, ...rest);
+    }) as never);
+    try {
+      const moot = mootFor('moot-demo', NS) as unknown as { metadata: Record<string, unknown>; status: Record<string, unknown> };
+      moot.status.conditions = [{ type: 'Ready', status: 'True' }];
+      cluster.add(moot as never);
+      new Dashboards(parts).openMoot('moot-demo');
+      await body(recorded.panels[0]);
+      expect(delays).toContain(10_000);
+      delays.length = 0;
+      moot.metadata.deletionTimestamp = '2026-12-05T10:00:00Z';
+      await press(recorded.panels[0], 'refresh');
+      expect(delays).toContain(3_000);
+      expect(delays).not.toContain(10_000);
+    } finally {
+      spy.mockRestore();
+      for (const p of recorded.panels) p.dispose();
+    }
+  });
+
   it('switches to the Live tab in each format and to Runtime, and ignores a tab or format it does not have', async () => {
     withMoot();
     new Dashboards(parts).openMoot('moot-demo');
@@ -539,12 +564,34 @@ describe("a Moot's events", () => {
     expect(cluster.calls.filter((c) => c.path.includes('/events'))).toEqual([]);
     await mootEvents(cluster as never, 'moot-demo', NS).catch(() => undefined);
     const paths = cluster.calls.filter((c) => c.path.includes('events')).map((c) => c.path);
-    expect(paths).toHaveLength(1);
-    expect(paths[0]).toContain(`/api/v1/namespaces/${NS}/events?`);
+    expect(paths).toHaveLength(2);
+    expect(paths.every((x) => x.includes(`/api/v1/namespaces/${NS}/events?`))).toBe(true);
+    expect(paths[1]).toContain('type%3DWarning');
     const forbidden = { request: async () => { throw new KubeError('forbidden', 403); } };
     expect(await mootEvents(forbidden as never, 'm', NS)).toEqual({ events: [], eventsNote: 'No permission to read events.' });
     const broken = { request: async () => { throw new Error('socket closed'); } };
     expect(await mootEvents(broken as never, 'm', NS)).toEqual({ events: [], eventsNote: 'Cannot read events: socket closed' });
+  });
+});
+
+describe("a Moot's events show why its pods fail", () => {
+  it('reads the Moot events and the pod warnings of its space, and keeps the events when the warnings cannot be read', async () => {
+    const pod = JSON.stringify({ items: [{ type: 'Warning', reason: 'Failed', message: 'ImagePullBackOff', lastTimestamp: '2026-12-05T10:00:00Z', involvedObject: { kind: 'Pod', name: 'agent-1' } }] });
+    const own = JSON.stringify({ items: [{ type: 'Normal', reason: 'Created', message: 'made', lastTimestamp: '2026-12-05T09:00:00Z' }] });
+    const both = { request: async (_m: string, p: string) => (p.includes('type%3DWarning') ? pod : own) };
+    expect((await mootEvents(both as never, 'm', NS)).events.map((e) => e.message)).toEqual(['Pod agent-1: ImagePullBackOff', 'made']);
+    const noWarnings = { request: async (_m: string, p: string) => { if (p.includes('type%3DWarning')) throw new Error('forbidden'); return own; } };
+    expect((await mootEvents(noWarnings as never, 'm', NS)).events.map((e) => e.message)).toEqual(['made']);
+  });
+
+  it('merges the pod warnings of the Moot space with its own events, naming the pod, and quotes a failing condition when nothing was recorded', async () => {
+    const { mergeEvents, parseEvents, renderEvents } = await import('../src/dashboard/describe');
+    const pod = JSON.stringify({ items: [{ type: 'Warning', reason: 'Failed', message: 'ImagePullBackOff: pull access denied', lastTimestamp: '2026-12-05T10:00:00Z', involvedObject: { kind: 'Pod', name: 'agent-1' } }] });
+    const own = JSON.stringify({ items: [{ type: 'Normal', reason: 'Created', message: 'made', lastTimestamp: '2026-12-05T09:00:00Z' }] });
+    const merged = mergeEvents(parseEvents(own), parseEvents(pod, true));
+    expect(merged.map((e) => e.message)).toEqual(['Pod agent-1: ImagePullBackOff: pull access denied', 'made']);
+    expect(renderEvents([], [{ type: 'Ready', status: 'False', message: 'agent-1 ImagePullBackOff' }] as never)).toContain('The Ready condition says: agent-1 ImagePullBackOff');
+    expect(renderEvents([], [{ type: 'Ready', status: 'True' }] as never)).toContain('No recent events.');
   });
 });
 

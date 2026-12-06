@@ -10,30 +10,41 @@ import { refuseIfDirty, renameWithEdit } from '../source/fsEdit';
 import { listScripts } from '../source/nodeDeps';
 import { scriptFile } from '../source/scripts';
 import { escapeRegExp } from '../text';
+import type { FormAnswers, FormApply, FormSpec } from '../create/formPage';
 
 export type ScenarioForm = 'ADL' | 'prose';
 
+/** What a person writes for a scenario: the question and what a good answer says. */
+export interface ScenarioWords {
+  question: string;
+  expected: string;
+}
+
+const PLACEHOLDER: ScenarioWords = { question: 'The question to ask the crew.', expected: 'What a correct answer says, as the judge should read it.' };
+
+const oneLine = (text: string): string => text.trim().replaceAll(/\s+/g, ' ');
+
 /** An ADL scenario in the shape of the kmctl starter suite's scripts. */
-export function adlScript(name: string): string {
+export function adlScript(name: string, words: ScenarioWords = PLACEHOLDER): string {
   return [
     `DESCRIPTION ${name}: what this scenario checks, in one line.`,
-    'DEFINE CONST QUESTION AS "The question to ask the crew."',
+    `DEFINE CONST QUESTION AS ${JSON.stringify(oneLine(words.question))}`,
     'DEFINE CONST MAX_DURATION AS 240 seconds',
     'ASSERT(POST to discussion endpoint returns 200 with conversationId)',
     'ASSERT(discussion completes with "done" event within MAX_DURATION)',
     'ASSERT(coordinator produces synthesis)',
     'ASSERT(synthesis is non-empty)',
-    'ASSERT(DEFER synthesis REFLECTS "What a correct answer says, as the judge should read it.")',
+    `ASSERT(DEFER synthesis REFLECTS ${JSON.stringify(oneLine(words.expected))})`,
     '',
   ].join('\n');
 }
 
 /** A prose scenario in the shape of the prose crews' `.md` scripts: title, question, assertions, and the reference answer. */
-export function proseScript(name: string): string {
+export function proseScript(name: string, words: ScenarioWords = PLACEHOLDER): string {
   return [
     `# ${name}: what this scenario checks, in one line.`,
     '',
-    'The question to ask the crew.',
+    words.question.trim(),
     '',
     '- POST to discussion endpoint returns 200 with conversationId',
     '- discussion completes with "done" event within 240 seconds',
@@ -41,15 +52,15 @@ export function proseScript(name: string): string {
     '- synthesis is non-empty',
     '',
     '```reflects',
-    'What a correct answer says, as the judge should read it.',
+    words.expected.trim().replaceAll('```', "'''"),
     '```',
     '',
   ].join('\n');
 }
 
 /** A one-scenario CrewFitnessSuite file, in the shape of the kmctl starter suite. */
-export function suiteFile(crew: string, name: string, form: ScenarioForm): string {
-  const script = (form === 'ADL' ? adlScript(name) : proseScript(name)).trimEnd();
+export function suiteFile(crew: string, name: string, form: ScenarioForm, words: ScenarioWords = PLACEHOLDER): string {
+  const script = (form === 'ADL' ? adlScript(name, words) : proseScript(name, words)).trimEnd();
   return [
     'apiVersion: kubemoot.ai/v1alpha1',
     'kind: CrewFitnessSuite',
@@ -84,9 +95,9 @@ export async function folderLayout(folder: string): Promise<'scripts' | 'yaml'> 
 }
 
 /** The new scenario's file and text, in the folder's layout. */
-export function newScenario(folder: string, layout: 'scripts' | 'yaml', crew: string, name: string, form: ScenarioForm): { file: string; text: string } {
-  if (layout === 'yaml') return { file: path.join(folder, `${name}.yaml`), text: suiteFile(crew, name, form) };
-  return { file: path.join(folder, scriptFile(name, form)), text: form === 'ADL' ? adlScript(name) : proseScript(name) };
+export function newScenario(folder: string, layout: 'scripts' | 'yaml', crew: string, name: string, form: ScenarioForm, words: ScenarioWords = PLACEHOLDER): { file: string; text: string } {
+  if (layout === 'yaml') return { file: path.join(folder, `${name}.yaml`), text: suiteFile(crew, name, form, words) };
+  return { file: path.join(folder, scriptFile(name, form)), text: form === 'ADL' ? adlScript(name, words) : proseScript(name, words) };
 }
 
 /** A copy of a suite's text without the script named `ref`: from its `- testRef:` line to the next script or the end of the list. */
@@ -121,28 +132,57 @@ export function withRenamedName(text: string, from: string, to: string): string 
   return text.replace(new RegExp(String.raw`^(\s+name:\s*["']?)((?:[\w.-]*-)?)${escapeRegExp(from)}(["']?\s*)$`, 'm'), `$1$2${to}$3`);
 }
 
+/** The form the crew's own scenarios are written in: prose when its folder holds Markdown scripts or a suite with a reflects block, else ADL. */
+export async function formOfFolder(folder: string): Promise<ScenarioForm> {
+  const scripts = await listScripts(folder);
+  if (scripts.some((f) => f.endsWith('.md'))) return 'prose';
+  if (scripts.some((f) => f.endsWith('.adl'))) return 'ADL';
+  const yamls = (await fs.readdir(folder).catch((): string[] => [])).filter((f) => /\.ya?ml$/.test(f));
+  for (const f of yamls) if ((await fs.readFile(path.join(folder, f), 'utf8').catch(() => '')).includes('```reflects')) return 'prose';
+  return 'ADL';
+}
+
+/** The questions of the Add Fitness Scenario form, in plain words. */
+export function scenarioForm(crew: string, check: (name: string) => string | undefined, apply: FormApply): FormSpec {
+  return {
+    title: `Add a fitness scenario to ${crew}`,
+    intro: 'A scenario is one question to ask the crew and what a good answer says. A fitness run asks it and a judge compares the crew\'s answer with yours.',
+    submit: 'Create',
+    fields: [
+      { key: 'name', type: 'text', label: 'Name', hint: 'Lowercase letters, digits and hyphens.', value: '', check },
+      { key: 'question', type: 'area', label: 'The question', hint: 'What you ask the crew, as you would ask it in the chat.', value: '', check: (v) => (v.trim() ? undefined : 'Write the question.') },
+      { key: 'expected', type: 'area', label: 'What a good answer says', hint: 'The facts a correct answer must contain, in your words. The judge reads the crew\'s answer against this.', value: '', check: (v) => (v.trim() ? undefined : 'Write what a good answer says.') },
+    ],
+    apply,
+  };
+}
+
 /** Add, rename, and delete fitness scenario files; local file changes only, deletion to the trash after a confirmation. */
 export class ScenarioFiles {
-  /** Asks ADL or prose and a name, writes the scenario in the source's fitness folder, and opens it. */
+  constructor(private readonly ask?: (spec: FormSpec) => Promise<FormAnswers | undefined>) {}
+
+  /** Asks the name, the question and the good answer in a form, writes the scenario in the crew's own form in the source's fitness folder, and opens it. */
   async add(entry: SourceEntry): Promise<string | undefined> {
-    if (!entry.crewName) return undefined;
-    const form = await vscode.window.showQuickPick(
-      [
-        { label: 'ADL', description: 'DESCRIPTION, DEFINE, and ASSERT statements', form: 'ADL' as const },
-        { label: 'Prose', description: 'A Markdown question, assertions as a list, and the reference answer', form: 'prose' as const },
-      ],
-      { placeHolder: `New fitness scenario for ${entry.crewName}: ADL or prose?` },
-    );
-    if (!form) return undefined;
+    if (!entry.crewName || !this.ask) return undefined;
+    const crew = entry.crewName;
     const folder = await scenarioFolder(entry);
     const layout = await folderLayout(folder);
-    const name = await askName('New scenario name', '', (n) => newScenario(folder, layout, entry.crewName!, n, form.form).file);
-    if (!name) return undefined;
-    const { file, text } = newScenario(folder, layout, entry.crewName, name, form.form);
-    await fs.mkdir(folder, { recursive: true });
-    await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
-    await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
-    return file;
+    const form = await formOfFolder(folder);
+    let written: string | undefined;
+    const problem = async (name: string) => nameProblem('scenario', name) ?? ((await exists(newScenario(folder, layout, crew, name, form).file)) ? `${name} already exists in ${folder}.` : undefined);
+    const apply: FormApply = async (a) => {
+      const name = String(a.name).trim();
+      const taken = await problem(name);
+      if (taken) return taken;
+      const { file, text } = newScenario(folder, layout, crew, name, form, { question: String(a.question), expected: String(a.expected) });
+      await fs.mkdir(folder, { recursive: true });
+      await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
+      written = file;
+      return undefined;
+    };
+    await this.ask(scenarioForm(crew, (n) => nameProblem('scenario', n), apply));
+    if (written) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(written));
+    return written;
   }
 
   /** Renames a scenario: a script file is renamed; a suite script or CrewFitness gets a new testRef (and its file, when named after it). */

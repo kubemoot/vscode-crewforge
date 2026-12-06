@@ -1,3 +1,4 @@
+import { markRepeats, pathId, withRepeat } from './treeIds';
 import * as vscode from 'vscode';
 import { shortName } from '../crew/displayName';
 import { connect, namespaceScope, type Connection } from '../connection';
@@ -126,14 +127,15 @@ export class SourceTreeProvider implements vscode.TreeDataProvider<SourceNode> {
   }
 
   async getChildren(node?: SourceNode): Promise<SourceNode[]> {
-    if (!node) return this.takeFresh() ?? this.loadRoot();
+    if (!node) return markRepeats(this.takeFresh() ?? (await this.loadRoot()), (c) => this.rowOf(c).id);
     const children = await this.childrenOf(node);
+    const parentId = this.rowOf(node).id;
     for (const child of children) {
       this.parents.set(child, node);
       // A message has no identity of its own, so two sources with the same line (Not deployed in lab) would collide: its id is its parent's too.
-      if (child.kind === 'message' && !child.id) child.id = `${'entry' in node ? node.entry.source.root : ''}:${node.kind}:${child.text}`;
+      if (child.kind === 'message' && !child.id) child.id = pathId(parentId, child.text);
     }
-    return children;
+    return markRepeats(children, (c) => this.rowOf(c).id);
   }
 
   private childrenOf(node: SourceNode): Promise<SourceNode[]> | SourceNode[] {
@@ -175,7 +177,7 @@ export class SourceTreeProvider implements vscode.TreeDataProvider<SourceNode> {
   }
 
   getTreeItem(node: SourceNode): vscode.TreeItem {
-    return finishRow(this.rowOf(node), sourceKind(node));
+    return withRepeat(finishRow(this.rowOf(node), sourceKind(node)), node);
   }
 
   private rowOf(node: SourceNode): vscode.TreeItem {

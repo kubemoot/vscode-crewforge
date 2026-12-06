@@ -49,7 +49,7 @@ import { SourceList } from './source/sourceList';
 import { SourceListCommands } from './source/listCommands';
 import { NewMootPage } from './moot/newMootPage';
 import { askForm } from './create/formPage';
-import { secretNames } from './k8s/moot';
+import { hashKeySecrets } from './k8s/moot';
 import { discoverKinds, listNames } from './source/live';
 import { AddAgentPage } from './create/addAgent';
 import { AddCrewPage, browseDialog, LAST_FOLDER_KEY } from './create/addCrewPage';
@@ -198,6 +198,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     refresh: () => {
       tree.refresh();
       sources.refresh();
+      // An open Moot page reads the Moot again at once, so it says Deleting while the operator removes it, not Ready until its next turn.
+      PagePanel.refreshAll();
     },
     crewsIn: (namespace) => tree.known.filter((c) => c.namespace === namespace),
     openForm: (cluster, create) => {
@@ -205,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       PagePanel.show(context.extensionUri, key, new NewMootPage(cluster, create, async () => PagePanel.find(key)?.close()));
     },
     askForm: (key, spec) => askForm(context.extensionUri, key, spec),
-    secrets: async () => secretNames(connect().client),
+    secrets: async (space, key) => hashKeySecrets(connect().client, space, key),
     openPage: (name) => {
       dashboards.openMoot(name);
     },
@@ -427,7 +429,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.exportMemory', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'exportZip'))),
     vscode.commands.registerCommand('crewforge.importMemory', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'importZip'))),
     vscode.commands.registerCommand('crewforge.showConnectionInfo', () => guard(() => dashboards.showConnection())),
-    ...registerScenarioCommands({ files: new ScenarioFiles(), runScenario: (node) => (node.kind === 'member' ? liveFitness.runOne(node) : sourceFitness.runOne(node as SourceNode)), reload: () => sources.reload(), guard }),
+    ...registerScenarioCommands({ files: new ScenarioFiles((spec) => askForm(context.extensionUri, 'form:scenario', spec)), runScenario: (node) => (node.kind === 'member' ? liveFitness.runOne(node) : sourceFitness.runOne(node as SourceNode)), reload: () => sources.reload(), guard }),
     sourcesView,
     new SourceWatcher(() => sources.known.map((e) => e.source.root), () => sources.reload()),
     vscode.languages.registerCodeLensProvider({ language: 'yaml' }, new CrewCodeLens(sources)),
@@ -535,7 +537,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.deleteSource', (node?: SourceNode) => guard(() => actions.deleteSource(node))),
     vscode.commands.registerCommand('crewforge.renameCrew', (node?: SourceNode) => guard(async () => {
         await actions.rename(node);
-        // Open crew pages show the name they read before the rename.
+        // Open crew pages show the name they read before the rename; Ask tabs take the new one.
+        await sources.reload();
+        ChatPanel.retitleAll((crew) => crewTitle({ entry: sources.known.find((e) => e.crewName === crew.name), crew }));
         PagePanel.refreshAll();
       })),
     vscode.workspace.registerTextDocumentContentProvider(LIVE_SCHEME, liveDocuments),

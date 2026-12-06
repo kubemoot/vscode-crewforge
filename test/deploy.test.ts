@@ -207,6 +207,19 @@ describe('Deployer', () => {
     expect((loadAll(ran[0].options?.input ?? '') as Manifest[]).map((d) => d.kind)).toEqual(['Crew', 'PromptModule', 'Agent']);
   });
 
+  it('deletes the fitness suites and runs of the crew it removed, and none of another crew or when there are none', async () => {
+    const mine = obj('CrewFitnessSuite', 'demo-smoke', 'team-a', { crewRef: 'demo', iterations: 1, scripts: [] });
+    const single = obj('CrewFitness', 'demo-one', 'team-a', { crewRef: 'demo', testRef: 'x' });
+    const theirs = obj('CrewFitnessSuite', 'other-smoke', 'team-a', { crewRef: 'other', iterations: 1, scripts: [] });
+    const cluster = new FakeCluster().add(mine, single, theirs);
+    const exec: Exec = async () => ({ code: 0, stdout: '', stderr: '' });
+    const deployer = new Deployer(new KubeTools(exec, '/k/config', 'lab'), cluster, { exec, readYamlFiles: async () => [] });
+    const lines = await deployer.removeFitness({ namespace: 'team-a', crew: { name: 'demo' } } as never);
+    expect(lines.split('\n').sort()).toEqual(['deleted CrewFitness/demo-one', 'deleted CrewFitnessSuite/demo-smoke']);
+    expect(cluster.calls.filter((c) => c.method === 'DELETE').map((c) => c.path)).toHaveLength(2);
+    expect(await deployer.removeFitness({ namespace: 'team-a', crew: { name: 'nobody' } } as never)).toBe('');
+  });
+
   it('deletes live objects only of Kubemoot kinds the cluster serves, and passes other failures on', async () => {
     const cluster = new FakeCluster().add(obj('Agent', 'a', 'team-a'));
     const exec: Exec = async () => ({ code: 0, stdout: '', stderr: '' });

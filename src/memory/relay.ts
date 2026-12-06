@@ -205,14 +205,15 @@ export class MemoryRelay {
 
   /**
    * The way to read through the API server's report API, or undefined when the port-forward
-   * is the way: the settings ask for a minted ServiceAccount token (only the port-forward
-   * carries it), the transport reads no binary, or the API is absent (404) or not ready (503).
+   * is the way: the transport reads no binary, or the API is absent (404) or not ready (503). The
+   * ServiceAccount setting does not change this: the API server authenticates whatever the kubeconfig
+   * holds, so the memory reads and changes work with the setting on or off.
    * Discovery is asked once, with no retry, so an unready API does not delay the fallback.
    * Any other refusal is thrown, so a fallback does not hide it.
    */
   private async reportsFetcher(namespace: string, crew: string): Promise<BinaryFetcher | undefined> {
     const fetchBytes = this.api.requestBinary?.bind(this.api);
-    if (this.serviceAccount || !fetchBytes) return undefined;
+    if (!fetchBytes) return undefined;
     const reply = await fetchBytes(REPORTS_PATH, this.maxBytes);
     if (reply.status === 404 || reply.status === 503) return undefined;
     if (reply.status < 200 || reply.status >= 300) throw explainStatus(reply.status, reply.body.toString('utf8'), this.apiServerContext(namespace, crew));

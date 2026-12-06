@@ -30,7 +30,7 @@ export class FitnessCommands {
     const { entry, deployment } = node;
     const definitions = await this.service.fitnessDefinitions(entry, deployment.namespace);
     if (definitions.length === 0) {
-      void vscode.window.showInformationMessage(`${entry.source.label} has no CrewFitness or CrewFitnessSuite; add one under fitness/.`);
+      await offerScenario(entry.source.label, node);
       return undefined;
     }
     const connection = this.connectTo();
@@ -91,4 +91,11 @@ export class FitnessCommands {
     const message = `A fitness run is already in progress (${runs.join(', ')}). Crews share the accelerators, so two runs at once measure contention, not the crew. Start anyway?`;
     return confirmModal(message, 'Start anyway');
   }
+}
+
+/** Says a crew has no scenario to run, and offers to add one on the Add Fitness Scenario form. */
+async function offerScenario(label: string, node: SourceNode): Promise<void> {
+  const add = 'Add a scenario';
+  const answer = await vscode.window.showInformationMessage(`${label} has no fitness scenario to run yet.`, add);
+  if (answer === add) await vscode.commands.executeCommand('crewforge.addScenario', node);
 }

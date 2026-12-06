@@ -6,7 +6,7 @@ import type { Connection } from '../connection';
 import { KubeError } from '../k8s/request';
 import { mootNameProblem } from '../k8s/paths';
 import { askMootName } from './choose';
-import { listMoots, mootsServed, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
+import { listMoots, mootsServed, originOf, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
 import { deleteMoot, patternProblem } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
@@ -43,8 +43,8 @@ export interface MootCommandDeps {
   pollMs?: number;
   /** Shows a form and resolves with its answers; when given, Edit Moot is a form page and not a file. */
   askForm?: (key: string, spec: FormSpec) => Promise<FormAnswers | undefined>;
-  /** The names of the Secrets the cluster lets this account list, for the sign-in secret pick. */
-  secrets?: () => Promise<string[]>;
+  /** The names of the Secrets in the Moot's own space that can be its hash key, for the sign-in secret pick. */
+  secrets?: (space: string | undefined, key: string | undefined) => Promise<string[]>;
   /** Opens a crew's memory page, where it can be exported. */
   openMemory?: (crew: CrewSummary) => void;
 }
@@ -87,6 +87,8 @@ export interface EditContext {
   space?: string;
   secrets?: string[];
   anonymous?: boolean;
+  /** Where the Moot came from, which says where its anonymous access is set. */
+  origin?: 'git' | 'crewforge';
   apply?: FormApply;
 }
 
@@ -96,11 +98,18 @@ function patternField(name: string, now: MootEdits, space: string | undefined): 
   return { key: 'pattern', type: 'text', label: 'Name pattern for its space', value: now.pattern, hint: "Where the Moot's crews run: the name of the space with one * for the Moot's name (for example moot-*). Leave it empty for the install's default.", check: (v) => patternProblem(v, name) };
 }
 
-/** The hash key field: one of the Secrets of the cluster, or a plain note when none can be listed. */
+/** The hash key field: one of the Secrets in the Moot's own space that hold the key, or a plain note when there is none to pick. */
 function hashKeyField(now: MootEdits, secrets: string[]): FormField {
-  const hint = 'The Secret that holds the key the door signs its tokens with. A sign-in needs one.';
+  const hint = "The Secret that holds the key the door signs its tokens with. A sign-in needs one. Pick from the Secrets in the Moot's own space.";
   const names = [...new Set([...secrets, ...(now.hashKey ? [now.hashKey] : [])])].sort((a, b) => a.localeCompare(b));
-  return { key: 'hashKey', type: 'select', label: 'Sign-in secret', hint: names.length ? hint : `${hint} No Secrets could be listed, so there is none to pick yet.`, items: [{ value: '', label: 'None (no sign-in)' }, ...names.map((n) => ({ value: n, label: n }))], value: now.hashKey };
+  return { key: 'hashKey', type: 'select', label: 'Sign-in secret', hint: names.length ? hint : `${hint} There is none there yet, or the Moot has no space yet: make the Secret in the space, with the key hash-key, then edit the Moot again.`, items: [{ value: '', label: 'None (no sign-in)' }, ...names.map((n) => ({ value: n, label: n }))], value: now.hashKey };
+}
+
+/** Where anonymous access is set, by where the Moot came from; the form never changes it. */
+function anonymousReason(origin?: 'git' | 'crewforge'): string {
+  if (origin === 'git') return "Set in the Moot's manifest in git, which Flux applies; this form does not change it.";
+  if (origin === 'crewforge') return 'CrewForge made this Moot with it set as shown; this form does not change it. To change it, set spec.door.access.allowAnonymous in the Moot\'s YAML (the Live tab shows it).';
+  return "Set in the Moot's manifest; this form does not change it.";
 }
 
 /** The Edit Moot form: plain labels, plain help, and the checks the file editor made, as the person types. */
@@ -115,7 +124,7 @@ export function editMootSpec(name: string, context: string, now: MootEdits, more
       { key: 'issuer', type: 'text', label: 'Sign-in address', value: now.issuer, hint: 'The https address of the provider people sign in with. Leave it empty and the door takes Kubernetes tokens.', check: (v) => (v.trim() ? issuerProblem(v) : undefined) },
       { key: 'audience', type: 'text', label: 'Sign-in client id', value: now.audience, hint: 'The client id the door checks sign-ins for. Needed when there is a sign-in address.', check: () => undefined },
       hashKeyField(now, more.secrets ?? []),
-      { key: 'anonymous', type: 'note', label: 'Anonymous access', value: anonymous, reason: "Set in the Moot's manifest in git; this form does not change it." },
+      { key: 'anonymous', type: 'note', label: 'Anonymous access', value: anonymous, reason: anonymousReason(more.origin) },
     ],
     validate: editProblem,
     apply: more.apply,
@@ -223,7 +232,7 @@ export class MootCommands {
   /** Edit Moot as a form: what the Moot's door asks, the pattern for its space; Save applies it, Cancel changes nothing. */
   private async editInForm(name: string, moot: MootObject, connection: Connection): Promise<void> {
     const now = editsOf(moot);
-    const secrets = await this.deps.secrets?.().catch((): string[] => []);
+    const secrets = await this.deps.secrets?.(moot.status?.namespace, moot.spec?.door?.hashKeySecretRef?.key).catch((): string[] => []);
     const apply = async (a: FormAnswers): Promise<string | undefined> => {
       const edits: MootEdits = { pattern: String(a.pattern ?? now.pattern), issuer: String(a.issuer), audience: String(a.audience), hashKey: String(a.hashKey) };
       try {
@@ -233,7 +242,7 @@ export class MootCommands {
         return formWords(plainServerText(err instanceof Error ? err.message : String(err)));
       }
     };
-    await this.deps.askForm?.(`edit-moot:${name}`, editMootSpec(name, connection.context, now, { space: moot.status?.namespace, secrets, anonymous: allowsAnonymous(moot), apply }));
+    await this.deps.askForm?.(`edit-moot:${name}`, editMootSpec(name, connection.context, now, { space: moot.status?.namespace, secrets, anonymous: allowsAnonymous(moot), origin: originOf(moot), apply }));
   }
 
   /** The Moot files open for editing, by path, with the cluster each one was read from. */

@@ -38,6 +38,23 @@ describe('ChatSession with a crew of its own', () => {
   });
 });
 
+describe('a refused question', () => {
+  it('is shown with its cause but not saved as a conversation, while a conversation with an answer still is', async () => {
+    const { t, saved, session, conversation } = setup();
+    t.responses.push(new Error('The gateway requires a Kubernetes token'));
+    await session.send('Who are you?');
+    expect(saved).toHaveLength(0);
+    expect(conversation.messages.at(-1)).toMatchObject({ role: 'system', content: 'The gateway requires a Kubernetes token' });
+    t.responses.push('{"conversationId":"c-1"}');
+    t.streams.push(fixture('turn1.sse'));
+    await session.send('Try again');
+    expect(saved).toHaveLength(1);
+    t.responses.push(new Error('refused later'));
+    await session.send('And now?');
+    expect(saved).toHaveLength(2);
+  });
+});
+
 describe('ChatSession', () => {
   it('runs two recorded turns as one conversation', async () => {
     const { t, saved, views, session } = setup();
@@ -111,7 +128,7 @@ describe('ChatSession', () => {
     expect(savedWhenIdle.at(-1)).toBe(1);
   });
 
-  it('records a failed start as a notice and saves the question', async () => {
+  it('records a failed start as a notice on screen and does not save a conversation the crew never took', async () => {
     const { t, saved, session } = setup();
     t.responses.push(new Error('The service has no ready pod behind it yet.'));
     await session.send('hello');
@@ -119,7 +136,7 @@ describe('ChatSession', () => {
     expect(c.messages.map((m) => m.role)).toEqual(['user', 'system']);
     expect(c.messages[1].content).toMatch(/no ready pod/);
     expect(typeof c.messages[1].durationMs).toBe('number');
-    expect(saved).toHaveLength(1);
+    expect(saved).toHaveLength(0);
     expect(session.busy).toBe(false);
   });
 
@@ -330,6 +347,7 @@ describe('noticeFor', () => {
 
   it('explains each way a turn can end without one', () => {
     expect(noticeFor({ kind: 'done' }, false)).toMatch(/without an answer/);
+    expect(noticeFor({ kind: 'done' }, false, ['analyst failed: no server has qwen3:32b'])).toBe('The crew finished without an answer. What the crew reported: analyst failed: no server has qwen3:32b.');
     expect(noticeFor({ kind: 'aborted' }, false)).toBe('Stopped.');
     expect(noticeFor({ kind: 'error', message: 'boom' }, false)).toBe('boom');
     expect(noticeFor({ kind: 'timeout', message: 'went quiet' }, false)).toBe('went quiet');

@@ -85,7 +85,7 @@ describe('the flat Moots list', () => {
     const fake = new FakeCluster();
     fake.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/locked/crews', new Error('crews is forbidden.'));
     const roots = await onCluster(fake).getChildren();
-    expect(roots).toEqual([{ kind: 'message', text: 'crews is forbidden.', detail: 'crews is forbidden.' }]);
+    expect(roots).toMatchObject([{ kind: 'message', text: 'crews is forbidden.', detail: 'crews is forbidden.' }]);
   });
 });
 

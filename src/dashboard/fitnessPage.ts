@@ -82,8 +82,9 @@ function runButtons(v: FitnessView, r: FitnessRun): ButtonSpec[] {
   if (controls.pause) specs.push({ action: 'pause', arg: r.name, label: 'Pause', title: ACTIONS.pause });
   if (controls.resume) specs.push({ action: 'resume', arg: r.name, label: 'Resume', title: ACTIONS.resume });
   if (controls.stop) specs.push({ action: 'stop', arg: r.name, label: 'Stop', title: r.kind === 'CrewFitnessSuite' ? ACTIONS.stopSuite : ACTIONS.stopSingle });
-  if (r.artifact) specs.push({ action: 'xlsx', arg: r.name, label: 'Open XLSX', title: ACTIONS.xlsx, disabled: v.xlsxUrl ? undefined : 'Set crewforge.dashboardUrl to download the XLSX.' });
-  if (r.kind === 'CrewFitnessSuite') specs.push({ action: 'openDashboard', arg: r.name, label: 'Open in Kubemoot dashboard', title: ACTIONS.openRunInDashboard, disabled: v.dashboardRunUrl ? undefined : 'Set crewforge.dashboardUrl to open the Kubemoot dashboard.' });
+  // These need the Kubemoot dashboard's address; without it they are left out, since the results above come from the cluster itself.
+  if (r.artifact && v.xlsxUrl) specs.push({ action: 'xlsx', arg: r.name, label: 'Open XLSX', title: ACTIONS.xlsx });
+  if (r.kind === 'CrewFitnessSuite' && v.dashboardRunUrl) specs.push({ action: 'openDashboard', arg: r.name, label: 'Open in Kubemoot dashboard', title: ACTIONS.openRunInDashboard });
   return specs;
 }
 
@@ -131,7 +132,14 @@ function withScoredOnly(results: ScenarioResult[], scores: Map<string, JudgeScor
 
 function scenarioRow(s: ScenarioResult, score?: JudgeScore, failure?: string): string[] {
   const running = s.running ? ` (+${s.running} running)` : '';
-  return [escape(s.scenario), escape(`${s.done}${running}`), escape(s.passed), escape(s.failed), escape(s.errored), escape(duration(s.meanMs) ?? ''), escape(score?.score ?? ''), escape(score?.reason ?? ''), escape(failure ?? '')];
+  return [escape(s.scenario), escape(`${s.done}${running}`), escape(s.passed), escape(s.failed), escape(s.errored), escape(duration(s.meanMs) ?? ''), escape(score?.score ?? ''), escape(judgeReason(score)), escape(failure ?? '')];
+}
+
+/** The judge's reason with how many answers it scored, gated and flagged, all from the suite's status. */
+function judgeReason(score?: JudgeScore): string {
+  if (!score) return '';
+  const counts = [score.answers === undefined ? '' : `${score.answers} answers scored`, score.gated ? `${score.gated} gated to 0` : '', score.fabrications ? `${score.fabrications} flagged as fabricated` : ''].filter(Boolean).join(', ');
+  return [score.reason ?? '', counts ? `(${counts})` : ''].filter(Boolean).join(' ');
 }
 
 /** An (i) that opens, on click, what the gate and judge score columns mean. */
@@ -155,10 +163,18 @@ export function judgeText(r: FitnessRun): string {
   return j ? judgeProgress(j, r.scripts?.length ?? 0) : "not recorded in the suite's status";
 }
 
+/** Why a finished judge scored nothing, from what the suite's status records. */
+function noneScored(j: SuiteJudge): string {
+  const why = (j.unjudged ?? []).map((u) => (u.reason ? `${u.scenario} (${u.reason})` : u.scenario));
+  if (why.length) return `It could not score: ${why.join('; ')}`;
+  return 'No scenario has a judged answer: a scenario is scored only when it has a DEFER assertion and the run kept a transcript of its answer';
+}
+
 /** A finished run's judge: done, or how far it has got. */
 function judgeProgress(j: SuiteJudge, scripts: number): string {
   const mean = j.mean === undefined ? '' : `, mean ${j.mean}`;
-  if (j.phase === 'Complete') return `done, ${j.judged} scenarios scored${mean}`;
+  const why = j.judged === 0 ? `. ${noneScored(j)}` : '';
+  if (j.phase === 'Complete') return `done, ${j.judged} scenarios scored${mean}${why}`;
   return `judging, ${j.judged} of ${j.total || scripts} scenarios scored${mean}`;
 }
 

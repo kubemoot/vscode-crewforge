@@ -29,7 +29,7 @@ describe('renderMemoryPage', () => {
     expect(html).not.toMatch(/<th[^>]*>Thread<\/th>/);
     expect(html).toContain(`3 facts${META_SEPARATOR}exported`);
     expect(html).not.toContain('read-only');
-    expect(html).toContain('title="crew-demo/demo, open memory interchange format version');
+    expect(html).toContain('title="crew-demo/demo, OMPI memory export (open memory interchange format), version');
   });
 
   it('escapes a fact value', () => {
@@ -150,10 +150,21 @@ describe('MemoryDashboard', () => {
   });
 });
 
+describe('a memory page after a rename', () => {
+  it('names the crew by its source as it is now', () => {
+    resetFake();
+    let entry: { displayName: string } | undefined = { displayName: 'Old Name' };
+    const page = new MemoryDashboard({ name: 'demo', namespace: 'crew-demo', ready: true, phase: 'Ready' } as never, undefined, 'crew', { entry: () => entry as never });
+    expect(page.title()).toBe('Old Name memory');
+    entry = { displayName: 'New Name' };
+    expect(page.title()).toBe('New Name memory');
+  });
+});
+
 describe('Dashboards.openMemory', () => {
   it('reuses the one tab of a crew whichever row opens it: the crew, or its deployment under a source', () => {
     resetFake();
-    const dashboards = new Dashboards({ extensionUri: { fsPath: '/ext' }, crewforgeVersion: '0', connect: () => ({}) } as never);
+    const dashboards = new Dashboards({ extensionUri: { fsPath: '/ext' }, crewforgeVersion: '0', connect: () => ({}), sources: { known: [] } } as never);
     const crew = { name: 'demo', namespace: 'crew-demo', ready: true, phase: 'Ready' } as never;
     const first = dashboards.openMemory({ kind: 'crew', crew });
     dashboards.openMemory({ kind: 'deployment', deployment: { crew: { ...(crew as object), phase: 'Unknown' } } } as never);
@@ -165,7 +176,7 @@ describe('Dashboards.openMemory', () => {
 
   it('opens one page per crew from a crew node and ignores a node that is not a crew', () => {
     resetFake();
-    const dashboards = new Dashboards({ extensionUri: { fsPath: '/ext' }, crewforgeVersion: '0', connect: () => ({}) } as never);
+    const dashboards = new Dashboards({ extensionUri: { fsPath: '/ext' }, crewforgeVersion: '0', connect: () => ({}), sources: { known: [] } } as never);
     const crew = { name: 'demo', namespace: 'crew-demo', ready: true, phase: 'Ready' } as never;
     dashboards.openMemory({ kind: 'crew', crew });
     dashboards.openMemory({ kind: 'crew', crew });

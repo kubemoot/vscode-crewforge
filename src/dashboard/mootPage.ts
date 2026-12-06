@@ -90,6 +90,11 @@ function doorValue(address: string): Html {
 
 const signIn = (issuer?: string): string => (issuer ? `people sign in at ${issuer}` : 'Kubernetes tokens');
 
+/** The Events section: the events, or why there are none to show. */
+function eventsSection(v: MootView): string {
+  return v.eventsNote ? section('Events', note(v.eventsNote)) : renderEvents(v.events, v.summary?.conditions);
+}
+
 /** The Overview tab: a describe-style account of the Moot: its door and sign-in, its crews, conditions, and events. */
 export function renderMootOverview(v: MootView): string {
   if (v.error) return `<p class="error">${escape('Cannot read the Moot ' + v.name + ': ' + v.error)}</p>`;
@@ -100,7 +105,7 @@ export function renderMootOverview(v: MootView): string {
     ['Name pattern for its space', v.object?.spec?.namespacePattern],
     ['Created', moment(s?.created)],
   ]);
-  const events = v.eventsNote ? section('Events', note(v.eventsNote)) : renderEvents(v.events);
+  const events = eventsSection(v);
   const related = renderRelated(v.crews.map((c) => ({ kind: 'Crew', name: titleOf(c), note: 'runs in this Moot' })));
   const learn = `<p class="muted">The name ${escape(v.name)} is a Kubernetes name and cannot be changed. <button type="button" class="link" data-action="learnNames" title="Opens the Kubernetes page on names">Learn more about names</button></p>`;
   return `${section('Crews', crewsTable(v.crews))}${section('Details', head + learn)}${renderConditions(s?.conditions)}${events}${related}`;

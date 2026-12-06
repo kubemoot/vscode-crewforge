@@ -52,6 +52,43 @@ describe('the dashboard page script', () => {
     expect(sent.filter((m) => m.type === 'action' && (m as { action: string }).action === 'format')).toHaveLength(1);
   });
 
+  it('carries every control type of a form page to its answers: text, area, dropdown, radio and checkbox', async () => {
+    const { FormPage } = await import('../src/create/formPage');
+    const page = new FormPage(
+      {
+        title: 'T',
+        submit: 'Save',
+        fields: [
+          { key: 'name', type: 'text', label: 'Name', value: '' },
+          { key: 'note', type: 'area', label: 'Note', value: '' },
+          { key: 'server', type: 'select', label: 'Server', value: 'a', items: [{ value: 'a', label: 'a' }, { value: 'b', label: 'b' }] },
+          { key: 'kind', type: 'pick', label: 'Kind', value: 'x', items: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }] },
+          { key: 'extras', type: 'many', label: 'Extras', values: [], items: [{ value: 'p', label: 'P' }, { value: 'q', label: 'Q' }] },
+        ],
+      },
+      () => undefined,
+      async () => undefined,
+    );
+    deliver({ type: 'render', html: await page.render() });
+    sent.length = 0;
+    const type = (id: string, value: string, event: string) => {
+      const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+      el.value = value;
+      el.dispatchEvent(new Event(event, { bubbles: true }));
+    };
+    type('f-name', 'mine', 'input');
+    type('f-note', 'two\nlines', 'input');
+    type('f-server', 'b', 'change');
+    const radio = document.getElementById('f-kind-y') as HTMLInputElement;
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change', { bubbles: true }));
+    const box = document.getElementById('f-extras-q') as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const m of sent) if (m.type === 'action' && m.action === 'field') page.field(m.arg);
+    expect(page.answers).toEqual({ name: 'mine', note: 'two\nlines', server: 'b', kind: 'y', extras: ['q'] });
+  });
+
   it('closes a menu when an entry is chosen, when the page is clicked elsewhere, and on Escape, and reports the entry', () => {
     deliver({ type: 'render', html: '<details class="menu" id="m" open><summary id="s">More</summary><div><button class="menu-item" data-action="lint" id="item"><span id="itemInner">Lint</span></button><p id="gap">x</p></div></details><p id="away">away</p>' });
     const menu = document.getElementById('m') as HTMLDetailsElement;

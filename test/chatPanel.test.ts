@@ -72,6 +72,15 @@ describe('ChatPanel sign-in', () => {
     await vi.waitFor(() => expect(lastState(panel).identity).toEqual(view));
   });
 
+  it('opens the token setting and the identity doc on the page messages', async () => {
+    withIdentity();
+    const panel = open();
+    panel.webview.receive({ type: 'openTokenSetting' });
+    panel.webview.receive({ type: 'openIdentityDocs' });
+    await vi.waitFor(() => expect(recorded.executed.some((e) => e.id === 'workbench.action.openSettings' && e.args[0] === 'crewforge.tokenServiceAccount')).toBe(true));
+    expect(recorded.opened.at(-1)).toContain('who-is-asking');
+  });
+
   it('signs in on the page message, then shows the person as signed in', async () => {
     const signIn = vi.fn(() => Promise.resolve());
     withIdentity(signIn);
@@ -117,6 +126,15 @@ describe('ChatPanel sign-in', () => {
 });
 
 describe('ChatPanel', () => {
+  it('takes the new name of a renamed crew in its tab and its page', async () => {
+    const panel = open();
+    panel.webview.receive({ type: 'ready' });
+    await vi.waitFor(() => expect(panel.webview.posted.length).toBeGreaterThan(0));
+    ChatPanel.retitleAll((crew) => `${crew.name} renamed`);
+    expect(panel.title).toBe('Ask lab-ops renamed');
+    await vi.waitFor(() => expect(lastState(panel).crewTitle).toBe('lab-ops renamed'));
+  });
+
   it('opens one panel per crew with a nonce-guarded page', () => {
     const panel = open();
     expect(panel.title).toBe('Ask lab-ops');

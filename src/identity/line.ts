@@ -19,6 +19,7 @@ function accountName(who: string, host: string): string {
 export function identityLine(view: IdentityView | undefined): { text: string; signIn: boolean } | undefined {
   if (!view) return undefined;
   if (view.mode === 'blocked') return { text: `No token is sent: ${view.reason}`, signIn: false };
+  if (view.mode === 'kubernetes' && view.serviceAccount) return { text: `Asking as the ServiceAccount ${view.serviceAccount}`, signIn: false };
   if (view.mode === 'kubernetes') return { text: view.user ? `Acting as your kubeconfig user ${view.user}` : 'Acting as your kubeconfig user', signIn: false };
   const host = issuerHost(view.issuerURL);
   if (!view.signedIn) return { text: 'Not signed in', signIn: true };

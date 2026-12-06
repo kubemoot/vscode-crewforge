@@ -47,13 +47,13 @@ describe('memberId', () => {
     const shared = memberId(member({ label: 'x', ref: { kind: 'Model', name: 'x', namespace: 'team-b' } }));
     const gone = memberId(member({ label: 'x', missing: { kind: 'Model', name: 'x', namespace: 'team-c' } }));
     expect(new Set([own, shared, gone]).size).toBe(3);
-    expect(own).toContain('team-a/lab-ops:models:Model:team-a:x');
+    expect(own).toContain('team-a/lab-ops:models:Model:team-a::x');
   });
 
   it('names a leaf without an object by what it is', () => {
-    expect(memberId(member({ label: 't', tool: {} as never }))).toContain(':tool::t');
-    expect(memberId(member({ label: 's', scenario: {} as never }))).toContain(':scenario::s');
-    expect(memberId(member({ label: 'f' }))).toContain(':fact::f');
+    expect(memberId(member({ label: 't', tool: {} as never }))).toContain(':tool:::t');
+    expect(memberId(member({ label: 's', scenario: {} as never }))).toContain(':scenario:::s');
+    expect(memberId(member({ label: 'f' }))).toContain(':fact:::f');
   });
 });
 

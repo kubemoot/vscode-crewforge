@@ -140,7 +140,7 @@ function countLine(view: MemoryView, parsed: ParsedExport): string {
   const shown = filterFacts(parsed.facts, view.filter ?? NO_FILTER).reduce((n, g) => n + g.facts.length, 0);
   const noun = facts === 1 ? 'fact' : 'facts';
   const count = shown === facts ? `${facts} ${noun}` : `${shown} of ${facts} ${noun}`;
-  const detail = `${view.namespace}/${view.crew}, open memory interchange format version ${parsed.manifest.protocolVersion || 'unknown'}, read through context ${view.context}`;
+  const detail = `${view.namespace}/${view.crew}, OMPI memory export (open memory interchange format), version ${parsed.manifest.protocolVersion || 'unknown'}, read through context ${view.context}`;
   const line = [escape(count), `exported ${escape(moment(parsed.manifest.exportedAt) ?? 'at an unknown time')}`].join(META_SEPARATOR);
   return `<p class="muted" title="${escape(detail)}" aria-live="polite">${line}</p>`;
 }

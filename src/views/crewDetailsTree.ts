@@ -41,6 +41,8 @@ export interface MemberView {
   missing?: ObjectRef;
   /** Set on a deployed fitness scenario; it can be run. */
   scenario?: DeployedScenario;
+  /** The object this row is read from when its name alone does not say (the ModelServer a catalog model comes from), part of its id. */
+  from?: string;
   /** Set on a model the catalog offers: a leaf with no object of the crew's own, described as a model. */
   available?: boolean;
   /** Set on a fitness run; it can be paused, resumed, or stopped while it runs. */
@@ -80,7 +82,7 @@ export function availableModels(related: Related[]): MemberView[] {
     .filter((r) => r.kind === 'ModelServer' && r.reason === CATALOG_REASON && r.object)
     .flatMap((r) => catalogOf(r.object as never).map((entry): MemberView => {
       const [name, ...rest] = entry.split(' · ');
-      return { label: name, description: rest.join(' · ') || undefined, status: 'Available', available: true, tooltip: shortLine(`Available model ${name} on ${r.name}: the scheduler may bind this crew's agents to it`), icon: 'chip' };
+      return { label: name, description: rest.join(' · ') || undefined, status: 'Available', available: true, from: r.name, tooltip: shortLine(`Available model ${name} on ${r.name}: the scheduler may bind this crew's agents to it`), icon: 'chip' };
     }));
 }
 
@@ -207,7 +209,7 @@ export function memberId(node: Extract<DetailNode, { kind: 'member' }>): string 
   const { view, crew, scope } = node;
   const what = view.ref?.kind ?? leafKind(view);
   const space = view.ref?.namespace ?? view.missing?.namespace ?? '';
-  return `member:${crew.namespace}/${crew.name}:${scope ?? ''}:${what}:${space}:${view.label}`;
+  return `member:${crew.namespace}/${crew.name}:${scope ?? ''}:${what}:${space}:${view.from ?? ''}:${view.label}`;
 }
 
 export function memberItem(node: Extract<DetailNode, { kind: 'member' }>): vscode.TreeItem {

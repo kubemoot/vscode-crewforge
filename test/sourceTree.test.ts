@@ -231,7 +231,9 @@ describe('SourceTreeProvider', () => {
   it('connects with the settings by default', async () => {
     recorded.settings.set('crewforge.kubeconfig', '/no/such/kubeconfig');
     const tree = new SourceTreeProvider(new SourceService(deps()));
+    expect(tree.hasLoaded).toBe(false);
     const [source] = await tree.getChildren();
+    expect(tree.hasLoaded).toBe(true);
     const [message] = await live(tree, source);
     expect(message.kind).toBe('message');
   });

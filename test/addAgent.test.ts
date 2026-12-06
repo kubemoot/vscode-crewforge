@@ -162,6 +162,9 @@ describe('the Add Agent page', () => {
     expect(ran.at(-1)).toContain('--purpose');
     expect(written).toEqual({});
     expect(agentAddArgs({ ...request, category: '' }, '/w')).not.toContain('--category');
+    expect(agentAddArgs({ ...request, category: '' }, '/w')).toContain('--no-input');
+    expect(agentAddArgs({ ...request, category: '  ' }, '/w')).not.toContain('--category');
+    expect(agentAddArgs(request, '/w')).toEqual(expect.arrayContaining(['--no-input', '--category', 'Observer']));
     expect(await supportsAgentAdd(async () => Promise.reject(new Error('x')))).toBe(false);
   });
 

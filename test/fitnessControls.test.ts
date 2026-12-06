@@ -191,8 +191,9 @@ describe('renderFitnessPage', () => {
     expect(html).toMatch(/data-action="openDashboard" data-arg="s1" title="Open the Kubemoot dashboard/);
     expect(html).toContain('2 gates passed, 0 failed, 0 errored · judge score 43');
     const noUrl = renderFitnessPage(view({ runs: [done], selected: done }));
-    expect(noUrl).toContain('id="why-xlsx">Set crewforge.dashboardUrl to download the XLSX.</span>');
-    expect(noUrl).toContain('id="why-openDashboard">Set crewforge.dashboardUrl to open the Kubemoot dashboard.</span>');
+    expect(noUrl).not.toContain('data-action="xlsx"');
+    expect(noUrl).not.toContain('data-action="openDashboard"');
+    expect(noUrl).not.toContain('crewforge.dashboardUrl');
     const older = suite({ phase: 'Completed' });
     expect(renderFitnessPage(view({ runs: [older], selected: older }))).toContain('records no per-scenario results.');
     const started = suite({ phase: 'Running' });
@@ -261,5 +262,22 @@ describe('gates and judge score on the fitness page', () => {
     const smoke = renderFitnessPage(view(suite({ phase: 'ToolSmokeFailed', conditions: [{ type: 'ToolSmoke', status: 'False', message: '2 tool(s) failed the smoke' }] })));
     expect(smoke).toContain('Failure: 2 tool(s) failed the smoke');
     expect(renderFitnessPage(view(failing))).not.toContain('Failure:');
+  });
+});
+
+describe('the judge outcome from the cluster alone', () => {
+  const run = (judge: object) => ({ kind: 'CrewFitnessSuite', name: 's1', crew: 'demo', phase: 'Completed', createdAt: '2026-09-30T10:00:00Z', assertions: [], scripts: ['a'], scenarios: [{ name: 'a', iterations: 1, passed: 1, failed: 0, errored: 0 }], judge }) as never;
+  const view = (r: never) => ({ crew: 'demo', title: 'demo', namespace: 'ns', runs: [r], selected: r, controls: {} as never, iterations: [] });
+
+  it('explains why zero scenarios were scored, from the unjudged list or from the rule', () => {
+    const none = renderFitnessPage(view(run({ phase: 'Complete', judged: 0, total: 0, zeros: 0, scores: [] })));
+    expect(none).toContain('Judge: done, 0 scenarios scored. No scenario has a judged answer');
+    const why = renderFitnessPage(view(run({ phase: 'Complete', judged: 0, total: 1, zeros: 0, scores: [], unjudged: [{ scenario: 'a', reason: 'too long' }, { scenario: 'b' }] })));
+    expect(why).toContain('It could not score: a (too long); b');
+  });
+
+  it('shows how many answers were scored, gated and flagged next to the reason', () => {
+    const html = renderFitnessPage(view(run({ phase: 'Complete', judged: 1, total: 1, mean: 50, zeros: 0, scores: [{ scenario: 'a', score: 50, reason: 'thin', answers: 3, gated: 1, fabrications: 2 }] })));
+    expect(html).toContain('thin (3 answers scored, 1 gated to 0, 2 flagged as fabricated)');
   });
 });

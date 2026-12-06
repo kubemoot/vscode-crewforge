@@ -27,6 +27,21 @@ describe('who CrewForge acts as', () => {
     expect(sessions.sessionFor).not.toHaveBeenCalled();
   });
 
+  it('says there is no token to check for a certificate kubeconfig at a Moot that lets nobody ask unsigned, and names a ServiceAccount when one is set', async () => {
+    const api = new FakeTransport();
+    const sessions = { sessionFor: vi.fn(), signIn: vi.fn() };
+    const make = (credential: () => Promise<{ serviceAccount?: string; token: boolean }>) => new CrewIdentity(api, sessions, () => 'crewforge', Date.now, undefined, 'admin', credential);
+    expect(await make(async () => ({ token: false })).viewOf({ kind: 'kubernetes' })).toEqual({ mode: 'kubernetes', user: 'admin', noToken: true });
+    expect(await make(async () => ({ token: false })).viewOf({ kind: 'kubernetes', anonymous: true })).toEqual({ mode: 'kubernetes', user: 'admin' });
+    expect(await make(async () => ({ token: true })).viewOf({ kind: 'kubernetes' })).toEqual({ mode: 'kubernetes', user: 'admin' });
+    expect(await make(async () => ({ serviceAccount: 'ns/ci', token: true })).viewOf({ kind: 'kubernetes' })).toEqual({ mode: 'kubernetes', serviceAccount: 'ns/ci' });
+  });
+
+  it('reads allowAnonymous from the Moot', () => {
+    expect(accessOf({ spec: { door: { access: { allowAnonymous: true } } } } as never)).toEqual({ kind: 'kubernetes', anonymous: true });
+    expect(accessOf({ spec: {} } as never)).toEqual({ kind: 'kubernetes' });
+  });
+
   it('is the signed-in account at a door that signs people in, and says so when there is no session', async () => {
     const target = { issuerURL: 'https://idp.test/dex', audience: 'door' };
     expect(await setup(mootWith({})).identity.viewOf({ kind: 'oidc', target })).toEqual({ mode: 'oidc', issuerURL: target.issuerURL, signedIn: true, who: 'alice (idp.test)' });

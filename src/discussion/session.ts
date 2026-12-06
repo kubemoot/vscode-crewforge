@@ -94,17 +94,24 @@ export class ChatSession {
     this.controller = new AbortController();
     this.emit();
 
-    const signal = this.controller.signal;
-    let end: TurnEnd;
+    const { end, reached } = await this.runTurn(question, this.controller.signal);
+    // A question the crew never took (refused at the door, no connection) leaves nothing to keep: a conversation with no answer is not saved.
+    await this.finish(end, startedAt, reached || keepsConversation(c));
+  }
+
+  /** Asks the crew and follows its answer; how the turn ended, and whether the crew took the question. */
+  private async runTurn(question: string, signal: AbortSignal): Promise<{ end: TurnEnd; reached: boolean }> {
+    const c = this.conversation;
+    let reached = false;
     try {
       const crew = this.crew ?? c.crewName;
       const queued = await ask(this.client, c.namespace, crew, question, c.conversationId ?? '', signal);
+      reached = true;
       c.conversationId = queued.conversationId;
-      end = await streamTurn(this.client, c.namespace, crew, queued, (e) => this.onEvent(e), signal, this.timing);
+      return { end: await streamTurn(this.client, c.namespace, crew, queued, (e) => this.onEvent(e), signal, this.timing), reached };
     } catch (err) {
-      end = signal.aborted ? { kind: 'aborted' } : { kind: 'error', message: err instanceof Error ? err.message : String(err) };
+      return { end: signal.aborted ? { kind: 'aborted' } : { kind: 'error', message: err instanceof Error ? err.message : String(err) }, reached };
     }
-    await this.finish(end, startedAt);
   }
 
   private onEvent(e: DiscussionEvent): void {
@@ -116,14 +123,14 @@ export class ChatSession {
     this.emit();
   }
 
-  private async finish(end: TurnEnd, startedAt: number): Promise<void> {
+  private async finish(end: TurnEnd, startedAt: number, keep = true): Promise<void> {
     const c = this.conversation;
     const { synthesis, notice, ended } = endOfTurn(this.turn, end, startedAt);
     if (synthesis) c.messages.push({ role: 'assistant', content: synthesis, agentName: 'Crew', ...ended });
     if (notice) c.messages.push({ role: 'system', content: notice, ...ended });
     // Saved before the turn ends on screen, so the refreshed conversation list includes it.
     try {
-      await this.save(c);
+      if (keep) await this.save(c);
     } catch {
       // A failed save must not lose the answer on screen; the next turn saves again.
     }
@@ -145,14 +152,24 @@ function endOfTurn(turn: TurnState | undefined, end: TurnEnd, startedAt: number)
   const answered = Boolean(synthesis);
   const problems = stopped ? [] : [...agentProblems(turn?.cards ?? []), ...endProblems(end, answered)];
   const ended = { timestamp: now(), durationMs: Date.now() - startedAt, ...(problems.length > 0 ? { problems } : {}), ...turnRecord(turn, !stopped) };
-  return { synthesis, notice: stopped ? STOPPED_NOTICE : noticeFor(end, answered), ended };
+  return { synthesis, notice: stopped ? STOPPED_NOTICE : noticeFor(end, answered, problems), ended };
+}
+
+/** Whether a conversation is worth saving though this turn never reached the crew: it already has an id or an answer. */
+function keepsConversation(c: Conversation): boolean {
+  return Boolean(c.conversationId) || c.messages.some((m) => m.role === 'assistant');
+}
+
+/** A notice with what the crew reported, when it reported anything. */
+function withReported(notice: string, problems: string[]): string {
+  return problems.length ? `${notice} What the crew reported: ${problems.join('; ')}.` : notice;
 }
 
 /** The line shown when a turn ends without a normal answer, or undefined when it has one. */
-export function noticeFor(end: TurnEnd, answered: boolean): string | undefined {
+export function noticeFor(end: TurnEnd, answered: boolean, problems: string[] = []): string | undefined {
   switch (end.kind) {
     case 'done':
-      return answered ? undefined : 'The crew finished without an answer.';
+      return answered ? undefined : withReported('The crew finished without an answer.', problems);
     case 'aborted':
       return answered ? undefined : 'Stopped.';
     default:

@@ -1,4 +1,5 @@
-import { noRelated } from '../src/crew/related';
+import { CATALOG_REASON, noRelated } from '../src/crew/related';
+import { CrewTreeProvider, type CrewNode } from '../src/views/crewTree';
 import { describe, expect, it } from 'vitest';
 import { loadCrewDetails, type CrewDetails } from '../src/crew/details';
 import type { CrewSummary } from '../src/k8s/crews';
@@ -170,5 +171,45 @@ describe('Tools: one group listing MCP servers, each expanding to its tools', ()
     const unreadable = bucketTools(bucket, { unreadable: 'the crew\'s Moot has no MCPGateway' } as never);
     expect(unreadable[0]).toMatchObject({ kind: 'member', view: { label: 'Tool catalog unavailable' } });
     expect(unreadable).toHaveLength(2);
+  });
+});
+
+describe('tree ids never collide', () => {
+  const server = (name: string) => ({ kind: 'ModelServer', name, reason: CATALOG_REASON, object: { metadata: { name }, status: { models: [{ name: 'qwen3:14b', size: 'medium', capabilities: [], present: true }] } } });
+
+  it('gives two ModelServers that serve one model two rows with two ids, and the same row under two crews two ids', async () => {
+    const base = await details();
+    const withModels = { ...base, related: { ...base.related, models: [], policies: [], rag: [], mcp: [], notifications: [], fitness: [], operator: [], ...{ servers: [] } } } as CrewDetails;
+    const twin = { ...withModels, related: { ...withModels.related, models: [server('ollama-laptop'), server('vllm-cpu')] } } as unknown as CrewDetails;
+    const tree = new CrewTreeProvider(() => ({ source: '/k', context: 'lab', client: new FakeCluster() as never }));
+    const modelsOf = (crew: CrewSummary) => ({ kind: 'section', crew, section: 'models', details: twin }) as CrewNode;
+    const other = { ...summary, name: 'other-ops' };
+    const first = await tree.getChildren(modelsOf(summary));
+    const second = await tree.getChildren(modelsOf(other));
+    expect(first.filter((n) => (n as { view: { status?: string } }).view.status === 'Available').map((n) => (n as { view: { label: string } }).view.label)).toEqual(['qwen3:14b', 'qwen3:14b']);
+    const ids = [...first, ...second].map((n) => String(tree.getTreeItem(n).id));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('keeps equal siblings apart by order, leaves the first row its plain id, and tells the same message under two parents apart', async () => {
+    const { markRepeats, pathId, withRepeat } = await import('../src/views/treeIds');
+    const rows = [{ id: 'a' }, { id: 'b' }, { id: 'a' }, { id: 'a' }];
+    markRepeats(rows, (r) => r.id);
+    const ids = rows.map((r) => String(withRepeat({ id: r.id } as never, r).id));
+    expect(ids).toEqual(['a', 'b', 'a#1', 'a#2']);
+    expect(pathId('section:x', 'No fitness runs')).not.toBe(pathId('section:y', 'No fitness runs'));
+    expect(markRepeats([{}], () => undefined)).toHaveLength(1);
+  });
+});
+
+describe('a crew whose scenario ConfigMaps cannot be read', () => {
+  it('says so as a problem and lists no scenarios, and still reads the rest', async () => {
+    const cluster = seedCrew(new FakeCluster());
+    const path = `/api/v1/namespaces/team-a/configmaps?labelSelector=${encodeURIComponent('kubemoot.ai/crew=lab-ops,kubemoot.ai/fitness-kind=scenarios')}`;
+    cluster.failures.set(path, new Error('forbidden'));
+    const details = await loadCrewDetails(cluster, await discoverKinds(cluster), 'team-a', 'lab-ops');
+    expect(details.scenarios).toEqual([]);
+    expect(details.problems.join(' ')).toContain('fitness scenario ConfigMaps: forbidden');
+    expect(details.agents.length).toBeGreaterThan(0);
   });
 });

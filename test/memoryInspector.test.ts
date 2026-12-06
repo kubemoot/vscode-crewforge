@@ -49,9 +49,9 @@ describe('the fact helpers of the memory inspector', () => {
   it('accepts the protocol version it imports, and says what it imports when the version is another or missing', () => {
     expect(protocolProblem('0.6')).toBeUndefined();
     expect(protocolProblem('0.6.1')).toBeUndefined();
-    expect(protocolProblem('0.7')).toBe('The export is in version 0.7 of the open memory interchange format; CrewForge imports version 0.6.');
-    expect(protocolProblem('1.0')).toMatch(/version 1.0 of the open memory/);
-    expect(protocolProblem('')).toMatch(/names no open memory interchange format version/);
+    expect(protocolProblem('0.7')).toBe('The export is in version 0.7 of the memory export format; CrewForge imports version 0.6.');
+    expect(protocolProblem('1.0')).toMatch(/version 1.0 of the memory export format/);
+    expect(protocolProblem('')).toMatch(/names no format version/);
   });
 
   it('summarizes an export by its facts and topics', () => {
@@ -87,6 +87,7 @@ describe('the memory inspector page', () => {
   let moved = false;
   let forms: FormSpec[];
   let formAnswer: (spec: FormSpec) => FormAnswers | undefined;
+  const applied: (string | undefined)[] = [];
 
   const connect = (): MemoryConnection => ({
     context: moved ? 'other' : 'lab',
@@ -106,7 +107,13 @@ describe('the memory inspector page', () => {
     } as never,
   });
   const page = (scope: MemoryScope = 'crew') =>
-    new MemoryDashboard(crew, connect, scope, { mootName: 'lab', askForm: async (spec) => (forms.push(spec), formAnswer(spec)) });
+    new MemoryDashboard(crew, connect, scope, { mootName: 'lab', askForm: async (spec) => {
+        forms.push(spec);
+        const answers = formAnswer(spec);
+        // As the form page does: Save runs apply with the answers, and a problem it answers keeps the form open.
+        if (answers && spec.apply) applied.push(await spec.apply(answers));
+        return answers;
+      } });
   const field = (name: string, value: string) => JSON.stringify({ field: name, value });
 
   beforeEach(() => {
@@ -115,6 +122,7 @@ describe('the memory inspector page', () => {
     changes = [];
     reads = [];
     forms = [];
+    applied.length = 0;
     failure = undefined;
     moved = false;
     allowed = true;
@@ -198,6 +206,7 @@ describe('the memory inspector page', () => {
     expect(forms[0].validate?.({ text: 'Two GPU workers' })).toBe('Change the text first.');
     expect(forms[0].validate?.({ text: 'New' })).toBeUndefined();
     expect(recorded.warnings).toEqual(['Change the fact cluster/gpu of crew demo?']);
+    expect(applied).toEqual([undefined]);
     expect(changes).toEqual([{ scope: 'crew', change: { kind: 'put', mode: 'edit', topic: 'cluster', key: 'gpu', text: 'Three GPU workers' } }]);
     expect(recorded.said.at(-1)).toBe('Changed the fact cluster/gpu of crew demo.');
     await p.render();
@@ -214,6 +223,8 @@ describe('the memory inspector page', () => {
     await new MemoryDashboard(crew, connect).actions.editFact(factArg(facts[1]));
     expect(changes).toEqual([]);
     expect(recorded.warnings).toEqual(['Change the fact cluster/gpu of crew demo?']);
+    // The declined confirmation keeps the form open with its text: the form is told a problem, not that it worked.
+    expect(applied.at(-1)).toMatch(/Nothing was changed/);
   });
 
   it('deletes a fact only after a confirmation that names the crew, and says a refusal in plain words', async () => {
@@ -332,7 +343,7 @@ describe('the memory inspector page', () => {
       recorded.warningAnswers.push('Import');
       await page().actions.importZip();
       expect(recorded.warnings).toEqual(['Import mem.zip into crew demo?']);
-      expect(recorded.warningDetails[0]).toContain('3 facts in t1 (2), t2 (1). open memory interchange format version 0.6.');
+      expect(recorded.warningDetails[0]).toContain('3 facts in t1 (2), t2 (1). Memory export version 0.6.');
       expect(changes).toHaveLength(1);
       expect(changes[0].scope).toBe('crew');
       expect(changes[0].change).toMatchObject({ kind: 'import', dryRun: false });
@@ -372,9 +383,9 @@ describe('the memory inspector page', () => {
       pick(path.join(dir, 'missing.zip'));
       await p.actions.importZip();
       expect(recorded.errors).toEqual([
-        expect.stringMatching(/^CrewForge: other\.zip is not a memory export in the open memory interchange format: .*manifest\.json/),
-        'CrewForge: new.zip: The export is in version 0.7 of the open memory interchange format; CrewForge imports version 0.6.',
-        expect.stringMatching(/^CrewForge: plain\.zip is not a memory export in the open memory interchange format: .*not a zip/),
+        expect.stringMatching(/^CrewForge: other\.zip is not a memory export: .*manifest\.json/),
+        'CrewForge: new.zip: The export is in version 0.7 of the memory export format; CrewForge imports version 0.6.',
+        expect.stringMatching(/^CrewForge: plain\.zip is not a memory export: .*not a zip/),
         expect.stringMatching(/^CrewForge: missing\.zip could not be read/),
       ]);
       expect(changes).toEqual([]);

@@ -114,11 +114,8 @@ export class TokenSource {
   }
 
   /** A kubeconfig's bearer token only: basic-auth credentials are never forwarded to a gateway. */
-  private async fromKubeconfig(): Promise<string | undefined> {
-    const options: https.RequestOptions = { headers: {} };
-    await this.config.applyToHTTPSOptions(options);
-    const header = (options.headers as Record<string, unknown> | undefined)?.Authorization;
-    return typeof header === 'string' && /^Bearer\s+\S/.test(header) ? header : undefined;
+  private fromKubeconfig(): Promise<string | undefined> {
+    return kubeconfigBearer(this.config);
   }
 
   private async mint(): Promise<string> {
@@ -216,7 +213,15 @@ function unauthorizedMessage(where: GatewayContext): string {
   if (where.sentToken) {
     return `${doorName(where)} did not accept your Kubernetes token. It may have expired; get a fresh kubeconfig. A kubeconfig token cannot carry an audience, so for a crew that sets tokenAudiences use the crewforge.tokenServiceAccount setting.`;
   }
-  return `The crew ${where.crew} requires a Kubernetes token, and your kubeconfig has none (it signs in with a client certificate). Set the crewforge.tokenServiceAccount setting to NAMESPACE/NAME of a ServiceAccount you may create tokens for.`;
+  return `The crew ${where.crew} requires a Kubernetes token, and your kubeconfig has none (it signs in with a client certificate). Either the Moot gets an identity provider (people then sign in), or set the crewforge.tokenServiceAccount setting to NAMESPACE/NAME of a ServiceAccount you may create tokens for.`;
+}
+
+/** The `Authorization` header a kubeconfig sends when it holds a bearer token; undefined for a certificate or basic-auth kubeconfig. */
+export async function kubeconfigBearer(config: Pick<KubeConfig, 'applyToHTTPSOptions'>): Promise<string | undefined> {
+  const options: https.RequestOptions = { headers: {} };
+  await config.applyToHTTPSOptions(options);
+  const header = (options.headers as Record<string, unknown> | undefined)?.Authorization;
+  return typeof header === 'string' && /^Bearer\s+\S/.test(header) ? header : undefined;
 }
 
 /** What opens the pieces of a gateway connection; a test replaces them. */

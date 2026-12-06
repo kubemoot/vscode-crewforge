@@ -19,6 +19,7 @@ describe('the identity line', () => {
   it('says the kubeconfig user at a door that takes Kubernetes tokens', () => {
     expect(identityLine({ mode: 'kubernetes', user: 'kube-admin' })).toEqual({ text: 'Acting as your kubeconfig user kube-admin', signIn: false });
     expect(identityLine({ mode: 'kubernetes' })?.text).toBe('Acting as your kubeconfig user');
+    expect(identityLine({ mode: 'kubernetes', serviceAccount: 'ns/ci' })?.text).toBe('Asking as the ServiceAccount ns/ci');
   });
 
   it('says why no token is sent when CrewForge cannot use the Moot sign-in, and has no line before it is read', () => {
