@@ -173,7 +173,8 @@ function statusNote(v: FitnessView, r: FitnessRun): string {
 export function judgeText(r: FitnessRun): string {
   const j = r.judge;
   if (r.phase === 'Cancelled' || j?.phase === 'Skipped') return 'skipped, since the suite was cancelled';
-  if (isRunning(r) || j?.phase === 'Pending') return 'waits for the suite to finish';
+  if (isRunning(r)) return 'waits for the suite to finish';
+  if (j?.phase === 'Pending') return 'not judged: the suite finished without the judge starting';
   return j ? judgeProgress(j, r.scripts?.length ?? 0) : "not recorded in the suite's status";
 }
 

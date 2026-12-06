@@ -192,6 +192,8 @@ describe('Available models under Models', () => {
     expect(unready.map((r) => [r.label, r.status])).toEqual([['qwen3:32b', 'No ready server has it']]);
     expect(unready[0].tooltip).toContain('none ready');
     expect(availableModels([on('vllm-rig0', false, true), on('vllm-cpu', true, false)])[0].status).toBe('No ready server has it');
+    expect(availableModels([on('vllm-rig0', false, true)])[0]).toMatchObject({ available: false, catalogModel: true });
+    expect((await import('../src/views/crewDetailsTree')).leafKind(availableModels([on('vllm-rig0', false, true)])[0])).toBe('model');
     expect(availableModels([on('vllm-rig0', false, true), on('ollama-laptop', true, true)])[0].status).toBe('Available');
   });
 });

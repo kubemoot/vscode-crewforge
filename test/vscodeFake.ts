@@ -222,6 +222,8 @@ export const recorded = {
   /** The placeholder of each quick pick shown, in order. */
   quickPickPlaceholders: [] as (string | undefined)[],
   saveDialog: undefined as Uri | undefined,
+  /** A command id whose execution rejects. */
+  commandFails: undefined as string | undefined,
   openDialog: undefined as Uri[] | undefined,
   configListeners: [] as Listener<{ affectsConfiguration: (s: string) => boolean }>[],
   sessionRequests: [] as { id: string; scopes: readonly string[]; options?: unknown }[],
@@ -304,6 +306,7 @@ export function resetFake(): void {
   recorded.quickPicks = [];
   recorded.quickPickPlaceholders = [];
   recorded.saveDialog = undefined;
+  recorded.commandFails = undefined;
   recorded.openDialog = undefined;
   recorded.configListeners = [];
   recorded.sessionRequests = [];
@@ -655,6 +658,7 @@ export const commands = {
   executeCommand(id: string, ...args: unknown[]) {
     if (id === 'setContext') recorded.contexts.set(args[0] as string, args[1]);
     else recorded.executed.push({ id, args });
+    if (id === recorded.commandFails) return Promise.reject(new Error(`${id} failed`));
     return Promise.resolve(undefined);
   },
 };

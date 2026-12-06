@@ -227,7 +227,7 @@ describe('renderFitnessPage', () => {
     expect(judgeText(suite({ phase: 'Cancelled' }))).toBe('skipped, since the suite was cancelled');
     expect(judgeText(judged({ phase: 'Skipped' }))).toBe('skipped, since the suite was cancelled');
     expect(judgeText(suite({ phase: 'Running' }))).toBe('waits for the suite to finish');
-    expect(judgeText(judged({ phase: 'Pending' }))).toBe('waits for the suite to finish');
+    expect(judgeText(judged({ phase: 'Pending' }))).toBe('not judged: the suite finished without the judge starting');
     expect(judgeText(suite({ phase: 'Completed' }))).toBe("not recorded in the suite's status");
     expect(judgeText(judged({ judged: 1, total: 3, mean: 70 }))).toBe('judging, 1 of 3 scenarios scored, mean 70');
     expect(judgeText(judged({ judged: 1 }))).toBe('judging, 1 of 2 scenarios scored');

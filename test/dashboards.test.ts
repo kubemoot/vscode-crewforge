@@ -324,6 +324,30 @@ describe('the fitness dashboard', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('says why a report could not be written, a single run has no report, and secrets stay out of the errors', async () => {
+    cluster.add(suite('s-done', { phase: 'Completed', passed: 1, scenarios: [{ name: 'a', iterations: 1, passed: 1 }] }));
+    const dashboards = new Dashboards(parts);
+    dashboards.openFitness({ kind: 'fitness', entry, deployment: { namespace: NS, crew: liveCrew(), channel: 'helm', linked: true } });
+    const [panel] = recorded.panels;
+    await body(panel);
+    const bin = cluster as unknown as { requestBinary: unknown };
+    bin.requestBinary = async () => ({ status: 200, body: Buffer.from('x') });
+    const missing = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-report-')), 'no-such-dir', 'r.xlsx');
+    recorded.saveDialog = { fsPath: missing, toString: () => missing } as never;
+    await press(panel, 'report', 's-done');
+    expect(recorded.errors.at(-1)).toContain('Could not save the report of s-done');
+    expect(recorded.said.some((s) => s.includes('Saved the report'))).toBe(false);
+    bin.requestBinary = async () => {
+      throw new Error('refused with Bearer abc.def');
+    };
+    await press(panel, 'report', 's-done');
+    expect(recorded.errors.at(-1)).not.toContain('abc.def');
+    cluster.add({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'CrewFitness', metadata: { name: 'single', namespace: NS, creationTimestamp: '2026-09-30T10:00:00Z' }, spec: { crewRef: 'demo' }, status: { phase: 'Passed' } } as Manifest);
+    const errors = recorded.errors.length;
+    await press(panel, 'report', 'single');
+    expect(recorded.errors).toHaveLength(errors);
+  });
+
   it('says in words why a report cannot be saved: no reports API, no access, any other refusal, or no download support', async () => {
     cluster.add(suite('s-done', { phase: 'Completed', passed: 1, scenarios: [{ name: 'a', iterations: 1, passed: 1 }] }));
     const dashboards = new Dashboards(parts);

@@ -130,12 +130,12 @@ export function isRunning(run: FitnessRun): boolean {
 }
 
 /**
- * Whether a finished suite's judge is still at work, by the suite's own status: the page follows this state and leaves
+ * Whether a finished suite's judge is still at work, by the suite's own status (the operator sets Pending only while the suite runs, so a finished suite with Pending is not being judged and is not polled for): the page follows this state and leaves
  * "judging" when the judge says it is done, with no Refresh. A cancelled suite is never judged.
  */
 export function isJudging(run: FitnessRun): boolean {
   if (run.kind !== 'CrewFitnessSuite' || isRunning(run) || run.phase === 'Cancelled') return false;
-  return run.judge?.phase === 'Judging' || run.judge?.phase === 'Pending';
+  return run.judge?.phase === 'Judging';
 }
 
 /** Condition type that carries a suite's tool smoke result. */

@@ -13,6 +13,13 @@ describe('Open Settings from Ask', () => {
     expect(recorded.executed.map((e) => [e.id, e.args[0]])).toEqual([['workbench.action.openSettings', '@id:crewforge.tokenServiceAccount']]);
   });
 
+  it('still searches the setting when the Remote tab cannot be opened', async () => {
+    (env as { remoteName?: string }).remoteName = 'wsl';
+    recorded.commandFails = 'workbench.action.openRemoteSettings';
+    await openTokenSetting();
+    expect(recorded.executed.map((e) => e.id)).toEqual(['workbench.action.openRemoteSettings', 'workbench.action.openSettings']);
+  });
+
   it('opens the Remote tab first on a remote host, where a machine-scoped setting is edited, then searches on it', async () => {
     (env as { remoteName?: string }).remoteName = 'wsl';
     await openTokenSetting();
