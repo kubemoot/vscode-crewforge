@@ -471,6 +471,13 @@ describe('the inner loop in the extension', () => {
     expect(recorded.errors).toEqual([]);
   });
 
+  it('refreshes the open pages after Rename Crew ends', async () => {
+    const spy = vi.spyOn(PagePanel, 'refreshAll');
+    await run('crewforge.renameCrew');
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it('opens text as a read-only document, and ignores a call without text', async () => {
     await run('crewforge.openText', { path: '/a/b.md', text: 'hello', language: 'markdown' });
     expect(recorded.shownDocuments).toEqual(['crewforge-live:/a/b.md (markdown)']);
@@ -747,3 +754,4 @@ describe('the Logs button of a Runtime tab', () => {
     for (const bad of [undefined, 'not json', '{"namespace":1}', 'null', JSON.stringify({ namespace: 'n', pod: 'p' })]) expect(podLogsTarget(bad)).toBeUndefined();
   });
 });
+

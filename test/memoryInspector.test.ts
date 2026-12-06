@@ -471,3 +471,19 @@ describe('the memory inspector page', () => {
   });
 
 });
+
+describe('memory page extras', () => {
+  it('names the Moot in the Refresh tooltip of a Moot, and clears the filters when none match', async () => {
+    const { renderMemoryPage } = await import('../src/dashboard/memoryPage');
+    const parsed = { manifest: { protocolVersion: '0.6', exportedAt: '', skipped: 0 }, facts: [{ topic: 't', key: 'k', value: 'v', learnedBy: 'a', learnedAt: '', thread: '' }] } as never;
+    const base = { crew: 'demo', title: 'demo', namespace: 'n', context: 'lab', parsed };
+    expect(renderMemoryPage({ ...base, scope: 'moot' })).toContain('Read the Moot memory again');
+    expect(renderMemoryPage({ ...base, scope: 'crew' })).toContain('Read the crew memory again');
+    const none = renderMemoryPage({ ...base, filter: { search: 'zzz', topic: '', agent: '' } });
+    expect(none).toContain('data-action="clearFilters"');
+    const p = new MemoryDashboard({ name: 'demo', namespace: 'crew-demo', ready: true, phase: 'Ready' } as never, () => { throw new Error('unused'); });
+    await p.actions.field(JSON.stringify({ field: 'search', value: 'zzz' }));
+    await p.actions.clearFilters();
+    expect((p as never as { filter: unknown }).filter).toEqual({ search: '', topic: '', agent: '' });
+  });
+});

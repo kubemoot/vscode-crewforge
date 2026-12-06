@@ -131,6 +131,9 @@ export class MemoryDashboard implements PageModel {
       this.stale = true;
     },
     field: async (arg) => this.typed(arg),
+    clearFilters: async () => {
+      this.filter = { search: '', topic: '', agent: '' };
+    },
     topic: async (arg) => {
       this.filter = { ...this.filter, topic: arg ?? '' };
     },

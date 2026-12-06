@@ -30,8 +30,10 @@ export function groupByNamespace(crews: CrewSummary[], moots: MootSummary[] = []
     list.push(crew);
     groups.set(crew.namespace, list);
   }
-  for (const moot of moots) if (!groups.has(moot.namespace)) groups.set(moot.namespace, []);
-  const byNamespace = new Map(moots.map((m) => [m.namespace, m]));
+  // A Moot with no namespace yet stands under its own name, as Starting.
+  const keyOf = (m: MootSummary): string => m.namespace || m.name;
+  for (const moot of moots) if (!groups.has(keyOf(moot))) groups.set(keyOf(moot), []);
+  const byNamespace = new Map(moots.map((m) => [keyOf(m), m]));
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([namespace, list]) => ({ namespace, crews: [...list].sort(byTitle), ...(byNamespace.has(namespace) ? { moot: byNamespace.get(namespace) } : {}) }));
@@ -79,7 +81,9 @@ export function finishRow(item: vscode.TreeItem, kind?: string): vscode.TreeItem
   const status = typeof item.description === 'string' ? item.description : '';
   const after = status ? `: ${status}` : '';
   if (kind) item.tooltip = shortLine(`${name} (${kind})${after}`);
-  item.accessibilityInformation = { label: status ? `${name}, ${status}` : name };
+  // A Moot and a crew can share a name and a status; the screen reader label says which one the row is.
+  const named = kind === 'Moot' || kind === 'Crew' ? `${kind} ${name}` : name;
+  item.accessibilityInformation = { label: status ? `${named}, ${status}` : named };
   return item;
 }
 

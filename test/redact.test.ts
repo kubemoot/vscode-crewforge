@@ -35,3 +35,11 @@ describe('mootNameProblem', () => {
     expect(mootNameProblem('')).toBeDefined();
   });
 });
+
+describe('plainServerText', () => {
+  it('turns the raw plain-HTTP-to-HTTPS answer into a sentence, and redacts what it keeps', async () => {
+    const { plainServerText } = await import('../src/redact');
+    expect(plainServerText('400: Client sent an HTTP request to an HTTPS server.')).toBe('The address is a service that speaks HTTPS, but the request went over plain HTTP. Use its https address.');
+    expect(plainServerText('fine')).toBe('fine');
+  });
+});

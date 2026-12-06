@@ -34,6 +34,20 @@ const CHANNEL_CLI: Record<Channel, string> = {
   flux: 'commit and push',
 };
 
+/** The objects of a bundle deployment that differ from its source, as keys; none for a chart, which Helm applies whole. */
+function changedOnly(node: Extract<SourceNode, { kind: 'deployment' }>): Set<string> | undefined {
+  if (node.deployment.channel !== 'bundle' || !node.drift) return undefined;
+  return new Set(node.drift.filter((d) => d.state === 'changed' || d.state === 'missing').map((d) => keyOf(d.kind, d.name)));
+}
+
+/** What a Redeploy says when it ends: the crew, the Moot, the way it went and how much changed. */
+export function redeployOutcome(deployment: Pick<Deployment, 'channel' | 'namespace' | 'crew'>, changed?: number): string {
+  const how = deployment.channel === 'helm' ? 'Helm' : 'plain manifests';
+  const noun = changed === 1 ? 'object' : 'objects';
+  const objects = changed === undefined ? '' : ` (${changed} changed ${noun})`;
+  return `Redeployed ${deployment.crew.name} in ${deployment.namespace} through ${how}${objects}. The operator reconciles it now.`;
+}
+
 /** Deploy, update, remove, and apply-one-resource, from the Crew Sources view. */
 export class DeployCommands {
   constructor(
@@ -66,13 +80,13 @@ export class DeployCommands {
     const { entry, deployment } = node;
     if (deployment.channel === 'flux') return gitOpsGuidance(deployment);
     if (!deployment.linked && !(await confirm([notLinked(deployment)], 'Update anyway'))) return;
-    const only = deployment.channel === 'bundle' && node.drift ? new Set(node.drift.filter((d) => d.state === 'changed' || d.state === 'missing').map((d) => keyOf(d.kind, d.name))) : undefined;
+    const only = changedOnly(node);
     if (only?.size === 0) {
       said(`${deployment.crew.name} in ${deployment.namespace} already matches its source.`);
       return;
     }
     const identity = await identify(entry.source, this.deps.exec);
-    await this.run(this.connectTo(), { entry, identity, namespace: deployment.namespace, channel: deployment.channel, release: deployment.release, only });
+    await this.apply(this.connectTo(), { entry, identity, namespace: deployment.namespace, channel: deployment.channel, release: deployment.release, only }, true, redeployOutcome(deployment, only?.size));
   }
 
   /** Applies one changed or missing object of a bundle deployment. */
@@ -162,12 +176,12 @@ export class DeployCommands {
    * `announce` it says when the tool is done; the inner loop, which waits for the crew to
    * be ready, says so itself.
    */
-  async apply(connection: Connection, request: DeployRequest, announce: boolean): Promise<void> {
+  async apply(connection: Connection, request: DeployRequest, announce: boolean, outcome?: string): Promise<void> {
     const what = `${request.only ? 'Applying changes to' : 'Deploying'} ${request.entry.crewName ?? request.entry.source.label} in ${request.namespace} via ${request.channel}`;
-    await this.withLog(what, (say) => this.deployer(connection).deploy(request, say), announce);
+    await this.withLog(what, (say) => this.deployer(connection).deploy(request, say), announce, outcome);
   }
 
-  private async withLog(title: string, action: (say: (text: string) => void) => Promise<string>, announce = true): Promise<void> {
+  private async withLog(title: string, action: (say: (text: string) => void) => Promise<string>, announce = true, outcome?: string): Promise<void> {
     this.output.appendLine(`> ${title}`);
     try {
       const text = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, (progress) =>
@@ -177,7 +191,7 @@ export class DeployCommands {
         }),
       );
       if (text) this.output.appendLine(text);
-      if (announce) said(`${title}: done. The operator reconciles it now.`);
+      if (announce) said(outcome ?? `${title}: done. The operator reconciles it now.`);
     } catch (err) {
       this.output.appendLine(errorText(err));
       this.output.show(true);

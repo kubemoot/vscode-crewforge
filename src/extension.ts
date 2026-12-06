@@ -191,7 +191,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     refresh: () => tree.refresh(),
   });
   const moots = new MootCommands({ connection: () => tree.connection ?? connect(), exec: execProgram, yamlFormat,
-    refresh: () => tree.refresh(),
+    // Crew Sources shows where each crew is deployed, so a created or deleted Moot refreshes it too.
+    refresh: () => {
+      tree.refresh();
+      sources.refresh();
+    },
     crewsIn: (namespace) => tree.known.filter((c) => c.namespace === namespace),
     openForm: (cluster, create) => {
       const key = 'new-moot';
@@ -525,7 +529,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     vscode.commands.registerCommand('crewforge.followRollout', either((crew) => live.followRollout(crew), (node) => followRolloutCommand(node, () => sources.refresh()))),
     vscode.commands.registerCommand('crewforge.removeDeployment', either((crew) => live.remove(crew), (node) => actions.undeploy(node))),
     vscode.commands.registerCommand('crewforge.deleteSource', (node?: SourceNode) => guard(() => actions.deleteSource(node))),
-    vscode.commands.registerCommand('crewforge.renameCrew', (node?: SourceNode) => guard(() => actions.rename(node))),
+    vscode.commands.registerCommand('crewforge.renameCrew', (node?: SourceNode) => guard(async () => {
+        await actions.rename(node);
+        // Open crew pages show the name they read before the rename.
+        PagePanel.refreshAll();
+      })),
     vscode.workspace.registerTextDocumentContentProvider(LIVE_SCHEME, liveDocuments),
     vscode.commands.registerCommand('crewforge.showLiveYaml', (target?: YamlTarget) => guard(() => yaml.showLive(target))),
     vscode.commands.registerCommand('crewforge.showCrewBundleYaml', (node?: CrewNode) => guard(() => showCrewBundleYaml(liveDocuments, node))),

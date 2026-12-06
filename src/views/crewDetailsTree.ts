@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { agentLine, agentTooltip, lines, missingPromptTooltip, promptLine, promptTooltip, usersText } from '../crew/describe';
 import type { AgentInfo, CrewDetails, McpServerInfo, PromptModuleInfo, SkillInfo, ToolInfo } from '../crew/details';
 import { shortName } from '../crew/displayName';
-import { COUNTS, emptyLine, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
+import { emptyLine, hasRows, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
 import { catalogOf, factsOf } from '../crew/kindFacts';
 import { CATALOG_REASON, type Related } from '../crew/related';
 import { parameters, toolOrigin, type ToolCatalog } from '../crew/toolCatalog';
@@ -55,7 +55,7 @@ export type DetailNode =
 
 /** The groups under a crew, in order; a group with nothing in it is left out (the crew's page says how many each holds), unless its empty line says something, as Models does for the cluster's catalog. */
 export function sectionsOf(crew: CrewSummary, details: CrewDetails): DetailNode[] {
-  return LIVE_ORDER.filter((section) => COUNTS[section](details) > 0 || GROUPS[section].empty !== undefined).map((section): DetailNode => ({ kind: 'section', crew, section, details }));
+  return LIVE_ORDER.filter((section) => hasRows(section, details) || GROUPS[section].empty !== undefined).map((section): DetailNode => ({ kind: 'section', crew, section, details }));
 }
 
 const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: ToolCatalog) => MemberView[]> = {
@@ -148,7 +148,7 @@ function sectionSummary(section: Section, d: CrewDetails): string | undefined {
 export function sectionItem(node: Extract<DetailNode, { kind: 'section' }>): vscode.TreeItem {
   const info = GROUPS[node.section];
   const { label, icon, rule } = info;
-  const empty = COUNTS[node.section](node.details) === 0;
+  const empty = !hasRows(node.section, node.details);
   const item = new vscode.TreeItem(label, empty ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Collapsed);
   item.id = `section:${node.crew.namespace}/${node.crew.name}:${node.section}`;
   item.description = empty ? emptyLine(info) : sectionSummary(node.section, node.details);
