@@ -36,3 +36,20 @@ describe('plain words in the Moot and scheduling forms', () => {
     expect(spec.fields.find((f) => f.key === 'preferFaster')).toMatchObject({ label: 'Prefer faster models' });
   });
 });
+
+describe('the Moot form while it works, and the clear panel of one fact', () => {
+  it('shows no reason while creating, and ignores a field report that is not JSON', async () => {
+    const { NewMootPage } = await import('../src/moot/newMootPage');
+    const page = new NewMootPage('lab', async () => ({}), async () => undefined);
+    page.field(undefined);
+    page.busy = true;
+    expect(await page.render()).not.toContain('class="reason"');
+  });
+
+  it('says "1 fact" in the clear panel of a memory with one fact', async () => {
+    const { renderMemoryPage } = await import('../src/dashboard/memoryPage');
+    const parsed = { manifest: { protocolVersion: '', exportedAt: '', skipped: 0 }, facts: [{ topic: 't', key: 'k', value: 'v', agent: '', timestamp: '', thread: '' }] } as never;
+    const html = renderMemoryPage({ crew: 'demo', title: 'demo', namespace: 'n', context: 'lab', parsed, clearing: { name: 'demo', typed: '' } });
+    expect(html).toContain('deletes all 1 fact and');
+  });
+});

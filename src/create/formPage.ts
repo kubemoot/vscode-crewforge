@@ -99,15 +99,17 @@ export class FormPage implements PageModel {
     return `<div class="form">${heading('h1', escape(this.spec.title), undefined)}${intro}${fields}${error}${submit}</div>`;
   }
 
+  private areaControl(f: FormField, hint: string, autofocus: boolean): string {
+    const value = String(this.answers[f.key]);
+    const problem = value.trim() === '' ? undefined : this.problemOf(f);
+    const shown = problem ? `<p class="problem" id="f-${f.key}-problem" role="alert">${escape(problem)}</p>` : '';
+    const area = `<textarea id="f-${f.key}" rows="6" data-field="${escape(f.key)}" aria-describedby="f-${f.key}-hint"${problem ? ' aria-invalid="true"' : ''}${autofocus ? ' data-autofocus' : ''}>${escape(value)}</textarea>`;
+    return `<div class="field"><label for="f-${f.key}">${escape(f.label)}</label>${area}${shown}<p class="muted" id="f-${f.key}-hint">${hint}</p></div>`;
+  }
+
   private control(f: FormField, autofocus: boolean): string {
     const hint = f.hint ? escape(f.hint) : '';
-    if (f.type === 'area') {
-      const value = String(this.answers[f.key]);
-      const problem = value.trim() === '' ? undefined : this.problemOf(f);
-      const shown = problem ? `<p class="problem" id="f-${f.key}-problem" role="alert">${escape(problem)}</p>` : '';
-      const area = `<textarea id="f-${f.key}" rows="6" data-field="${escape(f.key)}" aria-describedby="f-${f.key}-hint"${problem ? ' aria-invalid="true"' : ''}${autofocus ? ' data-autofocus' : ''}>${escape(value)}</textarea>`;
-      return `<div class="field"><label for="f-${f.key}">${escape(f.label)}</label>${area}${shown}<p class="muted" id="f-${f.key}-hint">${hint}</p></div>`;
-    }
+    if (f.type === 'area') return this.areaControl(f, hint, autofocus);
     if (f.type === 'text') {
       const value = String(this.answers[f.key]);
       const problem = value.trim() === '' ? undefined : this.problemOf(f);

@@ -136,3 +136,12 @@ describe('one problem, said once', () => {
     expect(html).toContain('Fix the problem above.');
   });
 });
+
+describe('defaults of a form field', () => {
+  it('starts a dropdown on its first item and a tick list on none, and a tick list with no hint has no note', async () => {
+    const spec = { title: 'T', submit: 'Go', fields: [{ key: 's', type: 'select' as const, label: 'S', items: [{ value: 'x', label: 'x' }, { value: 'y', label: 'y' }] }, { key: 'm', type: 'many' as const, label: 'M', items: [{ value: 'p', label: 'p' }] }] };
+    const page = new FormPage(spec, () => undefined, async () => undefined);
+    expect(page.answers).toEqual({ s: 'x', m: [] });
+    expect(await page.render()).not.toContain('<p class="muted"></p>');
+  });
+});

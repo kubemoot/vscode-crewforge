@@ -401,15 +401,30 @@ function addForm(state: FormState): string {
 
 /** The whole page, from its state. Every value is escaped. */
 export function renderForm(state: FormState, blocked: string | undefined, chosen: number): string {
+  const body = state.mode === 'create' ? createForm(state) : addForm(state);
+  return `<div class="form">${formHead(state)}${body}${formError(state)}${formBar(primaryOf(state, blocked, chosen))}</div>`;
+}
+
+/** The error under the form, with the ways out its cause offers; none while a step runs. */
+function formError(state: FormState): string {
+  if (!state.error || state.busy) return '';
   const releases = state.kmctlError ? ' <button type="button" class="link" data-action="openReleases">Open Releases</button>' : '';
   const output = state.hasOutput ? ' <button type="button" class="link" data-action="showOutput">Show Output</button>' : '';
-  const error = state.error && !state.busy ? `<p class="error" role="alert">${escape(state.error)}${releases}${output}</p>` : '';
-  const body = state.mode === 'create' ? createForm(state) : addForm(state);
+  return `<p class="error" role="alert">${escape(state.error)}${releases}${output}</p>`;
+}
+
+/** The primary button of the mode: Create, or Add with the count of ticked crews, off with its reason. */
+function primaryOf(state: FormState, blocked: string | undefined, chosen: number): ButtonSpec {
+  if (state.mode === 'create') return { action: 'create', label: 'Create', title: 'Scaffold the crew and open it', disabled: blocked && !state.busy ? blocked : undefined };
   const why = state.found ? 'Tick a crew to add.' : 'Search a folder first.';
-  const primary: ButtonSpec = state.mode === 'create'
-    ? { action: 'create', label: 'Create', title: 'Scaffold the crew and open it', disabled: blocked && !state.busy ? blocked : undefined }
-    : { action: 'add', label: addLabel(chosen), title: 'List the ticked crews in Crew Sources', disabled: chosen === 0 ? why : undefined };
+  return { action: 'add', label: addLabel(chosen), title: 'List the ticked crews in Crew Sources', disabled: chosen === 0 ? why : undefined };
+}
+
+/** The heading: Add Crew with its two choices, or, on a Moot, the one thing the form does there. */
+function formHead(state: FormState): string {
   const moot = state.moot;
-  const head = moot ? `${heading('h1', `New crew in Moot ${escape(moot.name)}`, undefined)}<p>The crew is made in a folder you choose, then deployed to the Moot ${escape(moot.name)}.</p>` : `${heading('h1', 'Add Crew', undefined)}${modeChoices(state.mode)}`;
-  return `<div class="form">${head}${body}${error}${formBar(primary)}</div>`;
+  if (!moot) return `${heading('h1', 'Add Crew', undefined)}${modeChoices(state.mode)}`;
+  const name = escape(moot.name);
+  const title = heading('h1', 'New crew in Moot ' + name, undefined);
+  return title + '<p>The crew is made in a folder you choose, then deployed to the Moot ' + name + '.</p>';
 }

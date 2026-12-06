@@ -223,6 +223,7 @@ describe('the questions of Add <Kind>', () => {
     expect(questionsForm('x', DEFINITIONS.RAGSource.questions, known).fields.find((f) => f.key === 'embeddingModel')).toMatchObject({ type: 'select' });
     expect(questionsForm('x', DEFINITIONS.CrewSchedulingPolicy.questions, known).fields.find((f) => f.key === 'archetype')).toMatchObject({ type: 'select', items: expect.arrayContaining([{ value: 'standard', label: 'standard' }]) });
     expect(questionsForm('x', DEFINITIONS.Model.questions, { crew: 'lab', objects: [] }).fields.find((f) => f.key === 'server')).toMatchObject({ type: 'text' });
+    expect(questionsForm('x', DEFINITIONS.EmbeddingModel.questions, known).fields.find((f) => f.key === 'server')).toMatchObject({ type: 'select', value: 'gpu' });
   });
 });
 
@@ -321,6 +322,12 @@ describe('Add <Kind> and Remove from Source', () => {
     expect(specs[0].fields.find((f) => f.key === 'server')).toMatchObject({ type: 'select' });
     await new SourceDefinitions({ ...deps(), askForm: ask, clusterNames: async () => Promise.reject(new Error('down')) }).add('Model', section(entryAt(root)));
     expect(specs[1].fields.find((f) => f.key === 'server')).toMatchObject({ type: 'text' });
+  });
+
+  it('says why a second scheduling policy is refused when its answers are given up front', async () => {
+    located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab' }), line: 0 });
+    expect(await definitions().add('CrewSchedulingPolicy', section(entryAt(root)), { name: 'second', archetype: 'standard' })).toBeUndefined();
+    expect(recorded.errors.at(-1)).toMatch(/already declares CrewSchedulingPolicy lab-scheduling/);
   });
 
   it('refuses a kind the source cannot take, a file that exists, and does nothing when cancelled or without a crew', async () => {

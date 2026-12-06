@@ -44,7 +44,8 @@ export class NewMootPage implements PageModel {
     const field = `<div class="field"><label for="f-name">Name</label><input type="text" id="f-name" data-field="name" value="${escape(this.name)}" aria-describedby="f-name-rules" autocomplete="off" spellcheck="false" data-autofocus${invalid}>${shown}<p class="muted" id="f-name-rules">${rules}</p></div>`;
     const blocked = this.blocked;
     const title = `New Moot in ${this.context}`;
-    const make = formBar({ action: 'make', label: 'Create', title: '', disabled: blocked && !this.busy ? (problem ? 'Fix the name above.' : blocked) : undefined });
+    const reason = problem ? 'Fix the name above.' : blocked;
+    const make = formBar({ action: 'make', label: 'Create', title: '', disabled: this.busy ? undefined : reason });
     const error = this.error ? `<p class="error" role="alert">${escape(this.error)}</p>` : '';
     return `<div class="form">${heading('h1', escape(title), undefined)}<p>A Moot is a shared space in the cluster where crews run and keep their memory.</p>${field}${error}${make}</div>`;
   }

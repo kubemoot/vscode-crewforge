@@ -79,8 +79,14 @@ export function editMootSpec(name: string, context: string, now: MootEdits): For
       { key: 'issuer', type: 'text', label: 'Sign-in address', value: now.issuer, hint: 'The https address of the provider people sign in with. Leave it empty and the door takes Kubernetes tokens.', check: (v) => (v.trim() ? issuerProblem(v) : undefined) },
       { key: 'audience', type: 'text', label: 'Sign-in client id', value: now.audience, hint: 'The client id the door checks sign-ins for. Needed when there is a sign-in address.', check: () => undefined },
     ],
-    validate: (a) => (String(a.issuer).trim() ? audienceProblem(String(a.audience)) : String(a.audience).trim() ? 'Enter the sign-in address too, or empty the client id.' : undefined),
+    validate: editProblem,
   };
+}
+
+/** What is wrong across the sign-in answers: an address needs a client id, and a client id needs an address. */
+function editProblem(a: FormAnswers): string | undefined {
+  if (String(a.issuer).trim()) return audienceProblem(String(a.audience));
+  return String(a.audience).trim() ? 'Enter the sign-in address too, or empty the client id.' : undefined;
 }
 
 /** What kubectl said when it failed: its error, else its output, else its exit code. */

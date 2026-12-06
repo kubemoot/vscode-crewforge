@@ -82,12 +82,7 @@ export class SourceDefinitions {
     const located = await locatedOf(this.deps, entry);
     const context: DefineContext = { crew: entry.crewName, objects: located.map((l) => l.manifest) };
     const refusal = definition.refuse?.(context);
-    // A crew has one policy: asking for another edits the one it has, as Edit Scheduling Needs.
-    if (refusal && kind === 'CrewSchedulingPolicy' && !preset) return this.editNeeds(node, undefined, false);
-    if (refusal) {
-      void vscode.window.showErrorMessage(`CrewForge: ${refusal}`);
-      return undefined;
-    }
+    if (refusal) return this.refused(kind, refusal, node, preset);
     if (!preset) context.cluster = await this.clusterObjects(definition);
     const answers = await answersFor(definition, context, this.deps.askForm, preset);
     if (!answers) return undefined;
@@ -103,6 +98,13 @@ export class SourceDefinitions {
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
     await this.afterChange(entry, file);
     return file;
+  }
+
+  /** A kind the source cannot take: a second policy edits the one the crew has (Edit Scheduling Needs); anything else says why. */
+  private refused(kind: string, refusal: string, node: SourceNode | undefined, preset?: Answers): Promise<string | undefined> {
+    if (kind === 'CrewSchedulingPolicy' && !preset) return this.editNeeds(node, undefined, false);
+    void vscode.window.showErrorMessage(`CrewForge: ${refusal}`);
+    return Promise.resolve(undefined);
   }
 
   /** The names a kind's reference questions offer from the cluster; none when the cluster cannot be read. */
