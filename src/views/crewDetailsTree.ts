@@ -3,8 +3,8 @@ import { agentLine, agentTooltip, lines, missingPromptTooltip, promptLine, promp
 import type { AgentInfo, CrewDetails, McpServerInfo, PromptModuleInfo, SkillInfo, ToolInfo } from '../crew/details';
 import { shortName } from '../crew/displayName';
 import { COUNTS, emptyLine, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
-import { factsOf } from '../crew/kindFacts';
-import type { Related } from '../crew/related';
+import { catalogOf, factsOf } from '../crew/kindFacts';
+import { CATALOG_REASON, type Related } from '../crew/related';
 import { parameters, toolOrigin, type ToolCatalog } from '../crew/toolCatalog';
 import type { CrewSummary } from '../k8s/crews';
 import type { DeployedScenario } from '../fitness/deployed';
@@ -62,7 +62,7 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   agents: (crew, d) => d.agents.map((a) => agentView(crew, a)),
   prompts: (crew, d) => d.promptModules.map((m) => promptView(crew, m)),
   skills: (crew, d) => d.skills.map((s) => skillView(crew, s)),
-  models: (crew, d) => d.related.models.map((r) => relatedView(r, crew.name)),
+  models: (crew, d) => [...d.related.models.map((r) => relatedView(r, crew.name)), ...availableModels(d.related.models)],
   rag: (crew, d) => d.related.rag.map((r) => relatedView(r, crew.name)),
   mcp: (crew, d) => [...d.mcpServers.map((s) => serverView(crew, s)), ...d.related.mcp.map((r) => relatedView(r, crew.name))],
   tools: () => [],
@@ -71,6 +71,16 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   fitness: (_crew, d) => [...(d.scenarios ?? []).map(scenarioView), ...d.related.fitness.map(fitnessRunView)],
   deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.map((r) => relatedView(r))],
 };
+
+/** The models the cluster's catalog offers a crew with no Models of its own: one row per model of each ModelServer that publishes its part of the catalog. */
+export function availableModels(related: Related[]): MemberView[] {
+  return related
+    .filter((r) => r.kind === 'ModelServer' && r.reason === CATALOG_REASON && r.object)
+    .flatMap((r) => catalogOf(r.object as never).map((entry): MemberView => {
+      const [name, ...rest] = entry.split(' · ');
+      return { label: name, description: rest.join(' · ') || undefined, status: 'Available', tooltip: shortLine(`Available model ${name} on ${r.name}: the scheduler may bind this crew's agents to it`), icon: 'chip' };
+    }));
+}
 
 export function membersOf(node: Extract<DetailNode, { kind: 'section' }>): DetailNode[] {
   if (node.section === 'tools') return toolGroupNodes(node);
