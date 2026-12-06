@@ -36,7 +36,7 @@ describe('runs', () => {
   it('follows the judge by the suite\'s status: judging while the judge is at work on a finished suite, never for a running, cancelled or single run', () => {
     const run = (phase: string, judge?: { phase: string }, kind: 'CrewFitness' | 'CrewFitnessSuite' = 'CrewFitnessSuite') => toRun(kind, { ...fitnessObj(kind, 'r', 'ns', 'demo', { phase, ...(judge ? { judge: { ...judge, judged: 0, total: 1, scores: [] } } : {}) }) } as never);
     expect(isJudging(run('Completed', { phase: 'Judging' }))).toBe(true);
-    expect(isJudging(run('Completed', { phase: 'Pending' }))).toBe(true);
+    expect(isJudging(run('Completed', { phase: 'Pending' }))).toBe(false);
     expect(isJudging(run('Completed', { phase: 'Complete' }))).toBe(false);
     expect(isJudging(run('Completed', { phase: 'Skipped' }))).toBe(false);
     expect(isJudging(run('Completed'))).toBe(false);

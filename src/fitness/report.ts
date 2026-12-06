@@ -1,3 +1,4 @@
+import { redact } from '../redact';
 import { errorText } from '../views/errors';
 import { REPORTS_PATH } from '../memory/relay';
 import { checkName } from '../k8s/paths';
@@ -21,6 +22,6 @@ export async function readReport(client: KubeTransport, namespace: string, suite
     if (reply.status === 403) return { problem: `Your account may not read the report of ${suite}: it needs get on crewfitnesssuites/report in the reports.kubemoot.ai group.` };
     return { problem: `The cluster answered ${reply.status} for the report of ${suite}.` };
   } catch (err) {
-    return { problem: `Could not read the report of ${suite}: ${errorText(err)}` };
+    return { problem: `Could not read the report of ${suite}: ${redact(errorText(err))}` };
   }
 }

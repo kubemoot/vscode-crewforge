@@ -46,6 +46,8 @@ export interface MemberView {
   from?: string;
   /** Set on a model the catalog offers: a leaf with no object of the crew's own, described as a model. */
   available?: boolean;
+  /** Set on every catalog model row, whether or not a ready server has it. */
+  catalogModel?: boolean;
   /** Set on a fitness run; it can be paused, resumed, or stopped while it runs. */
   run?: FitnessRun;
 }
@@ -97,7 +99,7 @@ export function availableModels(related: Related[]): MemberView[] {
     const usable = serving.filter((s) => s.usable).map((s) => s.name);
     const status = usable.length ? 'Available' : 'No ready server has it';
     const where = usable.length ? `ready on ${usable.join(', ')}` : `listed by ${serving.map((s) => s.name).join(', ')}, none ready with it downloaded`;
-    return { label: name, description: rest.join(' · ') || undefined, status, available: true, from: serving[0].name, tooltip: shortLine(`Model ${name}: ${where}. The scheduler binds this crew's agents only to a ready server that has it`), icon: 'chip' };
+    return { label: name, description: rest.join(' · ') || undefined, status, available: usable.length > 0, catalogModel: true, from: serving[0].name, tooltip: shortLine(`Model ${name}: ${where}. The scheduler binds this crew's agents only to a ready server that has it`), icon: 'chip' };
   });
 }
 
@@ -220,7 +222,7 @@ function memberContext(view: MemberView): string | undefined {
 /** What a leaf without an object is: a tool, a scenario, an available model, or a fact. */
 export function leafKind(view: MemberView): string {
   if (view.tool) return 'tool';
-  if (view.available) return 'model';
+  if (view.available || view.catalogModel) return 'model';
   return view.scenario ? 'scenario' : 'fact';
 }
 
