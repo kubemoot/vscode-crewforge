@@ -1,6 +1,7 @@
 import * as http from 'node:http';
 import * as https from 'node:https';
 import type { KubeConfig } from '@kubernetes/client-node';
+import { plainServerText } from '../redact';
 import { errorCode, plainCredentialsMessage, plainNetworkMessage, plainStatusMessage, unknownNetworkMessage, type Where } from './plainErrors';
 
 /** A failed call to the API server, with a message a person can act on, and the raw error behind it. */
@@ -254,6 +255,10 @@ export function retryDelayMs(status: number, retryAfter: string | undefined, att
 
 /** The `message` of a Kubernetes Status body, or the raw text when it is not one. */
 export function statusMessage(body: string): string {
+  return plainServerText(rawStatusMessage(body));
+}
+
+function rawStatusMessage(body: string): string {
   try {
     const parsed = JSON.parse(body) as { message?: unknown; error?: unknown };
     if (typeof parsed.message === 'string' && parsed.message) return parsed.message;

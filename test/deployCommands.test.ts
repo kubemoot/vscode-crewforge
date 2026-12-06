@@ -298,3 +298,14 @@ describe('nameProblem', () => {
     expect(nameProblem('namespace', 'Otters')).not.toContain('\n');
   });
 });
+
+describe('Redeploy and its progress', () => {
+  it('ends with an outcome that names the crew, the Moot and the way it went, and names a crew by its folder when its source has no crew name', async () => {
+    recorded.warningAnswers.push('Update anyway');
+    await commands().updateDeployment(deploymentNode('helm'));
+    expect(recorded.said.at(-1)).toBe('Redeployed demo in team-a through Helm. The operator reconciles it now.');
+    const nameless = { ...entry(chart), crewName: undefined };
+    await commands([nameless]).apply({ source: '/k', context: 'lab', client: cluster as never }, { entry: nameless, identity: { id: 'x' }, namespace: 'team-a', channel: 'helm' }, true);
+    expect(recorded.output).toContain('> Deploying demo-crew in team-a via helm');
+  });
+});

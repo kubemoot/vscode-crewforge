@@ -136,6 +136,7 @@ describe('parseMootList and listMoots', () => {
   it('summarizes each Moot in use by its own name, with the namespace it owns, its door and sign-in', () => {
     expect(parseMootList(list)).toEqual([
       { name: 'a-first', namespace: 'moot-a-first', ready: false, doorAddress: undefined, created: undefined, conditions: [], crews: 0 },
+      { name: 'no-namespace-yet', namespace: '', ready: false, doorAddress: undefined, created: undefined, conditions: [], crews: 0 },
       {
         name: 'team-a',
         namespace: 'team-a',
@@ -152,7 +153,7 @@ describe('parseMootList and listMoots', () => {
 
   it('lists through the reports API, only the given namespaces when some are given, and shows none for what cannot be read', async () => {
     const api = new PathTransport({ [MOOT_PATH]: list });
-    expect(await listMoots(api, [])).toHaveLength(2);
+    expect(await listMoots(api, [])).toHaveLength(3);
     expect((await listMoots(api, ['moot-a-first'])).map((m) => m.name)).toEqual(['a-first']);
     expect(await listMoots(api, ['gone'])).toEqual([]);
     expect(await listMoots(new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403) }), [])).toEqual([]);

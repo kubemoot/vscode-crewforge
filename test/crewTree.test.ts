@@ -104,7 +104,8 @@ describe('CrewTreeProvider', () => {
       expect(String(item.tooltip).length, label).toBeLessThanOrEqual(100);
       expect(String(item.tooltip), label).toContain(label);
       expect(String(item.tooltip), label).not.toMatch(/kubemoot\.ai\/|labeled|label selector|\. [A-Z]/);
-      expect(item.accessibilityInformation?.label, label).toBe(item.description ? `${label}, ${String(item.description)}` : label);
+      const named = ['Moot', 'Crew'].some((k) => String(item.tooltip).includes(`(${k})`)) ? `${String(item.tooltip).includes('(Moot)') ? 'Moot' : 'Crew'} ${label}` : label;
+      expect(item.accessibilityInformation?.label, label).toBe(item.description ? `${named}, ${String(item.description)}` : named);
     }
   });
 
@@ -170,5 +171,35 @@ describe('Available models under Models', () => {
     expect(rows[0]).toMatchObject({ status: 'Available', icon: 'chip' });
     expect(rows[0].description).toContain('small');
     expect(availableModels([{ ...server, reason: 'a Model runs on it' } as never])).toEqual([]);
+  });
+});
+
+describe('a Moot with no namespace yet', () => {
+  it('stands in the tree under its own name as Starting, and a Moot and a crew of one name read differently', async () => {
+    const { groupByNamespace } = await import('../src/views/treeModel');
+    const groups = groupByNamespace([], [{ name: 'fresh', namespace: '', ready: false, conditions: [], crews: 0 }]);
+    expect(groups).toEqual([{ namespace: 'fresh', crews: [], moot: expect.objectContaining({ name: 'fresh' }) }]);
+    const { mootState } = await import('../src/k8s/moot');
+    expect(mootState(groups[0].moot as never)).toBe('Starting');
+  });
+});
+
+describe('Tools counted once', () => {
+  it('counts the tools the crew uses, so the tree and the page agree, and still shows MCP servers that have none', async () => {
+    const { COUNTS, hasRows } = await import('../src/crew/groups');
+    const d = { mcpServers: [{ name: 's' }], tools: [{ name: 'a', server: 's' }, { name: 'b' }] } as never;
+    expect(COUNTS.tools(d)).toBe(2);
+    expect(hasRows('tools', { mcpServers: [{ name: 's' }], tools: [] } as never)).toBe(true);
+    expect(hasRows('tools', { mcpServers: [], tools: [] } as never)).toBe(false);
+  });
+});
+
+describe('the hover of a Crew object row in Crew Sources', () => {
+  it('says Crew for the crew, and Scenario only for a scenario', async () => {
+    const { sourceKind } = await import('../src/views/sourceTree');
+    const entry = {} as never;
+    expect(sourceKind({ kind: 'declared', entry, item: { label: 'support-desk', description: 'Crew', tooltip: '', icon: '', line: 0 } } as never)).toBe('Crew');
+    expect(sourceKind({ kind: 'declared', entry, item: { label: 's', tooltip: '', icon: '', line: 0, scenario: { kind: 'script-file' } } } as never)).toBe('Scenario');
+    expect(sourceKind({ kind: 'declared', entry, item: { label: 'a', tooltip: '', icon: '', line: 0, object: { kind: 'Agent', name: 'a' } } } as never)).toBe('Agent');
   });
 });

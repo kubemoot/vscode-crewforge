@@ -4,7 +4,7 @@ import { listenForward, type LocalForward, type PodTunnel } from '../discussion/
 import { TokenSource, type CallerSettings } from '../discussion/gateway';
 import { checkName } from '../k8s/paths';
 import { ConnectionError, KubeError, ResponseTooLargeError, type BinaryInit, type KubeTransport } from '../k8s/request';
-import { redact } from '../redact';
+import { plainServerText } from '../redact';
 import { resolveReportTarget } from './operatorTarget';
 import { parseExport, parseReport, type ParsedExport, type SelectionReport } from './ompi';
 
@@ -37,7 +37,7 @@ export interface MemoryContext {
 
 /** The server's words, one short line. */
 function serverWords(body: string): string {
-  return redact(body.trim().replaceAll(/\s+/g, ' ').slice(0, 200));
+  return plainServerText(body.trim().replaceAll(/\s+/g, ' ').slice(0, 200));
 }
 
 function inParens(text: string): string {

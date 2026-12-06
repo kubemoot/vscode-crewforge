@@ -75,7 +75,7 @@ function topics(parsed: ParsedExport, view: MemoryView): string {
   const scope = view.scope ?? 'crew';
   if (parsed.facts.length === 0) return emptyMemory(scope);
   const groups = filterFacts(parsed.facts, view.filter ?? NO_FILTER);
-  if (groups.length === 0) return note('No fact matches the search and filters.');
+  if (groups.length === 0) return note('No fact matches the search and filters.') + '<p><button type="button" class="btn" data-action="clearFilters" title="Show every fact again">Clear filters</button></p>';
   return groups
     .map((g) => section(`${g.topic || '(no topic)'} (${g.facts.length})`, table(['Key', 'Value', 'Added by', 'When', 'Actions'], g.facts.map((f) => factRow(f, view.readOnly))), MEMORY_TOPIC))
     .join('');
@@ -100,13 +100,18 @@ const TOKEN_BUTTONS: ButtonSpec[] = [
   { action: 'openTokenSetting', label: 'Open Setting', title: ACTIONS.openTokenSetting, primary: true },
 ];
 
+/** What Refresh does, for the memory it is on. */
+function refreshTip(scope?: MemoryScope): string {
+  return scope === 'moot' ? 'Read the Moot memory again' : ACTIONS.refreshMemory;
+}
+
 /** The buttons of the page: what moves the memory out and in, and what the failure of a read calls for. */
 function pageActions(view: MemoryView): string {
   const facts = view.parsed?.facts.length ?? 0;
   const noFacts = facts === 0 ? 'There are no facts to clear' : undefined;
   return actionBar([
     { action: 'exportZip', label: 'Export...', title: ACTIONS.exportMemory, disabled: view.parsed ? undefined : 'Nothing was read to export', primary: true },
-    { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshMemory, primary: true },
+    { action: 'refresh', label: 'Refresh', title: refreshTip(view.scope), primary: true },
     { action: 'addFact', label: 'Add Fact...', title: ACTIONS.addFact, disabled: view.readOnly ?? (view.parsed ? undefined : 'Nothing was read yet') },
     { action: 'importZip', label: 'Import...', title: ACTIONS.importMemory, disabled: view.readOnly },
     { action: 'clearAll', label: 'Clear All...', title: ACTIONS.clearMemory, disabled: view.readOnly ?? noFacts },

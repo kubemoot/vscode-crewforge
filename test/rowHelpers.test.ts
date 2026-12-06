@@ -16,7 +16,7 @@ describe('finishRow', () => {
     item.tooltip = 'A long engineering sentence that explains labels.';
     finishRow(item, 'Crew');
     expect(item.tooltip).toBe('lab-ops (Crew): Ready');
-    expect(item.accessibilityInformation).toEqual({ label: 'lab-ops, Ready' });
+    expect(item.accessibilityInformation).toEqual({ label: 'Crew lab-ops, Ready' });
   });
 
   it('leaves out the status when there is none, cuts a long name short, and keeps a message its own text', () => {

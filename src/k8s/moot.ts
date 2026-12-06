@@ -148,15 +148,15 @@ export interface MootSummary {
   issuer?: string;
 }
 
-/** Turns a MootList body into summaries sorted by name; a Moot being deleted, or without a namespace yet, is left out. */
+/** Turns a MootList body into summaries sorted by name; a Moot being deleted is left out, and one the operator has not given a namespace yet is kept with an empty namespace (it is Starting). */
 export function parseMootList(body: string): MootSummary[] {
   return summariesOf((JSON.parse(body) as { items?: MootObject[] }).items ?? []);
 }
 
-/** The summaries of Moots read as objects, sorted by name; a Moot being deleted, or without a namespace yet, is left out. */
+/** The summaries of Moots read as objects, sorted by name; a Moot being deleted is left out. */
 function summariesOf(items: MootObject[]): MootSummary[] {
   return items
-    .filter((m) => m.metadata?.name && m.status?.namespace && inUse(m))
+    .filter((m) => m.metadata?.name && inUse(m))
     .map(summaryOf)
     .sort((a, b) => a.name.localeCompare(b.name));
 }

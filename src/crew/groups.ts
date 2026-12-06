@@ -68,7 +68,7 @@ export const COUNTS: Record<Group, (d: CrewDetails) => number> = {
   models: (d) => d.related.models.length,
   rag: (d) => d.related.rag.length,
   mcp: (d) => d.mcpServers.length + d.related.mcp.length,
-  tools: (d) => d.mcpServers.length + (d.tools.some((t) => !t.server) ? 1 : 0),
+  tools: (d) => d.tools.length,
   policies: (d) => d.related.policies.filter(isShownPolicy).length,
   notifications: (d) => d.related.notifications.length,
   fitness: (d) => (d.scenarios?.length ?? 0) + d.related.fitness.length,
@@ -78,6 +78,11 @@ export const COUNTS: Record<Group, (d: CrewDetails) => number> = {
 /** A MootArchetype is a pattern chosen at creation, not a resource of the crew; the crew tree does not show it. */
 export function isShownPolicy(r: { kind: string }): boolean {
   return r.kind !== 'MootArchetype';
+}
+
+/** Whether the tree has rows to show under a group: its count, and for Tools also the MCP servers it expands into. The page shows the count alone. */
+export function hasRows(group: Group, d: CrewDetails): boolean {
+  return COUNTS[group](d) > 0 || (group === 'tools' && d.mcpServers.length > 0);
 }
 
 /** One group and how many objects it holds, as the crew dashboard lists them. */

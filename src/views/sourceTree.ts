@@ -470,6 +470,12 @@ function errorNodes(err: unknown, at = locationOf(err)): SourceNode[] {
   return errorItems(err, at);
 }
 
+/** What a declared row is: its object's kind, a scenario, or the crew itself. */
+function declaredKind(item: Extract<SourceNode, { kind: 'declared' }>['item']): string {
+  if (item.object) return item.object.kind;
+  return item.scenario ? 'Scenario' : (item.description ?? 'Scenario');
+}
+
 /** What a row of Crew Sources is, in the word its hover carries; none for a message, which keeps its own text. */
 export function sourceKind(node: SourceNode): string | undefined {
   switch (node.kind) {
@@ -486,7 +492,7 @@ export function sourceKind(node: SourceNode): string | undefined {
     case 'declSection':
       return 'Group';
     case 'declared':
-      return node.item.object?.kind ?? 'Scenario';
+      return declaredKind(node.item);
     default:
       return undefined;
   }
