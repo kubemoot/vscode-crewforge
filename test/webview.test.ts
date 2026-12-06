@@ -136,11 +136,44 @@ describe('the chat page of a crew that signs people in', () => {
     expect($('send').hidden).toBe(true);
     expect($('noid-docs').textContent).toBe('Read: Who is asking');
     $('noid-setting').click();
+    $('noid-edit-moot').click();
     $('noid-docs').click();
-    expect(sent.slice(-2)).toEqual([{ type: 'openTokenSetting' }, { type: 'openIdentityDocs' }]);
+    expect(sent.slice(-3)).toEqual([{ type: 'openTokenSetting' }, { type: 'editMoot' }, { type: 'openIdentityDocs' }]);
     identity = { mode: 'kubernetes', user: 'admin' };
     post(newConversation('ctx', 'team-a', 'lab-ops'));
     expect($('noid').hidden).toBe(true);
+  });
+
+  it('says why at once when Enter is pressed on a question that cannot be asked, and stays quiet with nothing typed', () => {
+    identity = { mode: 'kubernetes', user: 'admin', noToken: true };
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    const input = $('input') as HTMLTextAreaElement;
+    const note = $('note');
+    input.value = '';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(note.classList.contains('refused')).toBe(false);
+    input.value = 'What is Kubernetes in one sentence?';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(sent.filter((m) => m.type === 'send')).toEqual([]);
+    expect(note.hidden).toBe(false);
+    expect(note.classList.contains('refused')).toBe(true);
+    expect(note.getAttribute('role')).toBe('alert');
+    expect(note.textContent).toContain('signs in with a certificate');
+    expect(input.value).toBe('What is Kubernetes in one sentence?');
+    input.value = 'More';
+    input.dispatchEvent(new Event('input'));
+    expect(note.classList.contains('refused')).toBe(false);
+    expect(note.getAttribute('role')).toBe('status');
+  });
+
+  it('says the crew cannot take a question when sending is blocked with no reason given', () => {
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    availability = { state: 'unavailable', reason: '' } as never;
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    const input = $('input') as HTMLTextAreaElement;
+    input.value = 'hello';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect($('note').textContent).toBe('The crew cannot take a question yet.');
   });
 
   it('lets the person ask once signed in, and shows no bar for a crew that takes Kubernetes tokens', () => {

@@ -1,5 +1,6 @@
+import { listMoots } from '../k8s/moot';
 import { IDENTITY_DOCS, IDENTITY_DOCS_TITLE } from '../identity/docs';
-import { TOKEN_SETTING } from '../memory/serviceAccounts';
+import { openTokenSetting } from '../settingsLink';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as vscode from 'vscode';
@@ -44,6 +45,8 @@ export interface ChatLinks {
   agentSources(crew: CrewSummary): Promise<Map<string, Located[]>>;
   /** Whether the crew can take a question now, read from the cluster; the page blocks sending when it cannot. */
   availability?(crew: CrewSummary): Promise<CrewAvailability>;
+  /** The crew as the cluster describes it now, so the page's agent count follows an Add Agent or a redeploy; undefined when it cannot be read. */
+  crewNow?(crew: CrewSummary): Promise<CrewSummary | undefined>;
 }
 
 /** How often an open, visible chat reads its crew's availability again. */
@@ -123,7 +126,7 @@ export class ChatPanel {
   private constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly connection: Connection,
-    private readonly crew: CrewSummary,
+    private crew: CrewSummary,
     private readonly store: ConversationStore,
     conversation: Conversation | undefined,
     private readonly key: string,
@@ -161,14 +164,14 @@ export class ChatPanel {
   /** Starts what the panel reads through its links: where each agent is defined, and the crew's availability. */
   private follow(links: ChatLinks): void {
     void this.loadSources(links);
-    if (links.availability) this.followAvailability(links.availability.bind(links));
+    if (links.availability) this.followAvailability(links.availability.bind(links), links.crewNow?.bind(links));
   }
 
   /**
    * Reads the crew's availability now, then again while the panel is visible, when it
    * becomes visible, and after each turn. A read already under way is not started again.
    */
-  private followAvailability(read: (crew: CrewSummary) => Promise<CrewAvailability>): void {
+  private followAvailability(read: (crew: CrewSummary) => Promise<CrewAvailability>, crewNow?: (crew: CrewSummary) => Promise<CrewSummary | undefined>): void {
     let reading = false;
     this.readAvailability = async () => {
       if (reading) return;
@@ -180,6 +183,7 @@ export class ChatPanel {
       } finally {
         reading = false;
       }
+      this.crew = (await crewNow?.(this.crew).catch(() => undefined)) ?? this.crew;
       await this.post(this.session.view);
     };
     void this.readAvailability();
@@ -231,6 +235,16 @@ export class ChatPanel {
     }
   }
 
+  /** Opens Edit Moot for the Moot that owns the crew's space, so the person who owns it can allow asking for a try-out; says so when there is none. */
+  private async editMoot(): Promise<void> {
+    const [moot] = await listMoots(this.connection.client, [this.crew.namespace]);
+    if (!moot) {
+      void vscode.window.showInformationMessage(`No Moot owns the space ${this.crew.namespace} on this cluster, so there is no Moot to edit.`);
+      return;
+    }
+    await vscode.commands.executeCommand('crewforge.editMoot', { kind: 'namespace', group: { namespace: this.crew.namespace, moot: { name: moot.name } } });
+  }
+
   private handle(m: WebviewMessage): Promise<unknown> {
     // The page is not trusted: a message of a type this panel does not know is ignored.
     const handler = this.handlers[m.type] as ((message: WebviewMessage) => unknown) | undefined;
@@ -241,7 +255,8 @@ export class ChatPanel {
   private readonly handlers: { [K in WebviewMessage['type']]: (m: Extract<WebviewMessage, { type: K }>) => unknown } = {
     ready: () => this.onReady(),
     signIn: () => this.signIn(),
-    openTokenSetting: () => vscode.commands.executeCommand('workbench.action.openSettings', TOKEN_SETTING),
+    openTokenSetting: () => openTokenSetting(),
+    editMoot: () => this.editMoot(),
     openIdentityDocs: () => vscode.env.openExternal(vscode.Uri.parse(IDENTITY_DOCS)),
     shown: (m) => {
       this.shownText = messageText(m.text);
@@ -698,7 +713,7 @@ export class ChatPanel {
     <div class="messages" id="messages"></div>
     <p class="identity-line" id="identity-line" role="status" hidden></p>
     <div class="sign-in-bar" id="signin" hidden><button type="button" class="primary" id="signin-btn"${iconAttrs(CHAT.signIn)}>Sign in</button><button type="button" class="help-btn" id="signin-help"${iconAttrs(CHAT.signInHelp)}>i</button></div>
-    <div class="sign-in-bar" id="noid" hidden><button type="button" class="primary" id="noid-setting"${iconAttrs(CHAT.openTokenSetting)}>Open Settings</button><button type="button" class="link-btn" id="noid-docs"${iconAttrs(CHAT.openIdentityDocs)}>${IDENTITY_DOCS_TITLE}</button></div>
+    <div class="sign-in-bar" id="noid" hidden><button type="button" class="primary" id="noid-setting"${iconAttrs(CHAT.openTokenSetting)}>Open Settings</button><button type="button" id="noid-edit-moot"${iconAttrs(CHAT.editMoot)}>Edit Moot</button><button type="button" class="link-btn" id="noid-docs"${iconAttrs(CHAT.openIdentityDocs)}>${IDENTITY_DOCS_TITLE}</button></div>
     <p class="input-note" id="note" role="status" hidden></p>
     <form class="input-area" id="form">
       <textarea id="input" rows="1" placeholder="Ask the crew a question..."${tipAttrs(CHAT_TEXT.input)}${htmlAttribute('aria-label', CHAT.question.label)}></textarea>

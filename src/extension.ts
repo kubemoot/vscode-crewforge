@@ -9,7 +9,7 @@ import { registerIdentity } from './identity/register';
 import { kubeconfigStartDir, loadKubeconfig, resolveKubeconfigSource } from './k8s/kubeconfig';
 import { KubeconfigWatch } from './connectionInfo';
 import { COPY_NAMES, copyNameId, nameOf } from './copyName';
-import type { CrewSummary } from './k8s/crews';
+import { listCrews, type CrewSummary } from './k8s/crews';
 import { canAnswer } from './k8s/crewState';
 import { crewTitle, titleOf } from './crew/displayName';
 import { crewPath } from './k8s/paths';
@@ -121,10 +121,11 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       const { client, doors } = tree.connection ?? connect();
       return readAvailability(client, await service.kinds(client), crew.namespace, crew.name, doors ?? new Doors(client));
     },
+    crewNow: async (crew) => (await listCrews((tree.connection ?? connect()).client, [crew.namespace])).find((c) => c.name === crew.name),
   };
   const commands = new Commands(context.extensionUri, tree, view, store, links, context.globalState);
   const activity = new FitnessActivity();
-  const fitness = new FitnessCommands(service, () => sources.refresh(), undefined, activity);
+  const fitness = new FitnessCommands(service, () => sources.refresh(), undefined, activity, (crew) => dashboards.openMemory({ kind: 'crew', crew }));
   const busy = (namespace: string, crew: string) => activity.isBusy(namespace, crew);
   sources.fitnessBusy = busy;
   tree.fitnessBusy = busy;

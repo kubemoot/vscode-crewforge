@@ -25,7 +25,24 @@ export function integrationCluster(): FakeCluster {
     data: { 'pods.adl': 'DESCRIPTION Lists the pods.', 'events.adl': 'DESCRIPTION Reads the events.', 'gpus.adl': 'DESCRIPTION Reports the GPUs.' },
   };
   finishRunsAtOnce(cluster);
-  return cluster.add(demo, run, scenarios as never, labScenarios as never, judgedBaseline(), ...twoServersOfOneModel());
+  return cluster.add(judgingSuite(), demo, run, scenarios as never, labScenarios as never, judgedBaseline(), ...twoServersOfOneModel());
+}
+
+/** A suite of the demo crew whose runs are over and whose judge is still scoring; a request to the fake API's judge-done route finishes it. */
+function judgingSuite() {
+  const suite = obj('CrewFitnessSuite', 'demo-judging', 'somewhere', { crewRef: 'demo', iterations: 1, scripts: [{ testRef: 'greeting' }] }, { 'kubemoot.ai/crew': 'demo' });
+  suite.metadata.creationTimestamp = '2026-09-30T11:00:00Z';
+  suite.status = {
+    phase: 'Completed',
+    startedAt: '2026-09-30T11:00:00Z',
+    completedAt: '2026-09-30T11:05:00Z',
+    iterationsTotal: 1,
+    iterationsCompleted: 1,
+    passed: 1,
+    scenarios: [{ name: 'greeting', iterations: 1, passed: 1, meanDurationMs: 4000 }],
+    judge: { phase: 'Judging', judged: 0, total: 1, scores: [{ scenario: 'greeting', score: 90, reason: 'Greets the asker.' }] },
+  };
+  return suite;
 }
 
 /** A finished lab-ops suite as the operator leaves it: no iterations, results and judge scores in status. */
@@ -73,11 +90,13 @@ function finishRunsAtOnce(cluster: FakeCluster): void {
   };
 }
 
-/** Two ModelServers of the system namespace that serve one model, so the model catalog lists it twice under a crew with no Models of its own. */
+/** Two ready ModelServers that serve one model, and an unready one that holds another, so the catalog under a crew with no Models of its own lists the first once and the second as not served by a ready server. */
 function twoServersOfOneModel() {
-  return ['ollama-laptop', 'vllm-cpu'].map((name) => {
+  const unready = obj('ModelServer', 'vllm-rig0', 'kubemoot', { type: 'vllm', endpoint: 'http://vllm-rig0:8000', scheduling: { weight: 50 } });
+  unready.status = { ready: false, phase: 'Pending', models: [{ name: 'qwen3:32b', size: 'large', capabilities: ['tool-calling'], present: true }] };
+  return [unready, ...['ollama-laptop', 'vllm-cpu'].map((name) => {
     const server = obj('ModelServer', name, 'kubemoot', { type: 'ollama', endpoint: `http://${name}:11434`, scheduling: { weight: 50 } });
     server.status = { ready: true, phase: 'Ready', models: [{ name: 'qwen3:14b', size: 'medium', capabilities: ['tool-calling'], present: true }] };
     return server;
-  });
+  })];
 }

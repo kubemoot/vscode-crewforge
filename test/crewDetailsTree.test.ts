@@ -175,9 +175,9 @@ describe('Tools: one group listing MCP servers, each expanding to its tools', ()
 });
 
 describe('tree ids never collide', () => {
-  const server = (name: string) => ({ kind: 'ModelServer', name, reason: CATALOG_REASON, object: { metadata: { name }, status: { models: [{ name: 'qwen3:14b', size: 'medium', capabilities: [], present: true }] } } });
+  const server = (name: string) => ({ kind: 'ModelServer', name, reason: CATALOG_REASON, object: { metadata: { name }, status: { ready: true, models: [{ name: 'qwen3:14b', size: 'medium', capabilities: [], present: true }] } } });
 
-  it('gives two ModelServers that serve one model two rows with two ids, and the same row under two crews two ids', async () => {
+  it('gives two ModelServers that serve one model one row, and the same row under two crews two ids', async () => {
     const base = await details();
     const withModels = { ...base, related: { ...base.related, models: [], policies: [], rag: [], mcp: [], notifications: [], fitness: [], operator: [], ...{ servers: [] } } } as CrewDetails;
     const twin = { ...withModels, related: { ...withModels.related, models: [server('ollama-laptop'), server('vllm-cpu')] } } as unknown as CrewDetails;
@@ -186,7 +186,7 @@ describe('tree ids never collide', () => {
     const other = { ...summary, name: 'other-ops' };
     const first = await tree.getChildren(modelsOf(summary));
     const second = await tree.getChildren(modelsOf(other));
-    expect(first.filter((n) => (n as { view: { status?: string } }).view.status === 'Available').map((n) => (n as { view: { label: string } }).view.label)).toEqual(['qwen3:14b', 'qwen3:14b']);
+    expect(first.filter((n) => (n as { view: { status?: string } }).view.status === 'Available').map((n) => (n as { view: { label: string } }).view.label)).toEqual(['qwen3:14b']);
     const ids = [...first, ...second].map((n) => String(tree.getTreeItem(n).id));
     expect(new Set(ids).size).toBe(ids.length);
   });

@@ -1,9 +1,10 @@
+import { changesWords } from '../fitness/deployed';
 import * as vscode from 'vscode';
 import { agentLine, agentTooltip, lines, missingPromptTooltip, promptLine, promptTooltip, usersText } from '../crew/describe';
 import type { AgentInfo, CrewDetails, McpServerInfo, PromptModuleInfo, SkillInfo, ToolInfo } from '../crew/details';
 import { shortName } from '../crew/displayName';
 import { emptyLine, hasRows, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
-import { catalogOf, factsOf } from '../crew/kindFacts';
+import { catalogModels, factsOf, readyOf } from '../crew/kindFacts';
 import { CATALOG_REASON, type Related } from '../crew/related';
 import { parameters, toolOrigin, type ToolCatalog } from '../crew/toolCatalog';
 import type { CrewSummary } from '../k8s/crews';
@@ -76,14 +77,28 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.map((r) => relatedView(r))],
 };
 
-/** The models the cluster's catalog offers a crew with no Models of its own: one row per model of each ModelServer that publishes its part of the catalog. */
+/**
+ * The models the cluster's catalog offers a crew with no Models of its own: one row per model, however many ModelServers
+ * serve it. A model is Available when a ready server has it downloaded; otherwise the row says no ready server has it.
+ */
 export function availableModels(related: Related[]): MemberView[] {
-  return related
-    .filter((r) => r.kind === 'ModelServer' && r.reason === CATALOG_REASON && r.object)
-    .flatMap((r) => catalogOf(r.object as never).map((entry): MemberView => {
-      const [name, ...rest] = entry.split(' · ');
-      return { label: name, description: rest.join(' · ') || undefined, status: 'Available', available: true, from: r.name, tooltip: shortLine(`Available model ${name} on ${r.name}: the scheduler may bind this crew's agents to it`), icon: 'chip' };
-    }));
+  const byName = new Map<string, { line: string; servers: { name: string; usable: boolean }[] }>();
+  const servers = related.filter((r) => r.kind === 'ModelServer' && r.reason === CATALOG_REASON && r.object);
+  for (const r of servers) {
+    const ready = readyOf(r.object as never) === true;
+    for (const m of catalogModels(r.object as never)) {
+      const seen = byName.get(m.name) ?? { line: m.line, servers: [] };
+      seen.servers.push({ name: r.name, usable: ready && m.present });
+      byName.set(m.name, seen);
+    }
+  }
+  return [...byName.entries()].map(([name, { line, servers: serving }]): MemberView => {
+    const rest = line.split(' · ').slice(1);
+    const usable = serving.filter((s) => s.usable).map((s) => s.name);
+    const status = usable.length ? 'Available' : 'No ready server has it';
+    const where = usable.length ? `ready on ${usable.join(', ')}` : `listed by ${serving.map((s) => s.name).join(', ')}, none ready with it downloaded`;
+    return { label: name, description: rest.join(' · ') || undefined, status, available: true, from: serving[0].name, tooltip: shortLine(`Model ${name}: ${where}. The scheduler binds this crew's agents only to a ready server that has it`), icon: 'chip' };
+  });
 }
 
 export function membersOf(node: Extract<DetailNode, { kind: 'section' }>): DetailNode[] {
@@ -142,10 +157,15 @@ export function toolBucketItem(node: Extract<DetailNode, { kind: 'toolBucket' }>
   return item;
 }
 
+/** What changed in the deployed crew's fitness scenarios, in a few words. */
+function changedWords(d: CrewDetails): string {
+  return d.scenarioChanges ? changesWords(d.scenarioChanges) : 'scenarios differ';
+}
+
 /** A group row's status in a word or two; a count is left to the group's page and its children. */
 function sectionSummary(section: Section, d: CrewDetails): string | undefined {
   if (section === 'agents') return d.agents.every((a) => a.ready) ? 'Ready' : 'Not all ready';
-  if (section === 'fitness') return d.scenariosChanged ? 'Changed since deploy' : undefined;
+  if (section === 'fitness') return d.scenariosChanged ? `Changed since deploy: ${changedWords(d)}` : undefined;
   return undefined;
 }
 

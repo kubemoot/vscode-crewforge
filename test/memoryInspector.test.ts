@@ -235,6 +235,8 @@ describe('the memory inspector page', () => {
     recorded.warningAnswers.push('Delete');
     await p.actions.deleteFact(factArg(facts[0]));
     expect(recorded.warnings.at(-1)).toBe('Delete the fact cluster/node-count from crew demo?');
+    expect(recorded.warningDetails.at(-1)).toBe('The deletion is permanent. Importing an export does not bring a deleted fact back.');
+    expect(recorded.warningDetails.at(-1)).not.toMatch(/Export the memory first|keep a copy/);
     expect(changes).toEqual([{ scope: 'crew', change: { kind: 'delete', topic: 'cluster', key: 'node-count' } }]);
     failure = new MemoryError('To delete the fact you need update on the Crew demo in crew-demo.');
     recorded.warningAnswers.push('Delete');

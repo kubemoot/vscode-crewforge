@@ -38,8 +38,7 @@ CrewForge says so and names the command.
    in progress) and then lists the Moots you may view: Moot, then its crews, then each crew's
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
-   the object's page, where the detail lives. **New Moot...** in the title bar opens a form that asks only for the name (checked as you type, with a link to the Kubernetes naming rules), applies the Moot with
-   the install's defaults, and opens its page; **Edit Moot** opens a form of labelled fields (the name pattern for its space, read-only once the Moot has its space, the sign-in address, client id and the Secret that holds its key, and whether anonymous access is allowed), checked as you type, with Save and Cancel; a refused Save keeps the form open with what you typed and the reason; it keeps the rest of the Moot as it is. **Live > Open in Editor** still opens the manifest. **Delete** shows "Deleting" with progress until the Moot is gone, and its page then says it was deleted.
+   the object's page, where the detail lives. **New Moot...** in the title bar opens a form that asks for the name (checked as you type, with a link to the Kubernetes naming rules) and a box, ticked by default, that lets anyone who can reach the door ask (a try-out, the same setting kmctl's scaffolded Moot carries, with the same warning to turn it off and set an identity before anyone else can reach the space); it applies the Moot and opens its page; **Edit Moot** opens a form of labelled fields (the name pattern for its space, read-only once the Moot has its space, the sign-in address, client id and the Secret that holds its key, and the same try-out box for anonymous asking), checked as you type, with Save and Cancel; a refused Save keeps the form open with what you typed and the reason; it keeps the rest of the Moot as it is. **Live > Open in Editor** still opens the manifest. **Delete** shows "Deleting" with progress until the Moot is gone, and its page then says it was deleted.
    **Crew Sources** lists the crews you added: it starts empty, and **Add Crew...** opens one form
    page with two choices. **Create a new crew** asks for a display name and a Kubernetes name (it
    follows the display name until you edit it), and a folder with **Browse...** (the last folder you
@@ -102,7 +101,7 @@ CrewForge says so and names the command.
    channel it goes by when more than one applies. A crew source whose git checkout is behind its
    upstream gets a warning first, from git's own state. A source deploys the version its release build would stamp: the newest `vX.Y.Z` tag of its git repository goes on the chart and on every image tag git holds as `0.0.0`; a chart or bundle that holds no `0.0.0` needs no tag, and one that does deploys as it is, with the progress saying "no release tag found, deployed the chart's own version", when the repository has none. Deploy to Moot asks the Moot, then the channel (Helm chart or plain manifests), then one confirmation naming both with the steps it takes. The progress names both sides, "Deploying crew X to Moot Y", and ends when every agent is Ready or waits on something the cluster explains (an accelerator, an image that cannot be pulled, no room to schedule). Then **Ask**, **Run Fitness**, and
    **Redeploy** after each edit; Redeploy keeps the channel the crew already uses. A deployed crew carries its fitness scenarios: its
-   Fitness group runs all of them, a batch you pick, or one.
+   Fitness group runs all of them, a batch you pick, or one. A run asks first: it deletes all of the crew's memory in its Moot before every trial and does not restore it, and the question offers **Export Memory First...**.
 
 ### Edit a crew like code
 
@@ -182,8 +181,8 @@ CrewForge writes only Kubemoot resources and Helm releases of them. It never cre
 changes or deletes anything else: a Moot is cluster scoped, and the operator sets up the space it
 owns and removes it, with the crews and data in it, when the Moot is deleted.
 
-**New Moot...** asks for a name (the project's, a valid Kubernetes name), applies the Moot with the install's defaults, and
-opens its page. The pattern for the Moot's space in the cluster (`spec.namespacePattern`; one `*` stands for the name) and
+**New Moot...** asks for a name (the project's, a valid Kubernetes name) and whether anyone who can reach the door may ask (a try-out; a kubeconfig with a client certificate has no token to check), applies the Moot, and
+opens its page. When Ask says the door has no token to check, **Edit Moot** there opens the same box. The pattern for the Moot's space in the cluster (`spec.namespacePattern`; one `*` stands for the name) and
 whether the door signs people in at an OpenID Connect provider are set afterwards: **Edit...** opens the live Moot's spec in a file of its own and applies it when you save (its name, like any Kubernetes name, cannot change, so there is no rename; the Moot's page links the rules for names), and **Delete...** names the Moot's crews and says its crews and data go with it, and offers to open each
 crew's memory page first so you can export it; it then deletes only the Moot resource, and the operator
 removes the rest. Deleting needs `delete` on that Moot.

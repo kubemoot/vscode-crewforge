@@ -28,6 +28,8 @@ export interface FormSpec {
   apply?: FormApply;
   /** A problem that spans fields, checked after each field is; undefined when the answers are fine. */
   validate?: (answers: FormAnswers) => string | undefined;
+  /** A form that changes something that exists: its primary button stays off, saying so, until an answer differs from what the form opened with. */
+  needsChange?: boolean;
 }
 
 /** The answers: a string for text and pick fields, a list for many. */
@@ -62,7 +64,11 @@ export class FormPage implements PageModel {
     private readonly close: () => Thenable<unknown>,
   ) {
     for (const f of spec.fields) this.answers[f.key] = initial(f);
+    this.opened = JSON.stringify(this.answers);
   }
+
+  /** The answers the form opened with, to tell whether anything changed. */
+  private readonly opened: string;
 
   title(): string {
     return this.spec.title;
@@ -96,6 +102,7 @@ export class FormPage implements PageModel {
       const problem = this.problemOf(f);
       if (problem) return `${f.label}: ${problem}`;
     }
+    if (this.spec.needsChange && JSON.stringify(this.answers) === this.opened) return 'Nothing has changed yet.';
     return this.spec.validate?.(this.answers);
   }
 

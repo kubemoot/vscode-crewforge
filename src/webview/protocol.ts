@@ -65,6 +65,8 @@ export type WebviewMessage =
   | { type: 'signIn' }
   /** Opens the setting that names the ServiceAccount a token is made for. */
   | { type: 'openTokenSetting' }
+  /** Opens the Edit Moot form of the Moot the crew runs in, where anonymous asking is turned on for a try-out. */
+  | { type: 'editMoot' }
   /** Opens the page that says how a crew's door checks who is asking. */
   | { type: 'openIdentityDocs' }
   /** Opens where an agent is defined: the Agent and its PromptModules in the workspace. */

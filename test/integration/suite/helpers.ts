@@ -73,3 +73,27 @@ export async function addFixtureSource(api: CrewForgeApi, workspace: string): Pr
   await api.press('add-crew', 'add');
   await until('the fixture crew in Crew Sources', async () => (await api.sources.getChildren()).some((n) => n.kind === 'source') || undefined, () => api.sources.known.map((e) => e.source.root));
 }
+
+/** What a warning shown while a stub answered it said: its message, its options and its buttons. */
+export interface ShownWarning {
+  message: string;
+  detail?: string;
+  buttons: string[];
+}
+
+/**
+ * Answers every warning or confirmation VS Code would show, as a person pressing the button `answer` would (undefined is Escape),
+ * and records what each said. Call `restore` when the test is over.
+ */
+export function answerWarnings(answer: string | undefined): { shown: ShownWarning[]; restore: () => void } {
+  const original = vscode.window.showWarningMessage;
+  const shown: ShownWarning[] = [];
+  const stub = (message: string, ...rest: unknown[]): Thenable<string | undefined> => {
+    const options = typeof rest[0] === 'object' && rest[0] !== null ? (rest[0] as { detail?: string }) : {};
+    const buttons = rest.filter((r): r is string => typeof r === 'string');
+    shown.push({ message, detail: options.detail, buttons });
+    return Promise.resolve(answer !== undefined && buttons.includes(answer) ? answer : undefined);
+  };
+  (vscode.window as { showWarningMessage: unknown }).showWarningMessage = stub;
+  return { shown, restore: () => ((vscode.window as { showWarningMessage: unknown }).showWarningMessage = original) };
+}

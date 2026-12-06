@@ -18,6 +18,8 @@ export type ScenarioForm = 'ADL' | 'prose';
 export interface ScenarioWords {
   question: string;
   expected: string;
+  /** What the person said the scenario checks; none when they said nothing, and never a stand-in. */
+  description?: string;
 }
 
 const PLACEHOLDER: ScenarioWords = { question: 'The question to ask the crew.', expected: 'What a correct answer says, as the judge should read it.' };
@@ -25,9 +27,9 @@ const PLACEHOLDER: ScenarioWords = { question: 'The question to ask the crew.', 
 const oneLine = (text: string): string => text.trim().replaceAll(/\s+/g, ' ');
 
 /** An ADL scenario in the shape of the kmctl starter suite's scripts. */
-export function adlScript(name: string, words: ScenarioWords = PLACEHOLDER): string {
+export function adlScript(words: ScenarioWords = PLACEHOLDER): string {
   return [
-    `DESCRIPTION ${name}: what this scenario checks, in one line.`,
+    ...(oneLine(words.description ?? '') ? [`DESCRIPTION ${oneLine(words.description ?? '')}`] : []),
     `DEFINE CONST QUESTION AS ${JSON.stringify(oneLine(words.question))}`,
     'DEFINE CONST MAX_DURATION AS 240 seconds',
     'ASSERT(POST to discussion endpoint returns 200 with conversationId)',
@@ -42,7 +44,7 @@ export function adlScript(name: string, words: ScenarioWords = PLACEHOLDER): str
 /** A prose scenario in the shape of the prose crews' `.md` scripts: title, question, assertions, and the reference answer. */
 export function proseScript(name: string, words: ScenarioWords = PLACEHOLDER): string {
   return [
-    `# ${name}: what this scenario checks, in one line.`,
+    oneLine(words.description ?? '') ? `# ${name}: ${oneLine(words.description ?? '')}` : `# ${name}`,
     '',
     words.question.trim(),
     '',
@@ -60,7 +62,7 @@ export function proseScript(name: string, words: ScenarioWords = PLACEHOLDER): s
 
 /** A one-scenario CrewFitnessSuite file, in the shape of the kmctl starter suite. */
 export function suiteFile(crew: string, name: string, form: ScenarioForm, words: ScenarioWords = PLACEHOLDER): string {
-  const script = (form === 'ADL' ? adlScript(name, words) : proseScript(name, words)).trimEnd();
+  const script = (form === 'ADL' ? adlScript(words) : proseScript(name, words)).trimEnd();
   return [
     'apiVersion: kubemoot.ai/v1alpha1',
     'kind: CrewFitnessSuite',
@@ -70,7 +72,7 @@ export function suiteFile(crew: string, name: string, form: ScenarioForm, words:
     `    kubemoot.ai/crew: ${crew}`,
     'spec:',
     `  crewRef: "${crew}"`,
-    `  description: "${name}"`,
+    ...(oneLine(words.description ?? '') ? [`  description: ${JSON.stringify(oneLine(words.description ?? ''))}`] : []),
     '  iterations: 1',
     '  scripts:',
     `    - testRef: ${name}`,
@@ -97,7 +99,7 @@ export async function folderLayout(folder: string): Promise<'scripts' | 'yaml'> 
 /** The new scenario's file and text, in the folder's layout. */
 export function newScenario(folder: string, layout: 'scripts' | 'yaml', crew: string, name: string, form: ScenarioForm, words: ScenarioWords = PLACEHOLDER): { file: string; text: string } {
   if (layout === 'yaml') return { file: path.join(folder, `${name}.yaml`), text: suiteFile(crew, name, form, words) };
-  return { file: path.join(folder, scriptFile(name, form)), text: form === 'ADL' ? adlScript(name, words) : proseScript(name, words) };
+  return { file: path.join(folder, scriptFile(name, form)), text: form === 'ADL' ? adlScript(words) : proseScript(name, words) };
 }
 
 /** A copy of a suite's text without the script named `ref`: from its `- testRef:` line to the next script or the end of the list. */
@@ -150,6 +152,7 @@ export function scenarioForm(crew: string, check: (name: string) => string | und
     submit: 'Create',
     fields: [
       { key: 'name', type: 'text', label: 'Name', hint: 'Lowercase letters, digits and hyphens.', value: '', check },
+      { key: 'description', type: 'text', label: 'What it checks (optional)', hint: 'One line shown beside the scenario when you pick it to run. Leave it empty to write none.', value: '' },
       { key: 'question', type: 'area', label: 'The question', hint: 'What you ask the crew, as you would ask it in the chat.', value: '', check: (v) => (v.trim() ? undefined : 'Write the question.') },
       { key: 'expected', type: 'area', label: 'What a good answer says', hint: 'The facts a correct answer must contain, in your words. The judge reads the crew\'s answer against this.', value: '', check: (v) => (v.trim() ? undefined : 'Write what a good answer says.') },
     ],
@@ -161,7 +164,7 @@ export function scenarioForm(crew: string, check: (name: string) => string | und
 export class ScenarioFiles {
   constructor(private readonly ask?: (spec: FormSpec) => Promise<FormAnswers | undefined>) {}
 
-  /** Asks the name, the question and the good answer in a form, writes the scenario in the crew's own form in the source's fitness folder, and opens it. */
+  /** Asks the name, the question and the good answer in a form and writes the scenario in the crew's own form in the source's fitness folder; the caller says what was made. */
   async add(entry: SourceEntry): Promise<string | undefined> {
     if (!entry.crewName || !this.ask) return undefined;
     const crew = entry.crewName;
@@ -174,14 +177,13 @@ export class ScenarioFiles {
       const name = String(a.name).trim();
       const taken = await problem(name);
       if (taken) return taken;
-      const { file, text } = newScenario(folder, layout, crew, name, form, { question: String(a.question), expected: String(a.expected) });
+      const { file, text } = newScenario(folder, layout, crew, name, form, { question: String(a.question), expected: String(a.expected), description: String(a.description ?? '') });
       await fs.mkdir(folder, { recursive: true });
       await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
       written = file;
       return undefined;
     };
     await this.ask(scenarioForm(crew, (n) => nameProblem('scenario', n), apply));
-    if (written) await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(written));
     return written;
   }
 

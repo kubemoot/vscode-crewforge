@@ -29,7 +29,7 @@ const fact = (label: string, value: unknown): string | undefined => {
   return shown === undefined || shown === '' ? undefined : `${label}: ${shown}`;
 };
 
-function readyOf(o: Obj): boolean | undefined {
+export function readyOf(o: Obj): boolean | undefined {
   const ready = o.status?.ready;
   if (typeof ready === 'boolean') return ready;
   const condition = list(o.status?.conditions).map(obj).find((c) => c.type === 'Ready');
@@ -98,6 +98,22 @@ function catalogEntry(entry: unknown): string | undefined {
   const name = text(e.name);
   if (!name) return undefined;
   return line(name, text(e.size) ?? 'size unknown', strings(e.capabilities).join(', '), e.present === false && 'not on the server yet');
+}
+
+/** One model of a ModelServer's part of the catalog: its line, and whether the server has it downloaded now. */
+export interface CatalogModel {
+  name: string;
+  line: string;
+  present: boolean;
+}
+
+/** The models of a ModelServer's part of the catalog, each with its line and whether the server has it (a server that does not say has it). */
+export function catalogModels(o: Obj): CatalogModel[] {
+  return list(o.status?.models).flatMap((entry) => {
+    const text = catalogEntry(entry);
+    const name = obj(entry).name;
+    return text && typeof name === 'string' ? [{ name, line: text, present: obj(entry).present !== false }] : [];
+  });
 }
 
 /** A ModelServer's part of the model catalog (status.models), one line per model. */

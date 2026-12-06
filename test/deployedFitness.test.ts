@@ -123,7 +123,9 @@ describe('the live Fitness group', () => {
     const d = details([scenario], [suiteRun('s-1', 'Running'), suiteRun('s-0', 'Succeeded')], true);
     const section = { kind: 'section', crew, section: 'fitness', details: d } as Extract<DetailNode, { kind: 'section' }>;
     const item = sectionItem(section);
-    expect(item.description).toBe('Changed since deploy');
+    expect(item.description).toBe('Changed since deploy: scenarios differ');
+    d.scenarioChanges = { added: ['new-one'], edited: ['pods', 'b'], removed: [] };
+    expect(sectionItem({ ...section, details: d }).description).toBe('Changed since deploy: 1 not deployed, 2 edited');
     expect(item.contextValue).toBe('crewSection-fitness');
     expect(String(item.tooltip)).not.toContain('\n');
     expect(String(item.tooltip).length).toBeLessThanOrEqual(100);
@@ -257,12 +259,23 @@ describe('Moots compares the deployed scenarios with the open source', () => {
     expect(d.scenariosChanged).toBeUndefined();
   });
 
-  it('says nothing about a changed source while a fitness run of the crew is in progress', async () => {
-    const t = tree(async () => [{ name: 'a', content: 'B' }]);
+  it('names what differs, and a run in progress neither hides nor causes it', async () => {
+    const t = tree(async () => [{ name: 'a', content: 'A' }, { name: 'written-later', content: 'W' }]);
     t.fitnessBusy = () => true;
-    expect((await t.detailsOf(crew)).scenariosChanged).toBeUndefined();
+    const busy = await t.detailsOf(crew);
+    expect(busy.scenariosChanged).toBe(true);
+    expect(busy.scenarioChanges).toEqual({ added: ['written-later'], removed: [], edited: [] });
     t.fitnessBusy = () => false;
-    expect((await t.detailsOf(crew)).scenariosChanged).toBe(true);
+    expect((await t.detailsOf(crew)).scenarioChanges).toEqual(busy.scenarioChanges);
+    expect((await tree(async () => [{ name: 'a', content: 'A' }]).detailsOf(crew)).scenarioChanges).toEqual({ added: [], removed: [], edited: [] });
+  });
+
+  it('compares scripts by name and then by text, ignoring only the line ending', async () => {
+    const { scenarioChanges, changesWords } = await import('../src/fitness/deployed');
+    const live = [{ name: 'a', content: 'x\ny\n', from: 'cm/a' }, { name: 'gone', content: 'g', from: 'cm/gone' }];
+    expect(scenarioChanges(live, [{ name: 'a', content: 'x\r\ny\r\n' }])).toEqual({ added: [], removed: ['gone'], edited: [] });
+    expect(scenarioChanges(live, [{ name: 'a', content: 'x\ny' }, { name: 'gone', content: 'g' }])).toEqual({ added: [], removed: [], edited: ['a'] });
+    expect(changesWords({ added: ['n'], removed: ['g', 'h'], edited: [] })).toBe('1 not deployed, 2 no longer in the source');
   });
 
   it('lists the scenarios under the crew with no source at all', async () => {

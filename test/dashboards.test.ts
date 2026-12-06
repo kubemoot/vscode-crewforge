@@ -287,6 +287,68 @@ describe('the fitness dashboard', () => {
     await vi.waitFor(() => expect((panel.webview.posted.at(-1) as { html: string }).html).toMatch(/<h2[^>]*>s-new<\/h2>/));
   });
 
+  it('leaves judging by itself when the judge finishes, with no Refresh', async () => {
+    vi.useFakeTimers();
+    const judging = suite('s-judge', { phase: 'Completed', passed: 1, scenarios: [{ name: 'a', iterations: 1, passed: 1 }], judge: { phase: 'Judging', judged: 0, total: 1, scores: [] } });
+    cluster.add(judging);
+    const dashboards = new Dashboards(parts);
+    dashboards.openFitness({ kind: 'fitness', entry, deployment: { namespace: NS, crew: liveCrew(), channel: 'helm', linked: true } });
+    const [panel] = recorded.panels;
+    await vi.waitFor(async () => expect(await body(panel)).toContain('Judge: judging'));
+    (cluster.objects.find((o) => o.metadata.name === 's-judge') as Manifest & { status: Record<string, unknown> }).status.judge = { phase: 'Complete', judged: 1, total: 1, mean: 72, scores: [{ scenario: 'a', score: 72, reason: 'close' }] };
+    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.waitFor(() => expect((panel.webview.posted.at(-1) as { html: string }).html).toContain('Judge: done, 1 scenarios scored, mean 72'));
+    const settled = panel.webview.posted.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(panel.webview.posted).toHaveLength(settled);
+  });
+
+  it('saves the results workbook of a finished suite through the reports API, with no dashboard address', async () => {
+    cluster.add(suite('s-done', { phase: 'Completed', passed: 1, scenarios: [{ name: 'a', iterations: 1, passed: 1 }] }));
+    const asked: string[] = [];
+    (cluster as unknown as { requestBinary: unknown }).requestBinary = async (p: string) => (asked.push(p), { status: 200, body: Buffer.from('xlsx-bytes') });
+    const dashboards = new Dashboards(parts);
+    dashboards.openFitness({ kind: 'fitness', entry, deployment: { namespace: NS, crew: liveCrew(), channel: 'helm', linked: true } });
+    const [panel] = recorded.panels;
+    expect(await body(panel)).toContain('data-action="report" data-arg="s-done"');
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-report-')), 's-done.xlsx');
+    recorded.saveDialog = { fsPath: file, toString: () => file } as never;
+    await press(panel, 'report', 's-done');
+    expect(asked).toEqual([`/apis/reports.kubemoot.ai/v1alpha1/namespaces/${NS}/crewfitnesssuites/s-done/report`]);
+    expect(fs.readFileSync(file, 'utf8')).toBe('xlsx-bytes');
+    expect(recorded.said.at(-1)).toContain(`Saved the report of s-done to ${file}`);
+    expect(recorded.opened).toEqual([]);
+    recorded.saveDialog = undefined;
+    await press(panel, 'report', 's-done');
+    await press(panel, 'report', 'nothing');
+    expect(asked).toHaveLength(2);
+  });
+
+  it('says in words why a report cannot be saved: no reports API, no access, any other refusal, or no download support', async () => {
+    cluster.add(suite('s-done', { phase: 'Completed', passed: 1, scenarios: [{ name: 'a', iterations: 1, passed: 1 }] }));
+    const dashboards = new Dashboards(parts);
+    dashboards.openFitness({ kind: 'fitness', entry, deployment: { namespace: NS, crew: liveCrew(), channel: 'helm', linked: true } });
+    const [panel] = recorded.panels;
+    await body(panel);
+    const reply = (status: number) => ((cluster as unknown as { requestBinary: unknown }).requestBinary = async () => ({ status, body: Buffer.from('') }));
+    await press(panel, 'report', 's-done');
+    expect(recorded.errors.at(-1)).toMatch(/cannot download files/);
+    reply(404);
+    await press(panel, 'report', 's-done');
+    expect(recorded.errors.at(-1)).toMatch(/reports API is not served on this cluster/);
+    reply(403);
+    await press(panel, 'report', 's-done');
+    expect(recorded.errors.at(-1)).toMatch(/needs get on crewfitnesssuites\/report/);
+    reply(500);
+    await press(panel, 'report', 's-done');
+    expect(recorded.errors.at(-1)).toMatch(/answered 500/);
+    (cluster as unknown as { requestBinary: unknown }).requestBinary = async () => {
+      throw new Error('socket hang up');
+    };
+    await press(panel, 'report', 's-done');
+    expect(recorded.errors.at(-1)).toMatch(/socket hang up/);
+  });
+
   it('opens for a live crew without a source, and says why it cannot run or read', async () => {
     cluster.add(suite('s-cancel', { phase: 'Cancelled' }));
     const dashboards = new Dashboards({ ...parts, sources: { ...parts.sources, known: [] } });

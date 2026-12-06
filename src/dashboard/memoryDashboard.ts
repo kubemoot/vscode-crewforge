@@ -14,7 +14,8 @@ import type { FormAnswers, FormApply, FormSpec } from '../create/formPage';
 import { confirmModal } from '../views/confirm';
 import { redact } from '../redact';
 import { showError } from '../views/notify';
-import { findMintableAccounts, noAccountsMessage, TOKEN_SETTING } from '../memory/serviceAccounts';
+import { findMintableAccounts, noAccountsMessage } from '../memory/serviceAccounts';
+import { openTokenSetting } from '../settingsLink';
 import { errorDetail, errorText, SELECT_CONTEXT } from '../views/errors';
 import { renderMemoryPage, type MemoryView } from './memoryPage';
 import type { PageModel } from './pagePanel';
@@ -166,9 +167,7 @@ export class MemoryDashboard implements PageModel {
     editFact: (arg) => this.editFact(arg),
     deleteFact: (arg) => this.deleteFact(arg),
     chooseAccount: () => this.chooseAccount(),
-    openTokenSetting: async () => {
-      await vscode.commands.executeCommand('workbench.action.openSettings', TOKEN_SETTING);
-    },
+    openTokenSetting: () => openTokenSetting(),
     selectContext: async () => {
       await vscode.commands.executeCommand(SELECT_CONTEXT.command);
     },
@@ -220,7 +219,7 @@ export class MemoryDashboard implements PageModel {
   private async deleteFact(arg?: string): Promise<void> {
     const fact = this.fact(arg);
     if (!fact || this.readOnly || unchangeable(fact)) return;
-    if (!(await confirmModal(`Delete the fact ${factName(fact)} from ${this.owner()}?`, 'Delete', 'This cannot be undone. Export the memory first to keep a copy.'))) return;
+    if (!(await confirmModal(`Delete the fact ${factName(fact)} from ${this.owner()}?`, 'Delete', 'The deletion is permanent. Importing an export does not bring a deleted fact back.'))) return;
     await this.change({ kind: 'delete', topic: fact.topic, key: fact.key }, `Deleted the fact ${factName(fact)} from ${this.owner()}.`);
   }
 
