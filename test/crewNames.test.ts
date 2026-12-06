@@ -60,7 +60,7 @@ describe('the flat Moots list', () => {
     expect(teamA.map((n) => [tree.getTreeItem(n).label, tree.getTreeItem(n).description])).toEqual([
       ['Lab Ops', 'Ready'],
       ['quiz', 'Ready'],
-      ['Memory', undefined],
+      ['Moot memory', undefined],
     ]);
     expect(tree.getParent(teamA[0])).toMatchObject({ kind: 'namespace', group: { namespace: 'team-a' } });
   });

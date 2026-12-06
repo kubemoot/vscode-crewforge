@@ -312,12 +312,18 @@ export class MemoryDashboard implements PageModel {
     await vscode.workspace.getConfiguration('crewforge').update('tokenServiceAccount', picked, vscode.ConfigurationTarget.Global);
   }
 
+  /** The folder the export dialog starts in: the first folder of the workspace, when there is one. */
+  private workspaceStart(): { defaultUri?: vscode.Uri } {
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+    return folder ? { defaultUri: folder } : {};
+  }
+
   /** Asks for a folder and saves the zip as read on the page there. */
   private async exportZip(): Promise<void> {
     if (!this.last) this.view = await this.read();
     const read = this.last;
     if (!read) return;
-    const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Export Here', title: `Export the memory of ${this.name()}` });
+    const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Export Here', title: `Export the memory of ${this.name()}`, ...this.workspaceStart() });
     if (!picked?.[0]) return;
     const target = path.join(picked[0].fsPath, exportFileName(this.scope === 'moot' ? this.mootLabel() : this.crew.name, this.scope));
     try {

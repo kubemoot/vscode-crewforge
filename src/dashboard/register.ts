@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { said } from '../views/said';
 import type { ObjectRef } from '../views/crewDetailsTree';
 import { dashboardBase, namespaceScope, type Connection } from '../connection';
 import { checkName, NAMES_URL } from '../k8s/paths';
@@ -555,6 +556,13 @@ class MootDashboard implements PageModel {
     importMemory: () => run('crewforge.importMemory', this.node),
     signIn: () => runCommand({ command: 'crewforge.signIn', title: '', arguments: [this.node] }),
     signOut: () => runCommand({ command: 'crewforge.signOut', title: '' }),
+    copyDoor: async () => {
+      const address = this.view?.summary?.doorAddress;
+      if (address) {
+        await vscode.env.clipboard.writeText(address);
+        said('Copied the door address.');
+      }
+    },
     delete: () => run('crewforge.deleteMoot', this.node),
     ...this.state.actions,
     logs: openLogs,
