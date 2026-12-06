@@ -39,7 +39,7 @@ CrewForge says so and names the command.
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
    the object's page, where the detail lives. **New Moot...** in the title bar opens a form that asks only for the name (checked as you type, with a link to the Kubernetes naming rules), applies the Moot with
-   the install's defaults, and opens its page; **Edit Moot** sets its sign-in later, in a manifest with comments that show the lines to add.
+   the install's defaults, and opens its page; **Edit Moot** opens a form of labelled fields (the name pattern for its space, the sign-in address and client id), checked as you type, with Save and Cancel; it keeps the rest of the Moot as it is. **Live > Open in Editor** still opens the manifest. **Delete** shows "Deleting" with progress until the Moot is gone, and its page then says it was deleted.
    **Crew Sources** lists the crews you added: it starts empty, and **Add Crew...** opens one form
    page with two choices. **Create a new crew** asks for a display name and a Kubernetes name (it
    follows the display name until you edit it), and a folder with **Browse...** (the last folder you
@@ -83,7 +83,7 @@ CrewForge says so and names the command.
    own Moot, with 1 to 5 specialists. It ships no models and names no model server:
    its scheduling policy states what it needs, a model that can call tools, and the
    cluster's model catalog supplies the models. Name it in plain words; CrewForge suggests
-   the Kubernetes name from it, and **Rename...** later changes either on one form. **Create Crew Here...** on a Moot opens the same form. Creating a crew
+   the Kubernetes name from it, and **Rename...** later changes either on one form. **Create Crew Here...** on a Moot opens a form titled "New crew in Moot X" that creates the crew and then deploys it to that Moot. Creating a crew
    needs `kmctl`: when it is missing or too old, the message names the path searched, the
    version found and the version needed, and offers **Open Releases**.
 5. Edit it, or use **Add Agent...** (a form: the agent's name, what it does in plain words, how it takes part as a tooler, analyst or researcher, and an optional category label of your own; it writes the agent's manifests into the source, with `kmctl agent add` when kmctl has it), **Add a PromptModule (Instructions)...** and the other **Add** entries on a group in Crew Sources, each one a form, to add a
@@ -100,7 +100,7 @@ CrewForge says so and names the command.
    schemas.
 6. Choose **Deploy to Moot...** to run it with Helm or as a bundle in a Moot you pick, and the
    channel it goes by when more than one applies. A crew source whose git checkout is behind its
-   upstream gets a warning first, from git's own state. A source deploys the version its release build would stamp: the newest `vX.Y.Z` tag of its git repository goes on the chart and on every image tag git holds as `0.0.0`; a repository with no such tag is refused with a message saying so. The progress names both sides, "Deploying crew X to Moot Y", and ends when every agent is Ready or waits on something the cluster explains (an accelerator, an image that cannot be pulled, no room to schedule). Then **Ask**, **Run Fitness**, and
+   upstream gets a warning first, from git's own state. A source deploys the version its release build would stamp: the newest `vX.Y.Z` tag of its git repository goes on the chart and on every image tag git holds as `0.0.0`; a chart or bundle that holds no `0.0.0` needs no tag, and one that does deploys as it is, with the progress saying "no release tag found, deployed the chart's own version", when the repository has none. Deploy to Moot asks the Moot, then the channel (Helm chart or plain manifests), then one confirmation naming both with the steps it takes. The progress names both sides, "Deploying crew X to Moot Y", and ends when every agent is Ready or waits on something the cluster explains (an accelerator, an image that cannot be pulled, no room to schedule). Then **Ask**, **Run Fitness**, and
    **Redeploy** after each edit; Redeploy keeps the channel the crew already uses. A deployed crew carries its fitness scenarios: its
    Fitness group runs all of them, a batch you pick, or one.
 
@@ -144,8 +144,8 @@ page shows what all of its crews share. An empty memory says what memory is in a
 
 Changes go through the operator's report routes, the same ones `kmctl memory` uses, with your own
 credentials: **Edit** opens a form with the fact's text, then asks you to confirm naming the crew or
-the Moot; **Delete** confirms the same way; **Clear All...** asks you to type the name of the crew or
-the Moot. Each needs `update` on the Crew (on the Moot for a Moot's memory), and, through the
+the Moot; **Delete** confirms the same way; **Add Fact...** opens a form for a topic, a key and the text; **Clear All...** asks you to type the name of the crew or
+the Moot on the page itself, beside a Clear button that stays off until it matches. Each needs `update` on the Crew (on the Moot for a Moot's memory), and, through the
 report API, the matching `reports.kubemoot.ai` rights; when the cluster says your account lacks them,
 the buttons stay grey with the reason on the page. **Export...** saves the OMPI export as
 `<crew>-memory-ompi.zip` (`<moot>-moot-memory-ompi.zip` for a Moot's memory) in a folder you pick.

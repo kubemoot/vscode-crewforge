@@ -159,3 +159,16 @@ describe('CrewTreeProvider', () => {
     expect(node.kind).toBe('message');
   });
 });
+
+describe('Available models under Models', () => {
+  it('lists each model of the catalog servers of a crew with no Models of its own, and nothing for a crew with its own', async () => {
+    const { availableModels } = await import('../src/views/crewDetailsTree');
+    const { CATALOG_REASON } = await import('../src/crew/related');
+    const server = { kind: 'ModelServer', name: 'vllm', reason: CATALOG_REASON, object: { metadata: { name: 'vllm' }, status: { models: [{ name: 'qwen3:8b', size: 'small', capabilities: ['tool-calling'], present: true }, { name: 'big', size: 'large', capabilities: [] }] } } };
+    const rows = availableModels([server as never, { kind: 'Model', name: 'own', reason: 'declared for this crew' } as never]);
+    expect(rows.map((r) => r.label)).toEqual(['qwen3:8b', 'big']);
+    expect(rows[0]).toMatchObject({ status: 'Available', icon: 'chip' });
+    expect(rows[0].description).toContain('small');
+    expect(availableModels([{ ...server, reason: 'a Model runs on it' } as never])).toEqual([]);
+  });
+});
