@@ -96,7 +96,7 @@ export function renderMootOverview(v: MootView): string {
   const head = facts([
     ['Door', s?.doorAddress ? doorValue(s.doorAddress) : 'not up yet'],
     ['Sign-in', signIn(s?.issuer)],
-    ['namespacePattern', v.object?.spec?.namespacePattern],
+    ['Name pattern for its space', v.object?.spec?.namespacePattern],
     ['Created', moment(s?.created)],
   ]);
   const events = v.eventsNote ? section('Events', note(v.eventsNote)) : renderEvents(v.events);

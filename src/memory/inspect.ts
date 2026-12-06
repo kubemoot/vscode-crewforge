@@ -2,7 +2,7 @@ import type { KubeTransport } from '../k8s/request';
 import { groupByTopic, type MemoryFact, type ParsedExport, type TopicGroup } from './ompi';
 import { FACT_NAME, type MemoryScope } from './relay';
 
-/** The OMPI protocol version CrewForge imports: the one the operator and kmctl speak. */
+/** The open memory interchange format version CrewForge imports: the one the operator and kmctl speak. */
 export const SUPPORTED_PROTOCOL = '0.6';
 
 /** What narrows the list of facts: text anywhere in the fact, one topic, one agent. An empty one narrows nothing. */
@@ -58,9 +58,9 @@ export function factName(f: Pick<MemoryFact, 'topic' | 'key'>): string {
 export function protocolProblem(version: string): string | undefined {
   const [major, minor] = version.split('.');
   const [wantMajor, wantMinor] = SUPPORTED_PROTOCOL.split('.');
-  if (!version) return `The export names no OMPI protocol version. CrewForge imports protocol ${SUPPORTED_PROTOCOL}.`;
+  if (!version) return `The export names no open memory interchange format version. CrewForge imports version ${SUPPORTED_PROTOCOL}.`;
   if (major === wantMajor && minor === wantMinor) return undefined;
-  return `The export is OMPI protocol ${version}; CrewForge imports protocol ${SUPPORTED_PROTOCOL}.`;
+  return `The export is in version ${version} of the open memory interchange format; CrewForge imports version ${SUPPORTED_PROTOCOL}.`;
 }
 
 /** What an export holds, in a line: its facts and topics. */

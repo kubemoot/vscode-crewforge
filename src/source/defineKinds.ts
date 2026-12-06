@@ -197,7 +197,7 @@ const RAG_SOURCE: KindDefinition = {
     { key: 'branch', type: 'text', title: 'Branch', prompt: 'The branch to index.', value: () => 'main', check: tokenList('branch') },
     { key: 'paths', type: 'text', title: 'Paths', prompt: 'The folders or files to index, comma-separated (no globs).', value: () => 'docs/', check: tokenList('path') },
     { key: 'embeddingModel', type: 'text', title: 'Embedding model', prompt: 'The EmbeddingModel that embeds the documents.', value: (c) => existing(c, 'EmbeddingModel')[0] ?? 'nomic-embed-text', check: (v) => nameProblem('EmbeddingModel', v), choices: (c) => existing(c, 'EmbeddingModel') },
-    { key: 'endpoint', type: 'text', title: 'Vector store', prompt: 'The pgvector endpoint, host:port/database.', value: (c) => firstField(c, 'RAGSource', (s) => (s.vectorStore as { endpoint?: unknown } | undefined)?.endpoint) ?? '', check: plainText('the vector store endpoint') },
+    { key: 'endpoint', type: 'text', title: 'Vector database', prompt: 'The address of the vector database the documents are stored in, as host:port/database (pgvector).', value: (c) => firstField(c, 'RAGSource', (s) => (s.vectorStore as { endpoint?: unknown } | undefined)?.endpoint) ?? '', check: plainText('the vector store endpoint') },
   ],
   yaml: ragSourceYaml,
 };
@@ -249,7 +249,7 @@ export function parametersCheck(v: string): string | undefined {
 const SCHEDULING_POLICY: KindDefinition = {
   kind: 'CrewSchedulingPolicy',
   section: 'policies',
-  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`), { key: 'archetype', type: 'text', title: 'Archetype', prompt: 'The MootArchetype whose phases the rules name.', value: () => DEFAULT_ARCHETYPE, check: (v) => nameProblem('MootArchetype', v), choices: (c) => existing(c, 'MootArchetype') }],
+  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`), { key: 'archetype', type: 'text', title: 'Moot archetype', prompt: 'The way a Moot runs, whose phases the rules name (a MootArchetype).', value: () => DEFAULT_ARCHETYPE, check: (v) => nameProblem('MootArchetype', v), choices: (c) => existing(c, 'MootArchetype') }],
   yaml: schedulingPolicyYaml,
   refuse: (c) => {
     const have = ofKind(c, 'CrewSchedulingPolicy').find((p) => specOf(p).crewRef === c.crew);

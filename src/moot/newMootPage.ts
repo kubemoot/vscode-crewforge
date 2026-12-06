@@ -46,7 +46,7 @@ export class NewMootPage implements PageModel {
     const title = `New Moot in ${this.context}`;
     const make = formBar({ action: 'make', label: 'Create', title: '', disabled: blocked && !this.busy ? (problem ? 'Fix the name above.' : blocked) : undefined });
     const error = this.error ? `<p class="error" role="alert">${escape(this.error)}</p>` : '';
-    return `<div class="form">${heading('h1', escape(title), undefined)}${field}${error}${make}</div>`;
+    return `<div class="form">${heading('h1', escape(title), undefined)}<p>A Moot is a shared space in the cluster where crews run and keep their memory.</p>${field}${error}${make}</div>`;
   }
 
   readonly actions: PageModel['actions'] = {

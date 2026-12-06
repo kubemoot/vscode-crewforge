@@ -337,7 +337,7 @@ describe('DevLoop', () => {
     recorded.warningAnswers.push('Deploy');
     onApply = () => liveCrew(spaces[index]);
     await loop().deployToNamespace(source);
-    expect(recorded.warnings[0]).toBe(`Deploy demo to ${names[index]} (lab)`);
+    expect(recorded.warnings[0]).toBe(`Deploy demo to ${names[index]} (lab) as a Helm chart`);
     expect(calls[0]).toBe(`apply ${spaces[index]} helm `);
     expect(memory.redeployNamespace(ROOT)).toBe(spaces[index]);
   });
@@ -351,18 +351,19 @@ describe('DevLoop', () => {
     recorded.quickPicks.push(switching, (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm'));
     recorded.warningAnswers.push('Deploy');
     await loop({ connectTo: () => ({ source: '/k', context, client: cluster as unknown as KubeClient }) }).deployToNamespace(source);
-    expect(recorded.warnings[0]).toBe('Deploy demo to crew-demo (lab)');
+    expect(recorded.warnings[0]).toBe('Deploy demo to crew-demo (lab) as a Helm chart');
     expect(appliedOn).toEqual(['lab']);
   });
 
   it('applies nothing when the last question is cancelled, in Deploy to Moot and in Deploy a Crew Source Here', async () => {
-    recorded.quickPicks.push(moot('crew-demo'));
+    const helm = (items: { option: { channel: string } }[]) => items.find((i) => i.option.channel === 'helm');
+    recorded.quickPicks.push(moot('crew-demo'), helm, helm);
     recorded.warningAnswers.push(undefined, undefined);
     const l = loop();
     await l.deployToNamespace(source);
     await l.deployToMoot(source, 'crew-demo');
     expect(calls).toEqual([]);
-    expect(recorded.warnings).toEqual(['Deploy demo to crew-demo (lab)', 'Deploy demo to crew-demo (lab)']);
+    expect(recorded.warnings).toEqual(['Deploy demo to crew-demo (lab) as a Helm chart', 'Deploy demo to crew-demo (lab) as a Helm chart']);
   });
 
   it('titles the progress with the crew and the Moot, and ends on an explained state with a line that says where it ended', async () => {

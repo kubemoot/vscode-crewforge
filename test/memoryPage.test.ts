@@ -29,7 +29,7 @@ describe('renderMemoryPage', () => {
     expect(html).not.toMatch(/<th[^>]*>Thread<\/th>/);
     expect(html).toContain(`3 facts${META_SEPARATOR}exported`);
     expect(html).not.toContain('read-only');
-    expect(html).toContain('title="crew-demo/demo, OMPI protocol');
+    expect(html).toContain('title="crew-demo/demo, open memory interchange format version');
   });
 
   it('escapes a fact value', () => {

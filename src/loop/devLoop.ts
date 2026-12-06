@@ -137,8 +137,6 @@ export class DevLoop {
     const connection = this.connectTo();
     const namespace = await pick(entry, this.deps.memory.redeployNamespace(entry.source.root), connection);
     if (!namespace) return;
-    // A deploy ends in one question that names the crew, the Moot and the cluster; a Redeploy goes where it went before.
-    if (chooseChannel && !(await confirmDeploy(connection, entry.crewName, namespace))) return;
     await this.ship(connection, entry, namespace, chooseChannel);
   }
 
@@ -240,7 +238,7 @@ export class DevLoop {
 
   private async ship(connection: Connection, entry: Deployable, namespace: string, chooseChannel = false): Promise<void> {
     const target = await readTarget(connection.client, namespace);
-    const request = await this.request(entry, target, chooseChannel);
+    const request = await this.request(entry, target, chooseChannel, connection);
     if (!request) return;
     await this.deps.memory.setRedeployNamespace(entry.source.root, namespace);
     const redeploy = existingCrew(target, entry.crewName) !== undefined;
@@ -256,9 +254,11 @@ export class DevLoop {
   }
 
   /** The deploy request, after checking the namespace can take this crew and confirming anything to confirm. */
-  private async request(entry: Deployable, target: TargetState, chooseChannel: boolean): Promise<DeployRequest | undefined> {
+  private async request(entry: Deployable, target: TargetState, chooseChannel: boolean, connection: Connection): Promise<DeployRequest | undefined> {
     const channel = await this.channelFor(entry, target, chooseChannel);
     if (!channel) return undefined;
+    // A deploy ends in one question naming the crew, the Moot, the cluster and the channel, asked after both are chosen; a Redeploy goes where it went before.
+    if (chooseChannel && !(await confirmDeploy(connection, entry.crewName, target.namespace, channel))) return undefined;
     const identity = await identify(entry.source, this.deps.exec);
     const behind = await behindUpstream(this.deps.exec, entry.source.root);
     const warnings = [...(behind ? [staleMessage(entry.source.label, behind)] : []), ...ownershipWarnings(identity, entry.crewName, target)];

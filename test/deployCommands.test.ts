@@ -75,7 +75,7 @@ describe('deploySource', () => {
     recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
     recorded.warningAnswers.push(undefined);
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
-    expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab)']);
+    expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab) as a Helm chart']);
     expect(ran.filter((r) => r.command !== 'git')).toEqual([]);
   });
 
@@ -84,7 +84,7 @@ describe('deploySource', () => {
     recorded.warningAnswers.push('Deploy');
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(tools('helm')[0].args.slice(2)).toEqual(['upgrade', '--install', 'demo', expect.stringMatching(/charts\/demo-crew$/), '--namespace', 'team-a']);
-    expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab)']);
+    expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab) as a Helm chart']);
     expect(recorded.said[0]).toBe('Deploying demo in team-a via helm: done. The operator reconciles it now.');
     expect(recorded.output).toEqual(['> Deploying demo in team-a via helm', 'helm done']);
     expect(changes).toBe(1);
@@ -97,7 +97,7 @@ describe('deploySource', () => {
     recorded.warningAnswers.push('Deploy', undefined, 'Deploy', 'Deploy anyway');
     const c = commands([entry(bundle)]);
     await c.deploySource({ kind: 'source', entry: entry(bundle) });
-    expect(recorded.warnings[0]).toBe('Deploy demo to team-a (lab)');
+    expect(recorded.warnings[0]).toBe('Deploy demo to team-a (lab) as plain manifests');
     expect(recorded.warnings[1]).toContain('came from github.com/else//demo');
     expect(tools('kubectl')).toHaveLength(0);
     await c.deploySource({ kind: 'source', entry: entry(bundle) });

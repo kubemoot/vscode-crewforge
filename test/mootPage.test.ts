@@ -22,3 +22,17 @@ describe('the door address on a Moot page', () => {
     expect(html).not.toMatch(/<a /);
   });
 });
+
+describe('plain words in the Moot and scheduling forms', () => {
+  it('defines a Moot on the New Moot form, and asks scheduling needs without the engine words', async () => {
+    const { NewMootPage } = await import('../src/moot/newMootPage');
+    const { needsForm } = await import('../src/source/needsQuestions');
+    const html = await new NewMootPage('lab', async () => ({}), async () => undefined).render();
+    expect(html).toContain('A Moot is a shared space in the cluster where crews run and keep their memory.');
+    const spec = needsForm({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'CrewSchedulingPolicy', metadata: { name: 'p' }, spec: { crewRef: 'c', rules: [{ phase: 'synthesis' }] } } as never);
+    const text = JSON.stringify(spec);
+    expect(text).toContain('Prefer faster models');
+    expect(text).not.toContain('qualityBias');
+    expect(spec.fields.find((f) => f.key === 'preferFaster')).toMatchObject({ label: 'Prefer faster models' });
+  });
+});
