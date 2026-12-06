@@ -100,7 +100,8 @@ describe('CrewForge views and commands in a real VS Code', () => {
     assert.equal(api.crews.getTreeItem(fitness).description, 'Changed since deploy: 1 no longer in the source');
     const rowsUnder = (await api.crews.getChildren(fitness)).map((n) => api.crews.getTreeItem(n));
     assert.equal(rowsUnder.filter((i) => i.contextValue === 'liveScenario').length, 1);
-    assert.equal(rowsUnder.filter((i) => String(i.contextValue).startsWith('liveObject')).length, 1);
+    // The demo crew's runs: the finished demo-smoke and the demo-judging suite the judge-polling test follows.
+    assert.deepEqual(rowsUnder.filter((i) => String(i.contextValue).startsWith('liveObject')).map((i) => i.label).sort(), ['demo-judging', 'demo-smoke']);
     const members = await api.crews.getChildren(fitness);
     const greeting = members.find((n) => api.crews.getTreeItem(n).label === 'greeting');
     assert.ok(greeting, members.map((n) => api.crews.getTreeItem(n).label).join(', '));
