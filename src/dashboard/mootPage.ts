@@ -6,7 +6,7 @@ import { mootState, type MootObject, type MootSummary } from '../k8s/moot';
 import { titleOf } from '../crew/displayName';
 import type { Manifest, ShownFormat } from '../source/manifests';
 import { renderConditions, renderEvents, renderRelated, type EventRow } from './describe';
-import { actionBar, badge, escape, facts, heading, moment, note, section, table, readyTone, type ButtonSpec } from './html';
+import { Html, actionBar, badge, escape, facts, heading, moment, note, section, table, readyTone, type ButtonSpec } from './html';
 import { renderLiveTab, tabBar, type CrewTab } from './crewTabs';
 import { renderRuntime, runtimeOrError, type RuntimeTarget } from './runtime';
 import type { KubeTransport } from '../k8s/request';
@@ -82,6 +82,11 @@ function crewsTable(crews: CrewSummary[]): string {
   return table(['Crew', 'Status'], rows, 'No crews in this Moot yet.');
 }
 
+/** The door's address as plain text with a Copy button, never a link: it is an address for a client to use. */
+function doorValue(address: string): Html {
+  return new Html(`${escape(address)} <button type="button" class="link" data-action="copyDoor" title="Copy the door address">Copy</button>`);
+}
+
 const signIn = (issuer?: string): string => (issuer ? `people sign in at ${issuer}` : 'Kubernetes tokens');
 
 /** The Overview tab: a describe-style account of the Moot: its door and sign-in, its crews, conditions, and events. */
@@ -89,7 +94,7 @@ export function renderMootOverview(v: MootView): string {
   if (v.error) return `<p class="error">${escape('Cannot read the Moot ' + v.name + ': ' + v.error)}</p>`;
   const s = v.summary;
   const head = facts([
-    ['Door', s?.doorAddress ?? 'not up yet'],
+    ['Door', s?.doorAddress ? doorValue(s.doorAddress) : 'not up yet'],
     ['Sign-in', signIn(s?.issuer)],
     ['namespacePattern', v.object?.spec?.namespacePattern],
     ['Created', moment(s?.created)],

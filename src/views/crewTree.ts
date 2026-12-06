@@ -268,7 +268,7 @@ function crewMemoryRow(crew: CrewSummary): CrewNode {
 
 /** The row under a Moot that opens the memory its crews share. */
 function mootMemoryRow(node: Extract<CrewNode, { kind: 'namespace' }>): CrewNode {
-  return { kind: 'message', id: `memory:moot:${node.group.namespace}`, text: 'Memory', icon: 'database', detail: "Memory: what this Moot's crews share.", command: { command: 'crewforge.openCrewMemory', title: 'Open', arguments: [node] } };
+  return { kind: 'message', id: `memory:moot:${node.group.namespace}`, text: 'Moot memory', icon: 'database', detail: "Moot memory: what this Moot's crews share.", command: { command: 'crewforge.openCrewMemory', title: 'Open', arguments: [node] } };
 }
 
 /** A crew that waits on something polling will not change: an accelerator it is waiting for, or a failure it reported. */

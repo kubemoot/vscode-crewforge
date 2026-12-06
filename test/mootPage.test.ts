@@ -12,3 +12,13 @@ describe('a Moot being deleted or deleted', () => {
     expect(gone).not.toContain('data-action="edit"');
   });
 });
+
+describe('the door address on a Moot page', () => {
+  it('is text with a Copy button, never a link', async () => {
+    const { renderMootOverview } = await import('../src/dashboard/mootPage');
+    const html = renderMootOverview({ name: 'team-a', crews: [], context: 'lab', events: [], summary: { name: 'team-a', namespace: 'team-a', ready: true, doorAddress: 'http://moot-door.team-a.svc' } as never });
+    expect(html).toContain('http://moot-door.team-a.svc');
+    expect(html).toContain('data-action="copyDoor"');
+    expect(html).not.toMatch(/<a /);
+  });
+});
