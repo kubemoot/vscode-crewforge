@@ -56,7 +56,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
   let warnings: ReturnType<typeof answerWarnings>;
   beforeEach(() => {
     // A run asks before it deletes the crew's memory: the tests that start runs press Run Fitness.
-    warnings = answerWarnings('Run Fitness');
+    warnings = answerWarnings(api, 'Run Fitness');
   });
   afterEach(async () => {
     warnings.restore();
@@ -97,7 +97,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const fitness = (await api.crews.getChildren(crew)).find((n) => n.kind === 'section' && n.section === 'fitness');
     assert.ok(fitness, 'the crew has a Fitness group');
     // The group's row says only that the source's scenarios changed since the deploy; the scenarios and runs are its children.
-    assert.equal(api.crews.getTreeItem(fitness).description, 'Changed since deploy');
+    assert.equal(api.crews.getTreeItem(fitness).description, 'Changed since deploy: 1 no longer in the source');
     const rowsUnder = (await api.crews.getChildren(fitness)).map((n) => api.crews.getTreeItem(n));
     assert.equal(rowsUnder.filter((i) => i.contextValue === 'liveScenario').length, 1);
     assert.equal(rowsUnder.filter((i) => String(i.contextValue).startsWith('liveObject')).length, 1);
@@ -114,7 +114,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const fitness = await fitnessGroup(api, 'team-a', 'lab-ops');
     for (const answer of [undefined, 'Export Memory First...']) {
       warnings.restore();
-      warnings = answerWarnings(answer);
+      warnings = answerWarnings(api, answer);
       const before = (await suites('team-a')).length;
       await vscode.commands.executeCommand('crewforge.runDeployedFitness', fitness);
       const ask = warnings.shown.find((w) => w.message.startsWith('Run fitness on crew lab-ops in Moot'));
