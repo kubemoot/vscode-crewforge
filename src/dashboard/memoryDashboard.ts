@@ -20,8 +20,9 @@ import type { PageModel } from './pagePanel';
 import { said } from '../views/said';
 
 /** The file name of the saved export. */
-export function exportFileName(crew: string, scope: MemoryScope = 'crew'): string {
-  return scope === 'moot' ? `${crew}-moot-memory-ompi.zip` : `${crew}-memory-ompi.zip`;
+/** The file name of the saved export: the crew's or the Moot's name, then memory-ompi.zip. */
+export function exportFileName(name: string): string {
+  return `${name}-memory-ompi.zip`;
 }
 
 /** The most the operator takes in one import. */
@@ -83,7 +84,17 @@ export class MemoryDashboard implements PageModel {
     return `${this.view.title} memory`;
   }
 
+  /** True when the connection now is not the one the memory was read through: read-only was decided for the other cluster and is decided again. */
+  private contextMoved(): boolean {
+    try {
+      return this.connection !== undefined && this.connect().context !== this.connection.context;
+    } catch {
+      return false;
+    }
+  }
+
   async render(): Promise<string> {
+    if (this.contextMoved()) this.stale = true;
     if (this.stale) {
       this.stale = false;
       this.view = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Reading the memory of ${this.name()}...` }, () => this.read());
@@ -328,7 +339,7 @@ export class MemoryDashboard implements PageModel {
     if (!read) return;
     const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Export Here', title: `Export the memory of ${this.name()}`, ...this.workspaceStart() });
     if (!picked?.[0]) return;
-    const target = path.join(picked[0].fsPath, exportFileName(this.scope === 'moot' ? this.mootLabel() : this.crew.name, this.scope));
+    const target = path.join(picked[0].fsPath, exportFileName(this.scope === 'moot' ? this.mootLabel() : this.crew.name));
     try {
       fs.writeFileSync(target, read.zip, { flag: 'wx' });
     } catch (err) {

@@ -229,6 +229,13 @@ export class Dashboards implements vscode.Disposable {
   }
 
   /** Where a crew dashboard reads from. */
+  /** The target with the source as the last load of the Crew Sources view holds it, so a page opened before a rename shows the new names. */
+  freshTarget(target: CrewTarget): CrewTarget {
+    const root = target.entry?.source.root;
+    const entry = root === undefined ? undefined : this.parts.sources.known.find((e) => e.source.root === root);
+    return entry && entry !== target.entry ? { ...target, entry } : target;
+  }
+
   vitalsDeps(): VitalsDeps {
     const { parts } = this;
     return {
@@ -336,7 +343,7 @@ class CrewDashboard implements PageModel {
   private located: Located[] = [];
 
   constructor(
-    private readonly target: CrewTarget,
+    private target: CrewTarget,
     private readonly dashboards: Dashboards,
   ) {}
 
@@ -345,6 +352,7 @@ class CrewDashboard implements PageModel {
   }
 
   async render(): Promise<string> {
+    this.target = this.dashboards.freshTarget(this.target);
     const vitals = await gatherVitals(this.target, this.dashboards.vitalsDeps());
     this.vitals = vitals;
     const { tab, raw, format } = this.state;

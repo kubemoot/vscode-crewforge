@@ -170,6 +170,8 @@ describe('Available models under Models', () => {
     expect(rows.map((r) => r.label)).toEqual(['qwen3:8b', 'big']);
     expect(rows[0]).toMatchObject({ status: 'Available', icon: 'chip' });
     expect(rows[0].description).toContain('small');
+    const { leafKind } = await import('../src/views/crewDetailsTree');
+    expect(leafKind(rows[0])).toBe('model');
     expect(availableModels([{ ...server, reason: 'a Model runs on it' } as never])).toEqual([]);
   });
 });

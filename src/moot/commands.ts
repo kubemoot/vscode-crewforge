@@ -12,9 +12,10 @@ import { deleteMoot, patternProblem } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
-import { audienceProblem, editableMootYaml, editsOf, issuerProblem, mootObject, mootProblem, withEdits, type MootEdits } from './manifest';
-import type { FormAnswers, FormSpec } from '../create/formPage';
+import { allowsAnonymous, audienceProblem, editableMootYaml, editsOf, issuerProblem, mootObject, mootProblem, withEdits, type MootEdits } from './manifest';
+import type { FormAnswers, FormApply, FormField, FormSpec } from '../create/formPage';
 import { said } from '../views/said';
+import { plainServerText } from '../redact';
 
 const DELETE = 'Delete Moot and Its Data';
 /** A safety net, not flow control: the delete is followed by state (the Moot is gone), and this only ends the wait. */
@@ -42,6 +43,8 @@ export interface MootCommandDeps {
   pollMs?: number;
   /** Shows a form and resolves with its answers; when given, Edit Moot is a form page and not a file. */
   askForm?: (key: string, spec: FormSpec) => Promise<FormAnswers | undefined>;
+  /** The names of the Secrets the cluster lets this account list, for the sign-in secret pick. */
+  secrets?: () => Promise<string[]>;
   /** Opens a crew's memory page, where it can be exported. */
   openMemory?: (crew: CrewSummary) => void;
 }
@@ -68,24 +71,62 @@ function specProblem(moot: Manifest): string | undefined {
   return issuerProblem(text(oidc.issuerURL)) ?? audienceProblem(text(oidc.audience));
 }
 
+/** A server's field names in the words of the form's labels. */
+export function formWords(text: string): string {
+  return text
+    .replaceAll(/\b(?:spec\.door\.access\.oidc\.)?issuerURL\b/g, 'Sign-in address')
+    .replaceAll(/\b(?:spec\.door\.access\.oidc\.)?audience\b/g, 'Sign-in client id')
+    .replaceAll(/\b(?:spec\.door\.)?hashKeySecretRef\b/g, 'Sign-in secret')
+    .replaceAll(/\bspec\.namespacePattern\b/g, 'Name pattern for its space')
+    .replaceAll(/\bissuer URL\b/gi, 'Sign-in address');
+}
+
+/** What the Edit Moot form knows beyond the answers: the Moot's space exists, the Secrets to pick the hash key from, anonymous access, and what Save does. */
+export interface EditContext {
+  /** The name of the Moot's space once the operator made it; the pattern cannot change after that. */
+  space?: string;
+  secrets?: string[];
+  anonymous?: boolean;
+  apply?: FormApply;
+}
+
+/** The pattern field: a text field while the Moot has no space yet, else its value read-only with the reason. */
+function patternField(name: string, now: MootEdits, space: string | undefined): FormField {
+  if (space) return { key: 'pattern', type: 'note', label: 'Name pattern for its space', value: now.pattern || `The install's default (${space})`, reason: 'It cannot change now that the Moot has its space. To use another pattern, delete the Moot and make a new one.' };
+  return { key: 'pattern', type: 'text', label: 'Name pattern for its space', value: now.pattern, hint: "Where the Moot's crews run: the name of the space with one * for the Moot's name (for example moot-*). Leave it empty for the install's default.", check: (v) => patternProblem(v, name) };
+}
+
+/** The hash key field: one of the Secrets of the cluster, or a plain note when none can be listed. */
+function hashKeyField(now: MootEdits, secrets: string[]): FormField {
+  const hint = 'The Secret that holds the key the door signs its tokens with. A sign-in needs one.';
+  const names = [...new Set([...secrets, ...(now.hashKey ? [now.hashKey] : [])])].sort((a, b) => a.localeCompare(b));
+  return { key: 'hashKey', type: 'select', label: 'Sign-in secret', hint: names.length ? hint : `${hint} No Secrets could be listed, so there is none to pick yet.`, items: [{ value: '', label: 'None (no sign-in)' }, ...names.map((n) => ({ value: n, label: n }))], value: now.hashKey };
+}
+
 /** The Edit Moot form: plain labels, plain help, and the checks the file editor made, as the person types. */
-export function editMootSpec(name: string, context: string, now: MootEdits): FormSpec {
+export function editMootSpec(name: string, context: string, now: MootEdits, more: EditContext = {}): FormSpec {
+  const anonymous = more.anonymous ? 'Allowed: anyone may ask without signing in.' : 'Not allowed: people sign in to ask.';
   return {
     title: `Edit Moot ${name}`,
     intro: `A Moot is a shared space in the cluster where crews run and keep their memory. This changes ${name} on ${context}; its name stays ${name}.`,
     submit: 'Save',
     fields: [
-      { key: 'pattern', type: 'text', label: 'Name pattern for its space', value: now.pattern, hint: "Where the Moot's crews run: the name of the space with one * for the Moot's name (for example moot-*). Leave it empty for the install's default.", check: (v) => patternProblem(v, name) },
+      patternField(name, now, more.space),
       { key: 'issuer', type: 'text', label: 'Sign-in address', value: now.issuer, hint: 'The https address of the provider people sign in with. Leave it empty and the door takes Kubernetes tokens.', check: (v) => (v.trim() ? issuerProblem(v) : undefined) },
       { key: 'audience', type: 'text', label: 'Sign-in client id', value: now.audience, hint: 'The client id the door checks sign-ins for. Needed when there is a sign-in address.', check: () => undefined },
+      hashKeyField(now, more.secrets ?? []),
+      { key: 'anonymous', type: 'note', label: 'Anonymous access', value: anonymous, reason: "Set in the Moot's manifest in git; this form does not change it." },
     ],
     validate: editProblem,
+    apply: more.apply,
   };
 }
 
-/** What is wrong across the sign-in answers: an address needs a client id, and a client id needs an address. */
+/** What is wrong across the sign-in answers: an address needs a client id and a secret, and either of those needs an address. */
 function editProblem(a: FormAnswers): string | undefined {
-  if (String(a.issuer).trim()) return audienceProblem(String(a.audience));
+  if (String(a.issuer).trim()) {
+    return audienceProblem(String(a.audience)) ?? (String(a.hashKey).trim() ? undefined : 'Pick the sign-in secret: a sign-in address needs one.');
+  }
   return String(a.audience).trim() ? 'Enter the sign-in address too, or empty the client id.' : undefined;
 }
 
@@ -182,9 +223,17 @@ export class MootCommands {
   /** Edit Moot as a form: what the Moot's door asks, the pattern for its space; Save applies it, Cancel changes nothing. */
   private async editInForm(name: string, moot: MootObject, connection: Connection): Promise<void> {
     const now = editsOf(moot);
-    const answers = await this.deps.askForm?.(`edit-moot:${name}`, editMootSpec(name, connection.context, now));
-    if (!answers) return;
-    await this.applyMoot(withEdits(moot, name, { pattern: String(answers.pattern), issuer: String(answers.issuer), audience: String(answers.audience) }), connection);
+    const secrets = await this.deps.secrets?.().catch((): string[] => []);
+    const apply = async (a: FormAnswers): Promise<string | undefined> => {
+      const edits: MootEdits = { pattern: String(a.pattern ?? now.pattern), issuer: String(a.issuer), audience: String(a.audience), hashKey: String(a.hashKey) };
+      try {
+        await this.applyMoot(withEdits(moot, name, edits), connection);
+        return undefined;
+      } catch (err) {
+        return formWords(plainServerText(err instanceof Error ? err.message : String(err)));
+      }
+    };
+    await this.deps.askForm?.(`edit-moot:${name}`, editMootSpec(name, connection.context, now, { space: moot.status?.namespace, secrets, anonymous: allowsAnonymous(moot), apply }));
   }
 
   /** The Moot files open for editing, by path, with the cluster each one was read from. */

@@ -23,5 +23,5 @@ export async function confirmDeploy(connection: Connection, crew: string, namesp
   const how = channel ? CHANNEL_STEPS[channel] : undefined;
   if (!how) return confirmModal(`Deploy ${crew} to ${moot} (${connection.context})`, 'Deploy');
   const list = how.steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
-  return confirmModal(`Deploy ${crew} to ${moot} (${connection.context}) as ${how.label}`, 'Deploy', `${how.steps.length} steps:\n${list}`);
+  return confirmModal(`Deploy ${crew} to ${moot} (${connection.context}) as ${how.label}`, 'Deploy', `Step 3 of 3. This deploy takes ${how.steps.length} steps:\n${list}`);
 }

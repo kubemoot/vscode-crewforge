@@ -133,9 +133,10 @@ describe('parseMootList and listMoots', () => {
     ],
   });
 
-  it('summarizes each Moot in use by its own name, with the namespace it owns, its door and sign-in', () => {
+  it('summarizes each Moot by its own name, a Moot being deleted marked, with the namespace it owns, its door and sign-in', () => {
     expect(parseMootList(list)).toEqual([
       { name: 'a-first', namespace: 'moot-a-first', ready: false, doorAddress: undefined, created: undefined, conditions: [], crews: 0 },
+      { name: 'going', namespace: 'going', ready: false, doorAddress: undefined, created: undefined, conditions: [], crews: 0, deleting: true },
       { name: 'no-namespace-yet', namespace: '', ready: false, doorAddress: undefined, created: undefined, conditions: [], crews: 0 },
       {
         name: 'team-a',
@@ -153,10 +154,37 @@ describe('parseMootList and listMoots', () => {
 
   it('lists through the reports API, only the given namespaces when some are given, and shows none for what cannot be read', async () => {
     const api = new PathTransport({ [MOOT_PATH]: list });
-    expect(await listMoots(api, [])).toHaveLength(3);
+    expect(await listMoots(api, [])).toHaveLength(4);
     expect((await listMoots(api, ['moot-a-first'])).map((m) => m.name)).toEqual(['a-first']);
     expect(await listMoots(api, ['gone'])).toEqual([]);
     expect(await listMoots(new PathTransport({ [MOOT_PATH]: new KubeError('forbidden', 403) }), [])).toEqual([]);
     expect(await listMoots(new PathTransport(), [])).toEqual([]);
+  });
+});
+
+describe('secretNames', () => {
+  const PATH = '/api/v1/secrets?fieldSelector=type%3DOpaque&limit=500';
+  it('lists the distinct names sorted, and none when the account may not list them', async () => {
+    const { secretNames } = await import('../src/k8s/moot');
+    const { PathTransport } = await import('./mootClient');
+    const body = JSON.stringify({ items: [{ metadata: { name: 'b' } }, { metadata: { name: 'a' } }, { metadata: { name: 'b' } }, {}] });
+    expect(await secretNames(new PathTransport({ [PATH]: body }))).toEqual(['a', 'b']);
+    expect(await secretNames(new PathTransport({ [PATH]: '{}' }))).toEqual([]);
+    expect(await secretNames(new PathTransport({}))).toEqual([]);
+  });
+});
+
+describe('a Moot being deleted', () => {
+  it('reads Deleting in the tree row and greys Ask and Edit on its page with the reason', async () => {
+    const { mootState } = await import('../src/k8s/moot');
+    const { mootContext, enabledOn, MOOT_ACTIONS } = await import('../src/actionModel');
+    expect(mootState({ name: 'a', namespace: 'a', ready: true, conditions: [], crews: 1, deleting: true })).toBe('Deleting');
+    const context = mootContext(true, 1, true);
+    expect(context).toBe('moot-deleting');
+    expect(MOOT_ACTIONS.actions.filter((a) => !enabledOn(a, context)).map((a) => a.label)).toEqual(expect.arrayContaining(['Ask', 'Edit...', 'Delete...']));
+    expect(new RegExp(MOOT_ACTIONS.rows).test(context)).toBe(true);
+    const { mootButtons } = await import('../src/dashboard/mootPage');
+    const ask = mootButtons({ object: { metadata: { name: 'a', deletionTimestamp: 'now' } }, crews: [{}] as never, identity: undefined }).find((b) => b.label === 'Ask');
+    expect(ask?.disabled).toContain('deleting this Moot');
   });
 });

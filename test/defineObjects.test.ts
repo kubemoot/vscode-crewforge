@@ -223,6 +223,9 @@ describe('the questions of Add <Kind>', () => {
     expect(questionsForm('x', DEFINITIONS.RAGSource.questions, known).fields.find((f) => f.key === 'embeddingModel')).toMatchObject({ type: 'select' });
     expect(questionsForm('x', DEFINITIONS.CrewSchedulingPolicy.questions, known).fields.find((f) => f.key === 'archetype')).toMatchObject({ type: 'select', items: expect.arrayContaining([{ value: 'standard', label: 'standard' }]) });
     expect(questionsForm('x', DEFINITIONS.Model.questions, { crew: 'lab', objects: [] }).fields.find((f) => f.key === 'server')).toMatchObject({ type: 'text' });
+    expect(JSON.stringify(questionsForm('x', DEFINITIONS.Model.questions, known).fields.find((f) => f.key === 'capabilities'))).not.toContain('comma-separated');
+    const none: DefineContext = { crew: 'lab', objects: [], cluster: { EmbeddingModel: [] } };
+    expect(questionsForm('x', DEFINITIONS.RAGSource.questions, none).fields.find((f) => f.key === 'embeddingModel')).toMatchObject({ type: 'note', reason: expect.stringContaining('No EmbeddingModel exists'), link: { label: 'Add EmbeddingModel', command: 'crewforge.addEmbeddingModel' } });
     expect(questionsForm('x', DEFINITIONS.EmbeddingModel.questions, known).fields.find((f) => f.key === 'server')).toMatchObject({ type: 'select', value: 'gpu' });
   });
 });
@@ -384,8 +387,9 @@ describe('Add <Kind> and Remove from Source', () => {
       let spec: FormSpec | undefined;
       const offering = new SourceDefinitions({ ...deps(), askForm: async (f) => ((spec = f), { phase: 'triage', another: '', capabilities: ['tool-calling', 'reasoning'], size: 'small', preferFaster: '30' }) });
       expect(await offering.editNeeds(models())).toBe(policyFile());
+      expect(spec?.title).toMatch(/^Edit Scheduling Needs for \S+/);
       expect(spec?.fields.map((f) => f.key)).toEqual(['phase', 'another', 'capabilities', 'size', 'preferFaster']);
-      expect((spec?.fields[0] as { items: { value: string; says?: string }[] }).items.map((i) => `${i.value}|${i.says}`)).toEqual(['mulling|requires tool-calling', 'triage|preferFaster 50']);
+      expect((spec?.fields[0] as { items: { value: string; says?: string }[] }).items.map((i) => `${i.value}|${i.says}`)).toEqual(['mulling|Each specialist thinks the question over by itself. requires tool-calling', 'triage|The coordinator quickly sorts the question before the specialists start. preferFaster 50']);
       expect((spec?.fields[2] as { items: { value: string; says?: string }[] }).items.map((i) => i.value)).toEqual(['tool-calling', 'reasoning', 'vision']);
       expect((spec?.fields[3] as { items: { says?: string }[] }).items.map((i) => i.says?.endsWith('(now)'))).toEqual([true, false, false, false]);
       expect((spec?.fields[4] as { value?: string }).value).toBe('0');

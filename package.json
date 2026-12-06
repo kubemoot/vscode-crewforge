@@ -923,17 +923,17 @@
         },
         {
           "command": "crewforge.createCrewHere",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "crewforge.deploySourceHere",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "crewforge.editMoot",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
           "group": "1_actions@3"
         },
         {
@@ -953,7 +953,7 @@
         },
         {
           "command": "crewforge.deleteMoot",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
           "group": "9_danger@5"
         },
         {
@@ -1333,12 +1333,12 @@
         },
         {
           "command": "crewforge.signIn",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
           "group": "5_identity@0"
         },
         {
           "command": "crewforge.signOut",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
           "group": "5_identity@1"
         }
       ],

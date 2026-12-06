@@ -49,6 +49,7 @@ import { SourceList } from './source/sourceList';
 import { SourceListCommands } from './source/listCommands';
 import { NewMootPage } from './moot/newMootPage';
 import { askForm } from './create/formPage';
+import { secretNames } from './k8s/moot';
 import { discoverKinds, listNames } from './source/live';
 import { AddAgentPage } from './create/addAgent';
 import { AddCrewPage, browseDialog, LAST_FOLDER_KEY } from './create/addCrewPage';
@@ -160,6 +161,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     sources.refresh();
     tree.refresh();
   });
+  // A Moot made or deleted (as the watch of the Moots view reads it) changes where the sources are deployed.
+  tree.onMootsChanged = () => sources.refresh();
   const pickers: CrewForgeApi['pickers'] = {};
   const listCommands = new SourceListCommands({ list: sourceList, reload: () => sources.reload() });
   const actions = new SourceActions({
@@ -202,6 +205,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       PagePanel.show(context.extensionUri, key, new NewMootPage(cluster, create, async () => PagePanel.find(key)?.close()));
     },
     askForm: (key, spec) => askForm(context.extensionUri, key, spec),
+    secrets: async () => secretNames(connect().client),
     openPage: (name) => {
       dashboards.openMoot(name);
     },

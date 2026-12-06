@@ -70,6 +70,16 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   mootsServed?: boolean;
   /** The clusters already told that their Kubemoot has no Moots, so it is said once. */
   private readonly toldNoMoots = new Set<string>();
+  /** Told when a read finds the Moots changed since the last read (one made or gone), so the Crew Sources view says where its crews are deployed now. */
+  onMootsChanged: () => void = () => undefined;
+  private lastMoots?: string;
+  /** Tells a change in the Moots since the last read, the first read being no change. */
+  private noteMoots(): void {
+    const now = this.moots.map((m) => `${m.name}:${m.deleting ? 'deleting' : ''}`).join(',');
+    const before = this.lastMoots;
+    this.lastMoots = now;
+    if (before !== undefined && before !== now) this.onMootsChanged();
+  }
   /** Crews grouped under their Moots; false lists them flat, one row each. */
   grouped = true;
 
@@ -231,6 +241,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
     this.mootsServed = await mootsServed(this.connection.client);
     if (!this.mootsServed) this.sayNoMoots(this.connection.context);
     this.moots = this.mootsServed ? await listMoots(this.connection.client, mootNamespaces(this.connection, scope)).catch((): MootSummary[] => []) : [];
+    this.noteMoots();
     const crews = this.grouped
       ? groupByNamespace(this.crews, this.moots).map((group): CrewNode => ({ kind: 'namespace', group }))
       : sortCrews(this.crews).map((crew): CrewNode => ({ kind: 'crew', crew }));
@@ -256,7 +267,7 @@ function namespaceItem(group: NamespaceGroup, mootsServed = true): vscode.TreeIt
   item.description = group.moot ? mootDescription(group.moot) : groupWithoutMoot(crews, mootsServed);
   item.tooltip = group.moot ? mootTooltip(group.moot) : `${name}: Starting`;
   item.iconPath = new vscode.ThemeIcon(mootsServed || group.moot ? 'broadcast' : 'folder');
-  item.contextValue = mootContext(group.moot !== undefined, crews);
+  item.contextValue = mootContext(group.moot !== undefined, crews, group.moot?.deleting);
   item.command = { command: 'crewforge.openMootPage', title: 'Open', arguments: [{ kind: 'namespace', group }] };
   return item;
 }

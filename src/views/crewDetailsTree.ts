@@ -41,6 +41,8 @@ export interface MemberView {
   missing?: ObjectRef;
   /** Set on a deployed fitness scenario; it can be run. */
   scenario?: DeployedScenario;
+  /** Set on a model the catalog offers: a leaf with no object of the crew's own, described as a model. */
+  available?: boolean;
   /** Set on a fitness run; it can be paused, resumed, or stopped while it runs. */
   run?: FitnessRun;
 }
@@ -78,7 +80,7 @@ export function availableModels(related: Related[]): MemberView[] {
     .filter((r) => r.kind === 'ModelServer' && r.reason === CATALOG_REASON && r.object)
     .flatMap((r) => catalogOf(r.object as never).map((entry): MemberView => {
       const [name, ...rest] = entry.split(' · ');
-      return { label: name, description: rest.join(' · ') || undefined, status: 'Available', tooltip: shortLine(`Available model ${name} on ${r.name}: the scheduler may bind this crew's agents to it`), icon: 'chip' };
+      return { label: name, description: rest.join(' · ') || undefined, status: 'Available', available: true, tooltip: shortLine(`Available model ${name} on ${r.name}: the scheduler may bind this crew's agents to it`), icon: 'chip' };
     }));
 }
 
@@ -193,9 +195,10 @@ function memberContext(view: MemberView): string | undefined {
   return `${view.shared ? 'liveObject-shared' : 'liveObject'}:${view.ref.kind}`;
 }
 
-/** What a leaf without an object is: a tool, a scenario, or a fact. */
+/** What a leaf without an object is: a tool, a scenario, an available model, or a fact. */
 export function leafKind(view: MemberView): string {
   if (view.tool) return 'tool';
+  if (view.available) return 'model';
   return view.scenario ? 'scenario' : 'fact';
 }
 

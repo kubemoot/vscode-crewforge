@@ -43,7 +43,7 @@ export async function askMootName(preset?: string, context?: string): Promise<st
  * one Redeploy uses, by its name or its namespace) comes first; New Moot... runs the one New Moot flow and asks to deploy again. Returns the
  * Moot's namespace (its status.namespace).
  */
-export async function chooseMoot(connection: Connection, title: string, current?: string): Promise<string | undefined> {
+export async function chooseMoot(connection: Connection, title: string, current?: string, step = 'Step 1 of 3'): Promise<string | undefined> {
   const groups = await targets(connection);
   const items = groups.map((g) => ({ label: g.moot?.name ?? g.namespace, description: pickDescription(g), namespace: g.namespace as string | undefined }));
   const first = items.findIndex((i) => i.label === current || i.namespace === current);
@@ -51,7 +51,7 @@ export async function chooseMoot(connection: Connection, title: string, current?
   // A Kubemoot without the Moot resource cannot make one: New Moot is left out and the pick says why.
   const served = await mootsServed(connection.client);
   const offered = served ? [...items, { label: NEW_MOOT, description: 'make a Moot for this crew', namespace: undefined }] : items;
-  const pick = await vscode.window.showQuickPick(offered, { title, placeHolder: served ? 'Deploy to which Moot?' : NO_MOOTS });
+  const pick = await vscode.window.showQuickPick(offered, { title, placeHolder: served ? `Deploy to which Moot? (${step})` : NO_MOOTS });
   if (!pick) return undefined;
   if (pick.namespace) return pick.namespace;
   await vscode.commands.executeCommand('crewforge.newMoot');

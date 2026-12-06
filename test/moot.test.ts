@@ -75,7 +75,7 @@ describe('mootProblem', () => {
 
 describe('the sign-in questions', () => {
   it.each([
-    ['', /Enter the issuer/],
+    ['', /Enter the sign-in address/],
     ['not a url', /full URL/],
     ['http://idp.test', /https/],
     ['https://user:pw@idp.test', /credentials/],
@@ -87,7 +87,7 @@ describe('the sign-in questions', () => {
   it('takes an https issuer and an audience of one word', () => {
     expect(issuerProblem(' https://dex.example.org ')).toBeUndefined();
     expect(audienceProblem('door')).toBeUndefined();
-    expect(audienceProblem('')).toMatch(/Enter the audience/);
+    expect(audienceProblem('')).toMatch(/Enter the sign-in client id/);
     expect(audienceProblem('two words')).toMatch(/no spaces/);
   });
 });
@@ -265,7 +265,7 @@ describe('MootCommands', () => {
 
     it.each([
       ['a namespace pattern without exactly one *', 'spec:\n  namespacePattern: moot\n', /exactly one \*/],
-      ['a sign-in with no audience', 'spec:\n  door:\n    access:\n      oidc:\n        issuerURL: https://idp.test\n', /Enter the audience/],
+      ['a sign-in with no audience', 'spec:\n  door:\n    access:\n      oidc:\n        issuerURL: https://idp.test\n', /Enter the sign-in client id/],
       ['a sign-in with a bad issuer', 'spec:\n  door:\n    access:\n      oidc:\n        issuerURL: idp\n        audience: door\n', /./],
       ['a non-text pattern and issuer', 'spec:\n  namespacePattern: 5\n  door:\n    access:\n      oidc:\n        issuerURL: 7\n', /issuer|Enter/i],
     ])('refuses to apply a saved spec with %s, and says why', async (_what, spec, message) => {
@@ -309,8 +309,18 @@ describe('MootCommands', () => {
     const BY_NAME = '/apis/kubemoot.ai/v1alpha1/moots/team-a';
     const kubectls = () => ran.filter((r) => r.command === 'kubectl');
     let asked: ReturnType<typeof editMootSpec> | undefined;
-    const withAnswers = (answers?: Record<string, string>) => {
-      commands = new MootCommands({ ...deps, askForm: async (_key, spec) => { asked = spec as ReturnType<typeof editMootSpec>; return answers; } });
+    let applied: string | undefined;
+    const withAnswers = (answers?: Record<string, string>, extra: Partial<ConstructorParameters<typeof MootCommands>[0]> = {}) => {
+      applied = undefined;
+      commands = new MootCommands({
+        ...deps,
+        ...extra,
+        askForm: async (_key, spec) => {
+          asked = spec as ReturnType<typeof editMootSpec>;
+          if (answers) applied = await spec.apply?.(answers);
+          return answers;
+        },
+      });
     };
     beforeEach(() => {
       asked = undefined;
@@ -322,14 +332,39 @@ describe('MootCommands', () => {
       await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
       expect(asked?.title).toBe('Edit Moot team-a');
       expect(asked?.intro).toContain('A Moot is a shared space in the cluster where crews run and keep their memory');
-      expect(asked?.fields.map((f) => f.label)).toEqual(['Name pattern for its space', 'Sign-in address', 'Sign-in client id']);
+      expect(asked?.fields.map((f) => f.label)).toEqual(['Name pattern for its space', 'Sign-in address', 'Sign-in client id', 'Sign-in secret', 'Anonymous access']);
       expect(JSON.stringify(asked?.fields)).not.toMatch(/namespace/i);
       expect(asked?.fields.find((f) => f.key === 'issuer')).toMatchObject({ value: 'https://idp.test' });
       expect(kubectls()).toEqual([]);
     });
 
+    it('shows the pattern read-only with the reason once the Moot has its space, and lists the Secrets and anonymous access', async () => {
+      api.answers[BY_NAME] = JSON.stringify(liveMoot('http://d', { issuerURL: 'https://idp.test', audience: 'door' }, { namespace: 'moot-team-a' }));
+      withAnswers(undefined, { secrets: async () => ['door-hash', 'other'] });
+      await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(asked?.fields[0]).toMatchObject({ type: 'note', reason: expect.stringContaining('cannot change') });
+      expect(asked?.fields.find((f) => f.key === 'hashKey')).toMatchObject({ type: 'select', items: [{ value: '' }, { value: 'door-hash' }, { value: 'other' }] });
+      expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ value: expect.stringContaining('Not allowed') });
+    });
+
+    it('keeps the form open with the error in the form words when the apply fails', async () => {
+      withAnswers({ pattern: 'moot-*', issuer: 'https://idp2.test', audience: 'door2', hashKey: 'k' }, { exec: async () => ({ code: 1, stdout: '', stderr: 'spec.door.access.oidc.issuerURL: Invalid value: Bearer abc.def token=zzz' }) });
+      await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(applied).toContain('Sign-in address: Invalid value');
+      expect(applied).not.toContain('zzz');
+      expect(applied).not.toContain('abc.def');
+    });
+
+    it('copes with Secrets that cannot be listed and with a Moot that allows anonymous access', async () => {
+      api.answers[BY_NAME] = JSON.stringify({ ...liveMoot('http://d', undefined, {}), spec: { door: { access: { allowAnonymous: true } } } });
+      withAnswers(undefined, { secrets: async () => { throw new Error('forbidden'); } });
+      await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(asked?.fields.find((f) => f.key === 'hashKey')).toMatchObject({ hint: expect.stringContaining('No Secrets could be listed') });
+      expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ value: expect.stringContaining('Allowed') });
+    });
+
     it('applies the answers on Save and keeps the rest of the spec', async () => {
-      withAnswers({ pattern: 'moot-*', issuer: 'https://idp2.test', audience: 'door2' });
+      withAnswers({ pattern: 'moot-*', issuer: 'https://idp2.test', audience: 'door2', hashKey: 'door-hash' });
       await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
       expect(kubectls()).toHaveLength(1);
       const sent = kubectls()[0].input ?? '';
@@ -339,21 +374,22 @@ describe('MootCommands', () => {
     });
 
     it('checks the answers as they are typed', () => {
-      const spec = editMootSpec('team-a', 'lab', { pattern: '', issuer: '', audience: '' });
+      const spec = editMootSpec('team-a', 'lab', { pattern: '', issuer: '', audience: '', hashKey: '' });
       const check = (key: string, v: string) => (spec.fields.find((f) => f.key === key) as { check: (v: string) => string | undefined }).check(v);
       expect(check('pattern', 'no-star')).toMatch(/exactly one \*/);
       expect(check('issuer', 'http://x')).toMatch(/https/);
       expect(check('issuer', '')).toBeUndefined();
       expect(check('audience', 'anything')).toBeUndefined();
-      expect(spec.validate?.({ pattern: '', issuer: 'https://i.test', audience: '' })).toMatch(/Enter the audience/);
-      expect(spec.validate?.({ pattern: '', issuer: '', audience: 'x' })).toMatch(/sign-in address too/);
-      expect(spec.validate?.({ pattern: '', issuer: '', audience: '' })).toBeUndefined();
+      expect(spec.validate?.({ pattern: '', issuer: 'https://i.test', audience: '', hashKey: 'k' })).toMatch(/Enter the sign-in client id/);
+      expect(spec.validate?.({ pattern: '', issuer: 'https://i.test', audience: 'a', hashKey: '' })).toMatch(/Pick the sign-in secret/);
+      expect(spec.validate?.({ pattern: '', issuer: '', audience: 'x', hashKey: '' })).toMatch(/sign-in address too/);
+      expect(spec.validate?.({ pattern: '', issuer: '', audience: '', hashKey: '' })).toBeUndefined();
     });
 
     it('clears the pattern and the sign-in when they are emptied, and keeps nothing of an empty door', () => {
       const live = JSON.parse(JSON.stringify(liveMoot('http://d', { issuerURL: 'https://i.test', audience: 'a' }))) as never;
-      expect(editsOf(live)).toEqual({ pattern: '', issuer: 'https://i.test', audience: 'a' });
-      expect(withEdits(live, 'team-a', { pattern: '', issuer: '', audience: '' }).spec).toEqual({});
+      expect(editsOf(live)).toEqual({ pattern: '', issuer: 'https://i.test', audience: 'a', hashKey: '' });
+      expect(withEdits(live, 'team-a', { pattern: '', issuer: '', audience: '', hashKey: '' }).spec).toEqual({});
     });
   });
 
@@ -470,22 +506,22 @@ describe('MootCommands', () => {
 describe('withEdits keeps what the form does not hold', () => {
   it('sets a pattern, drops an emptied one, keeps the other door settings, and drops a door left empty', () => {
     const live = { metadata: { name: 'a' }, spec: { namespacePattern: 'old-*', door: { access: { oidc: { issuerURL: 'https://i.test', audience: 'x', caBundle: 'PEM' }, other: 1 } } } } as never;
-    const set = withEdits(live, 'a', { pattern: 'new-*', issuer: 'https://j.test', audience: 'y' }).spec as { namespacePattern: string; door: { access: { oidc: Record<string, string>; other: number } } };
+    const set = withEdits(live, 'a', { pattern: 'new-*', issuer: 'https://j.test', audience: 'y', hashKey: '' }).spec as { namespacePattern: string; door: { access: { oidc: Record<string, string>; other: number } } };
     expect(set.namespacePattern).toBe('new-*');
     expect(set.door.access.oidc).toEqual({ issuerURL: 'https://j.test', audience: 'y', caBundle: 'PEM' });
     expect(set.door.access.other).toBe(1);
-    const cleared = withEdits(live, 'a', { pattern: '', issuer: '', audience: '' }).spec as Record<string, unknown>;
+    const cleared = withEdits(live, 'a', { pattern: '', issuer: '', audience: '', hashKey: '' }).spec as Record<string, unknown>;
     expect(cleared.namespacePattern).toBeUndefined();
     expect(cleared.door).toEqual({ access: { other: 1 } });
     const bare = { metadata: { name: 'a' }, spec: { door: { access: { oidc: { issuerURL: 'https://i.test', audience: 'x' } } } } } as never;
-    expect(withEdits(bare, 'a', { pattern: '', issuer: '', audience: '' }).spec).toEqual({});
-    expect(editsOf({ metadata: { name: 'a' } } as never)).toEqual({ pattern: '', issuer: '', audience: '' });
+    expect(withEdits(bare, 'a', { pattern: '', issuer: '', audience: '', hashKey: '' }).spec).toEqual({});
+    expect(editsOf({ metadata: { name: 'a' } } as never)).toEqual({ pattern: '', issuer: '', audience: '', hashKey: '' });
   });
 });
 
 describe('withEdits on a Moot with nothing set', () => {
   it('adds a sign-in to a Moot with no spec, no door and no access', () => {
-    const spec = withEdits({ metadata: { name: 'a' } } as never, 'a', { pattern: '', issuer: 'https://i.test', audience: 'x' }).spec;
-    expect(spec).toEqual({ door: { access: { oidc: { issuerURL: 'https://i.test', audience: 'x' } } } });
+    const spec = withEdits({ metadata: { name: 'a' } } as never, 'a', { pattern: '', issuer: 'https://i.test', audience: 'x', hashKey: 'k' }).spec;
+    expect(spec).toEqual({ door: { hashKeySecretRef: { name: 'k' }, access: { oidc: { issuerURL: 'https://i.test', audience: 'x' } } } });
   });
 });

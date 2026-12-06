@@ -39,6 +39,7 @@ export interface MootView {
 function mootWhy(v: Pick<MootView, 'object' | 'crews'>, page: string): string {
   const noObject = 'The operator has not made this Moot yet, so there is no manifest to change or delete.';
   const noCrews = 'This Moot has no crews yet.';
+  if (v.object?.metadata?.deletionTimestamp) return 'The operator is deleting this Moot, its crews and its data.';
   if (page === 'edit' || page === 'delete') return v.object ? noCrews : noObject;
   return noCrews;
 }
@@ -59,7 +60,7 @@ function signInWhy(identity?: IdentityView): string {
 
 /** The Moot's page buttons: its action set, Ask as the primary one, an action the table does not enable here greyed with its reason as text. */
 export function mootButtons(v: Pick<MootView, 'object' | 'crews' | 'identity'>): ButtonSpec[] {
-  const context = mootContext(v.object !== undefined, v.crews.length);
+  const context = mootContext(v.object !== undefined, v.crews.length, v.object?.metadata?.deletionTimestamp !== undefined);
   const titles: Record<string, string> = ACTIONS;
   const specs = MOOT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: disabledReason(v, a, context), primary: a.primary }));
   return [...specs, { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage }];

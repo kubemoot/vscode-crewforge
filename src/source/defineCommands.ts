@@ -84,17 +84,11 @@ export class SourceDefinitions {
     const refusal = definition.refuse?.(context);
     if (refusal) return this.refused(kind, refusal, node, preset);
     if (!preset) context.cluster = await this.clusterObjects(definition);
-    const answers = await answersFor(definition, context, this.deps.askForm, preset);
+    const answers = await answersFor(definition, context, this.deps.askForm, preset, entry.displayName ?? entry.crewName);
     if (!answers) return undefined;
     const file = path.join(folderFor(entry), fileName(kind, String(answers.name)));
     const text = definition.yaml(await styleOf(entry, entry.crewName, located, this.deps.readText), answers);
-    try {
-      await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
-    } catch (err) {
-      const why = (err as NodeJS.ErrnoException).code === 'EEXIST' ? `${file} already exists` : String(err);
-      void vscode.window.showErrorMessage(`CrewForge: cannot add ${kind} ${String(answers.name)}: ${why}.`);
-      return undefined;
-    }
+    if (!(await writeNew(file, text, `${kind} ${String(answers.name)}`))) return undefined;
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
     await this.afterChange(entry, file);
     return file;
@@ -125,10 +119,10 @@ export class SourceDefinitions {
     if (!entry?.crewName) return undefined;
     const policy = (await locatedOf(this.deps, entry)).find((l) => l.manifest.kind === 'CrewSchedulingPolicy' && specOf(l.manifest).crewRef === entry.crewName);
     if (!policy) return offerPolicy && !preset ? this.addPolicyFirst(node, entry.crewName) : needsError(`${entry.crewName} has no CrewSchedulingPolicy in this source.`);
-    if (!policy.file) return needsError(`CrewSchedulingPolicy ${policy.manifest.metadata.name} is not in a file of this source.`);
-    if (refuseIfDirty([policy.file], 'editing the scheduling needs')) return undefined;
-    const answer = await needsAnswer(policy.manifest, this.deps.askForm, preset);
-    return answer && this.writeNeeds(entry, { ...policy, file: policy.file }, answer);
+    const file = editableFile(policy);
+    if (!file) return undefined;
+    const answer = await needsAnswer(policy.manifest, this.deps.askForm, preset, entry.displayName ?? entry.crewName);
+    return answer && this.writeNeeds(entry, { ...policy, file }, answer);
   }
 
   /** Writes one phase's needs into the policy's file, opens it at the rule, and lints the source. */
@@ -196,18 +190,18 @@ function needsError(message: string): undefined {
 }
 
 /** The needs to write: the preset checked (saying why one is refused), or asked for. */
-async function needsAnswer(policy: Manifest, form: AskForm | undefined, preset?: NeedsPreset): Promise<NeedsAnswer | undefined> {
-  if (!preset) return form ? needsFromForm(await form(needsForm(policy))) : undefined;
+async function needsAnswer(policy: Manifest, form: AskForm | undefined, preset?: NeedsPreset, crew?: string): Promise<NeedsAnswer | undefined> {
+  if (!preset) return form ? needsFromForm(await form(needsForm(policy, crew))) : undefined;
   const answer = presetNeeds(preset);
   return 'problem' in answer ? needsError(answer.problem) : answer;
 }
 
 /** A kind's answers: the preset checked, or the questions asked after an advanced kind's warning is accepted. */
-async function answersFor(definition: KindDefinition, context: DefineContext, form: AskForm | undefined, preset?: Answers): Promise<Answers | undefined> {
+async function answersFor(definition: KindDefinition, context: DefineContext, form: AskForm | undefined, preset?: Answers, crew?: string): Promise<Answers | undefined> {
   if (preset) return checked(definition.questions, preset, context);
   if (!form) return undefined;
   if (definition.advanced && !(await confirmAdvanced(definition.advanced))) return undefined;
-  return ask(definition.questions, context, form, `Add ${definition.kind}`);
+  return ask(definition.questions, context, form, crew ? `Add ${definition.kind} to ${crew}` : `Add ${definition.kind}`);
 }
 
 /** Whether the person goes on with an advanced action after reading its warning. */
@@ -237,6 +231,24 @@ export function presetProblem(q: Question, answer: string | string[] | undefined
   return bad === undefined ? undefined : `"${bad}" is not one of: ${offered.join(', ')}.`;
 }
 
+/** The policy's file when it can be edited now; else says why (not in a file, or unsaved changes) and returns undefined. */
+function editableFile(policy: Located): string | undefined {
+  if (!policy.file) return needsError(`CrewSchedulingPolicy ${policy.manifest.metadata.name} is not in a file of this source.`);
+  return refuseIfDirty([policy.file], 'editing the scheduling needs') ? undefined : policy.file;
+}
+
+/** Writes a file that must not exist yet; says why on failure and returns false. */
+async function writeNew(file: string, text: string, what: string): Promise<boolean> {
+  try {
+    await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
+    return true;
+  } catch (err) {
+    const why = (err as NodeJS.ErrnoException).code === 'EEXIST' ? `${file} already exists` : String(err);
+    void vscode.window.showErrorMessage(`CrewForge: cannot add ${what}: ${why}.`);
+    return false;
+  }
+}
+
 /** A text question as its control: checkboxes for a list of offered tokens, a dropdown of what exists for a reference, else a line of text. */
 function textField(q: Extract<Question, { type: 'text' }>, context: DefineContext): FormField {
   const hint = typeof q.prompt === 'string' ? q.prompt : q.prompt(context);
@@ -244,6 +256,12 @@ function textField(q: Extract<Question, { type: 'text' }>, context: DefineContex
   if (q.ticks) return { key: q.key, type: 'many', label: q.title, hint, items: q.ticks.map((t) => ({ value: t, label: t, says: ABILITY_TIPS[t] })), values: splitList(value) };
   const choices = q.choices?.(context) ?? [];
   if (choices.length > 0) return { key: q.key, type: 'select', label: q.title, hint, value: value || choices[0], items: [...new Set([...(value ? [value] : []), ...choices])].map((c) => ({ value: c, label: c })) };
+  return referenceField(q, context, hint, value);
+}
+
+/** A text question with no choices: a note that none exist when the cluster was read and says where to add one, else a line of text. */
+function referenceField(q: Extract<Question, { type: 'text' }>, context: DefineContext, hint: string, value: string): FormField {
+  if (q.none && context.cluster) return { key: q.key, type: 'note', label: q.title, value: 'None yet', reason: q.none.says, answer: value, link: q.none.link };
   return { key: q.key, type: 'text', label: q.title, hint, value, check: (v) => q.check(v, context) };
 }
 

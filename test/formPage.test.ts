@@ -145,3 +145,53 @@ describe('defaults of a form field', () => {
     expect(await page.render()).not.toContain('<p class="muted"></p>');
   });
 });
+
+describe('a form that applies its answers', () => {
+  const fields: FormSpec['fields'] = [
+    { key: 'fixed', type: 'note', label: 'Pattern', value: 'moot-*', reason: 'It cannot change.' },
+    { key: 'name', type: 'text', label: 'Name', value: 'x' },
+  ];
+  it('shows a read-only field with its reason and ignores input to it', async () => {
+    const page = new FormPage({ title: 'T', submit: 'Save', fields }, () => undefined, async () => undefined);
+    page.field(JSON.stringify({ field: 'fixed', value: 'other' }));
+    const html = await page.render();
+    expect(html).toContain('moot-*');
+    expect(html).toContain('It cannot change.');
+    expect(page.answers.fixed).toBe('moot-*');
+  });
+
+  it('keeps the form open with the input and the error when the apply fails, and closes when it works', async () => {
+    const results: (string | undefined)[] = ['The cluster refused it.', undefined];
+    const state = { done: 0, closed: 0 };
+    const page = new FormPage({ title: 'T', submit: 'Save', fields, apply: async () => results.shift() }, () => void state.done++, async () => void state.closed++);
+    page.field(JSON.stringify({ field: 'name', value: 'mine' }));
+    await page.actions.submit();
+    expect(state).toEqual({ done: 0, closed: 0 });
+    expect(page.answers.name).toBe('mine');
+    expect(await page.render()).toContain('The cluster refused it.');
+    await page.actions.submit();
+    expect(state).toEqual({ done: 1, closed: 1 });
+  });
+
+  it('offers a link on a note that runs only the command the form offers', async () => {
+    resetFake();
+    const link = { label: 'Add one', command: 'crewforge.addThing' };
+    const page = new FormPage({ title: 'T', submit: 'Go', fields: [{ key: 'm', type: 'note', label: 'Model', value: 'None yet', reason: 'Add one first.', answer: 'default', link }] }, () => undefined, async () => undefined);
+    expect(await page.render()).toContain('data-arg="crewforge.addThing"');
+    expect(page.answers.m).toBe('default');
+    await page.actions.open('crewforge.other');
+    await page.actions.open('crewforge.addThing');
+    expect(recorded.executed.map((c) => c.id)).toEqual(['crewforge.addThing']);
+  });
+
+  it('ignores a second Save while the first is being applied', async () => {
+    let release: (v?: string) => void = () => undefined;
+    let calls = 0;
+    const page = new FormPage({ title: 'T', submit: 'Save', fields: [{ key: 'name', type: 'text', label: 'Name', value: 'x' }], apply: () => (calls++, new Promise<string | undefined>((r) => (release = r))) }, () => undefined, async () => undefined);
+    const first = page.actions.submit();
+    await page.actions.submit();
+    expect(calls).toBe(1);
+    release(undefined);
+    await first;
+  });
+});
