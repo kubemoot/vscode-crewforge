@@ -121,9 +121,10 @@ function clearPanel(view: MemoryView): string {
   if (!c || !view.parsed) return '';
   const n = view.parsed.facts.length;
   const match = c.typed === c.name;
+  const why = match ? undefined : `Type ${c.name} exactly.`;
   const prompt = `This deletes all ${n} ${n === 1 ? 'fact' : 'facts'} and cannot be undone. Export the memory first to keep a copy. Type ${c.name} to confirm.`;
   const field = `<div class="field"><label for="f-clear">Type ${escape(c.name)} to clear all memory</label><input type="text" id="f-clear" data-field="clearName" value="${escape(c.typed)}" autocomplete="off" spellcheck="false" data-autofocus aria-describedby="f-clear-hint"><p class="muted" id="f-clear-hint">${escape(prompt)}</p></div>`;
-  return `<div class="form clear-panel" role="group" aria-label="Confirm clearing the memory">${field}${formBar({ action: 'clearConfirm', label: 'Clear', title: ACTIONS.clearMemory, disabled: match ? undefined : `Type ${c.name} exactly.` }, 'Cancel', 'clearCancel')}</div>`;
+  return `<div class="form clear-panel" role="group" aria-label="Confirm clearing the memory">${field}${formBar({ action: 'clearConfirm', label: 'Clear', title: ACTIONS.clearMemory, disabled: why }, 'Cancel', 'clearCancel')}</div>`;
 }
 
 /** The line under the heading: how many facts show, and when the export was made. */

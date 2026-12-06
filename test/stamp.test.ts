@@ -121,6 +121,17 @@ describe('a deploy from source', () => {
     expect(ran.find((r) => r.command === 'kubectl')?.input).toContain('code-sandbox:0.0.0');
   });
 
+  it('deploys as it is with no one listening, stamps the version asked for, and says nothing then', async () => {
+    ran.length = 0;
+    await deployer('').deploy(request);
+    expect(ran.find((r) => r.command === 'kubectl')?.input).toContain('code-sandbox:0.0.0');
+    ran.length = 0;
+    const said: string[] = [];
+    await deployer('').deploy({ ...request, version: '2.3.4' }, (t) => said.push(t));
+    expect(ran.find((r) => r.command === 'kubectl')?.input).toContain('code-sandbox:2.3.4');
+    expect(said).toEqual([]);
+  });
+
   it('says nothing about tags when the objects hold no placeholder, and does not even ask git', async () => {
     const e = exec('');
     const clean = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\nspec:\n  image: ghcr.io/kubemoot/x:1.0.0\n';
@@ -242,5 +253,28 @@ describe('which repository the tags come from', () => {
     expect(await newestFinalTag(execProgram, own, first)).toBe('0.1.0');
     expect(await newestFinalTag(execProgram, own)).toBe('0.2.0');
     expect(await stampVersion(execProgram, own, first)).toBe('0.1.0');
+  });
+});
+
+describe('a helm deploy that fails', () => {
+  it('still removes the stamped copy it made', async () => {
+    const root = path.join(temp(), 'hello');
+    fs.mkdirSync(root);
+    fs.writeFileSync(path.join(root, 'Chart.yaml'), 'name: hello\nversion: 0.0.0\n');
+    const before = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('crewforge-stamp-')).length;
+    const exec: Exec = async (command) => (command === 'git' ? { code: 0, stdout: 'v1.0.0\n', stderr: '' } : { code: 1, stdout: '', stderr: 'boom' });
+    const entry = { source: { kind: 'helm' as const, root, label: 'hello' }, crewName: 'hello' } as never;
+    await expect(new Deployer(new KubeTools(exec, '/k', 'lab'), new FakeCluster(), { exec } as never).deploy({ entry, identity: { id: 'x' }, namespace: 'n', channel: 'helm' })).rejects.toThrow();
+    expect(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('crewforge-stamp-')).length).toBe(before);
+  });
+});
+
+describe('listNames', () => {
+  it('lists the names of a kind the cluster serves, and nothing for one it does not', async () => {
+    const { listNames } = await import('../src/source/live');
+    const client = { request: async () => JSON.stringify({ items: [{ metadata: { name: 'a' } }, { metadata: { name: 'a' } }, { metadata: {} }, { metadata: { name: 'b' } }] }), stream: async () => undefined };
+    const kinds = new Map([['ModelServer', { kind: 'ModelServer', plural: 'modelservers', namespaced: true }]]);
+    expect(await listNames(client as never, kinds, 'ModelServer')).toEqual(['a', 'b']);
+    expect(await listNames(client as never, kinds, 'Nope')).toEqual([]);
   });
 });

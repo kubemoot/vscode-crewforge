@@ -419,6 +419,19 @@ describe("a Moot's page", () => {
     expect(recorded.executed.map((e) => e.id).slice(-2)).toEqual(['crewforge.signIn', 'crewforge.signOut']);
   });
 
+  it('copies the door address from the Moot page, and says the Moot was deleted once it is gone', async () => {
+    cluster.add({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'moot-demo' }, spec: {}, status: { namespace: NS, doorAddress: 'http://door.test' } } as never);
+    new Dashboards(parts).openMoot('moot-demo');
+    const [panel] = recorded.panels;
+    expect(await body(panel)).toContain('data-action="copyDoor"');
+    await press(panel, 'copyDoor');
+    expect(recorded.said.at(-1)).toBe('Copied the door address.');
+    await cluster.request('DELETE', '/apis/kubemoot.ai/v1alpha1/moots/moot-demo');
+    const gone = await body(panel);
+    expect(gone).toContain('Deleted');
+    expect(gone).toContain('was deleted from');
+  });
+
   it('still shows the Moot when the sign-in cannot be read, with no identity line', async () => {
     withMoot();
     parts.connect = (): Connection => ({ source: '/k', context: 'lab', client: cluster as never, identity: { viewOf: () => Promise.reject(new Error('keychain locked')) } as never });

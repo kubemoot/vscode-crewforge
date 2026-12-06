@@ -343,6 +343,8 @@ describe('MootCommands', () => {
       const check = (key: string, v: string) => (spec.fields.find((f) => f.key === key) as { check: (v: string) => string | undefined }).check(v);
       expect(check('pattern', 'no-star')).toMatch(/exactly one \*/);
       expect(check('issuer', 'http://x')).toMatch(/https/);
+      expect(check('issuer', '')).toBeUndefined();
+      expect(check('audience', 'anything')).toBeUndefined();
       expect(spec.validate?.({ pattern: '', issuer: 'https://i.test', audience: '' })).toMatch(/Enter the audience/);
       expect(spec.validate?.({ pattern: '', issuer: '', audience: 'x' })).toMatch(/sign-in address too/);
       expect(spec.validate?.({ pattern: '', issuer: '', audience: '' })).toBeUndefined();
@@ -387,6 +389,21 @@ describe('MootCommands', () => {
 
     it('says it is still being deleted when the cluster still holds it after the wait', async () => {
       api.keepOnDelete = true;
+      commands = new MootCommands({ ...deps, pollMs: 0 });
+      recorded.warningAnswers.push(DELETE);
+      await commands.delete(node);
+      expect(recorded.said.at(-1)).toContain('still being deleted');
+    });
+
+    it('keeps waiting, and says so at the end, when the cluster cannot be read while the Moot is deleted', async () => {
+      const original = api.request.bind(api);
+      api.request = async (method: string, path: string) => {
+        if (method === 'DELETE') {
+          api.answers[path] = new KubeError('down', 500);
+          return '';
+        }
+        return original(method, path);
+      };
       commands = new MootCommands({ ...deps, pollMs: 0 });
       recorded.warningAnswers.push(DELETE);
       await commands.delete(node);
@@ -447,5 +464,28 @@ describe('MootCommands', () => {
       expect(await commands.delete(node)).toBe(false);
       expect(recorded.info.at(-1)).toContain('no Moot named team-a');
     });
+  });
+});
+
+describe('withEdits keeps what the form does not hold', () => {
+  it('sets a pattern, drops an emptied one, keeps the other door settings, and drops a door left empty', () => {
+    const live = { metadata: { name: 'a' }, spec: { namespacePattern: 'old-*', door: { access: { oidc: { issuerURL: 'https://i.test', audience: 'x', caBundle: 'PEM' }, other: 1 } } } } as never;
+    const set = withEdits(live, 'a', { pattern: 'new-*', issuer: 'https://j.test', audience: 'y' }).spec as { namespacePattern: string; door: { access: { oidc: Record<string, string>; other: number } } };
+    expect(set.namespacePattern).toBe('new-*');
+    expect(set.door.access.oidc).toEqual({ issuerURL: 'https://j.test', audience: 'y', caBundle: 'PEM' });
+    expect(set.door.access.other).toBe(1);
+    const cleared = withEdits(live, 'a', { pattern: '', issuer: '', audience: '' }).spec as Record<string, unknown>;
+    expect(cleared.namespacePattern).toBeUndefined();
+    expect(cleared.door).toEqual({ access: { other: 1 } });
+    const bare = { metadata: { name: 'a' }, spec: { door: { access: { oidc: { issuerURL: 'https://i.test', audience: 'x' } } } } } as never;
+    expect(withEdits(bare, 'a', { pattern: '', issuer: '', audience: '' }).spec).toEqual({});
+    expect(editsOf({ metadata: { name: 'a' } } as never)).toEqual({ pattern: '', issuer: '', audience: '' });
+  });
+});
+
+describe('withEdits on a Moot with nothing set', () => {
+  it('adds a sign-in to a Moot with no spec, no door and no access', () => {
+    const spec = withEdits({ metadata: { name: 'a' } } as never, 'a', { pattern: '', issuer: 'https://i.test', audience: 'x' }).spec;
+    expect(spec).toEqual({ door: { access: { oidc: { issuerURL: 'https://i.test', audience: 'x' } } } });
   });
 });

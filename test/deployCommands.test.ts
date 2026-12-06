@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadAll } from 'js-yaml';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -28,11 +30,12 @@ let cluster: FakeCluster;
 let ran: { command: string; args: string[]; options?: ExecOptions }[];
 let changes: number;
 let failTools: boolean;
+let noTags = false;
 
 /** The git a stamped deploy asks: the repository's toplevel (the folder itself) and its tags. */
 const gitAnswer = (args: string[], cwd?: string) => {
   if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return { code: 0, stdout: `${cwd}\n`, stderr: '' };
-  return args[0] === 'tag' ? { code: 0, stdout: 'v0.9.0\nv1.2.3\n', stderr: '' } : { code: 128, stdout: '', stderr: '' };
+  return args[0] === 'tag' ? { code: 0, stdout: noTags ? '' : 'v0.9.0\nv1.2.3\n', stderr: '' } : { code: 128, stdout: '', stderr: '' };
 };
 
 const exec: Exec = async (command, args, options) => {
@@ -77,6 +80,23 @@ describe('deploySource', () => {
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(recorded.warnings).toEqual(['Deploy demo to team-a (lab) as a Helm chart']);
     expect(ran.filter((r) => r.command !== 'git')).toEqual([]);
+  });
+
+  it('deploys a chart that holds the placeholder as it is when the repository has no tag, and says so in the progress and the log', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-notag-'));
+    fs.writeFileSync(path.join(root, 'Chart.yaml'), 'name: demo\nversion: 0.0.0\n');
+    try {
+      noTags = true;
+      recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
+      recorded.warningAnswers.push('Deploy');
+      const source: CrewSource = { kind: 'helm', root, label: 'demo' };
+      await commands([entry(source)]).deploySource({ kind: 'source', entry: entry(source) });
+      expect(tools('helm')[0].args[5]).toBe(root);
+      expect(recorded.output).toContain("no release tag found, deployed the chart's own version");
+    } finally {
+      noTags = false;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('deploys a chart with helm to the Moot picked, without questions', async () => {

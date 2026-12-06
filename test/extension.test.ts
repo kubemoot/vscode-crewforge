@@ -575,6 +575,7 @@ describe('the Moot, Crew Sources and run commands of the rework', () => {
   it('creates a crew in a Moot, and deploys a listed crew source to one', async () => {
     await run('crewforge.createCrewHere', mootNode());
     expect(PagePanel.find('add-crew')).toBeDefined();
+    expect(PagePanel.find('add-crew')?.model.title()).toBe('New crew in Moot team-a');
     await run('crewforge.deploySourceHere', mootNode());
     expect(recorded.quickPickPlaceholders.at(-1)).toContain('No crew sources on the list');
     await run('crewforge.deploySourceHere', { kind: 'message', text: 'x' });
