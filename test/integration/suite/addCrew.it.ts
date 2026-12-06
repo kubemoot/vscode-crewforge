@@ -5,8 +5,8 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { addFixtureSource, crewforge, pageShows, until } from './helpers';
 
-suite('the Add Crew page', () => {
-  test('opens as a form, creates a crew in a temp folder when kmctl is there, and adds an existing crew', async function () {
+describe('the Add Crew page', () => {
+  it('opens as a form, creates a crew in a temp folder when kmctl is there, and adds an existing crew', async function () {
     this.timeout(120_000);
     const api = await crewforge();
     await vscode.commands.executeCommand('crewforge.addCrew');
@@ -31,7 +31,7 @@ suite('the Add Crew page', () => {
     fs.rmSync(temp, { recursive: true, force: true });
   });
 
-  test('adds an existing crew from a folder through the page', async function () {
+  it('adds an existing crew from a folder through the page', async function () {
     this.timeout(120_000);
     const api = await crewforge();
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
