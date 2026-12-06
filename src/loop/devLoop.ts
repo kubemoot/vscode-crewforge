@@ -1,3 +1,4 @@
+import { confirmedByPods } from '../crew/agentPods';
 import { NEXT_STEPS } from '../definitions';
 import * as vscode from 'vscode';
 import { connect, type Connection } from '../connection';
@@ -293,7 +294,7 @@ export class DevLoop {
       const agentKind = kinds.get('Agent');
       if (!agentKind) return { crew: latest };
       const agents = await listKind(client, agentKind, namespace);
-      return { crew: latest, agents: agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew).map(toAgent) };
+      return { crew: latest, agents: await confirmedByPods(client, namespace, agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew).map(toAgent)) };
     };
     const title = `Deploying crew ${where.crew} to Moot ${where.moot}`;
     const outcome = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (progress, token) => {

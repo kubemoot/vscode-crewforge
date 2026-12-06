@@ -118,6 +118,25 @@ describe('the pages offer the same actions under the same names', () => {
     expect(html).toMatch(/class="reason" id="why-/);
   });
 
+  it('gives every greyed button of the fitness page a reason shown beside it', async () => {
+    const { renderFitnessPage } = await import('../src/dashboard/fitnessPage');
+    const base = { crew: 'lab', title: 'lab', namespace: 'ns', iterations: [], controls: { suspend: false, cancel: false } };
+    const running = { kind: 'CrewFitnessSuite', name: 'r', crew: 'lab', phase: 'Running', createdAt: '2026-12-05T10:00:00Z', assertions: [], scripts: ['a'] };
+    const states = [
+      { ...base, runs: [running], selected: running },
+      { ...base, runs: [], cannotRun: 'The crew carries no fitness scenarios and no workspace source renders it, so CrewForge has nothing to run.' },
+      { ...base, runs: [], error: 'Cannot read the fitness runs: boom' },
+    ];
+    for (const state of states) {
+      const html = renderFitnessPage(state as never);
+      const greyed = [...html.matchAll(/<button[^>]*aria-describedby="(why-[^"]+)"[^>]*disabled/g)];
+      for (const [, id] of greyed) expect(html, id).toMatch(new RegExp(`class="reason" id="${id}">[^<]+<`));
+      for (const [tag] of html.matchAll(/<button[^>]*>/g)) if (/\sdisabled/.test(tag)) expect(tag).toContain('aria-describedby');
+    }
+    expect(renderFitnessPage(states[0] as never)).toContain('A fitness run for this crew is in progress.');
+    expect(renderFitnessPage(states[1] as never)).toContain('has nothing to run');
+  });
+
   it('shows no reason text for an action that can run', () => {
     const html = actionBar(mootButtons({ object: {} as never, crews: [{ namespace: 'a', name: 'b' }] as never, identity: { mode: 'oidc', issuerURL: 'https://idp.test', signedIn: false } }));
     expect(html).not.toContain('class="reason"');

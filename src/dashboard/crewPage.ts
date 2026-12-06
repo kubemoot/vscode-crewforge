@@ -1,4 +1,3 @@
-import { inCrewForgeWords } from '../text';
 import { canAnswer, capacityLine, retentionLines } from '../k8s/crewState';
 import type { CrewSummary } from '../k8s/crews';
 import { GROUPS } from '../crew/groups';
@@ -221,7 +220,7 @@ function contentsSection(v: CrewVitals): string {
 function statusSection(v: CrewVitals): string {
   if (!v.deployment) return '';
   const crew = v.deployment.crew;
-  const conditions = (crew.conditions ?? []).map((c) => [escape(c.type), badge(c.status, c.status === 'True' ? 'good' : 'warn', c.status === 'True' ? 'This condition holds.' : 'This condition does not hold.'), escape(c.reason ?? ''), escape(inCrewForgeWords(c.message ?? ''))]);
+  const conditions = (crew.conditions ?? []).map((c) => [escape(c.type), badge(c.status, c.status === 'True' ? 'good' : 'warn', c.status === 'True' ? 'This condition holds.' : 'This condition does not hold.'), escape(c.reason ?? ''), escape(c.message ?? '')]);
   const head = facts([
     ['Phase', crew.phase],
     ['Reconciled', crew.ready ? 'yes' : 'no'],
@@ -231,7 +230,7 @@ function statusSection(v: CrewVitals): string {
     ...retentionLines(crew).map((l): [string, string] => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 2)]),
     ['Agents the operator counts', crew.agents],
     ['Coordinator', crew.coordinator],
-    ['Message', crew.message ? inCrewForgeWords(crew.message) : undefined],
+    ['Message', crew.message],
   ]);
   return section('Live status', head + table(['Condition', 'Status', 'Reason', 'Message'], conditions, 'No conditions reported.'));
 }
