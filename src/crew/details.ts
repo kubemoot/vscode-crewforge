@@ -120,12 +120,20 @@ function readyCondition(o: Obj): boolean | undefined {
   return ready ? ready.status === 'True' : undefined;
 }
 
+/** Phases of an Agent whose pod is not running yet, whatever else its status says. */
+const NOT_RUNNING = /pending|creating|starting|initializ|unschedul|backoff|errimage|invalid|error|fail|terminat|waiting/i;
+
+/** An Agent is ready only when its own status says so, its Ready condition is not False, and its phase is not one of a pod that is not running. */
+export function agentReady(o: Obj): boolean {
+  return o.status?.ready === true && readyCondition(o) !== false && !NOT_RUNNING.test(text(o.status?.phase) ?? '');
+}
+
 export function toAgent(o: Obj): AgentInfo {
   return {
     name: o.metadata.name,
     role: text(o.spec?.discussRole),
     capabilities: strings(o.spec?.capabilities),
-    ready: o.status?.ready === true,
+    ready: agentReady(o),
     phase: text(o.status?.phase),
     description: text(o.spec?.description),
     promptRefs: strings(o.spec?.promptRefs),

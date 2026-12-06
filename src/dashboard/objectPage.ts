@@ -44,12 +44,14 @@ export function runtimeTarget(t: ObjectTarget): RuntimeTarget | undefined {
   return t.kind === 'Agent' && t.namespace ? { kind: 'Agent', name: t.name, namespace: t.namespace } : undefined;
 }
 
+const RUN_KINDS = new Set(['CrewFitness', 'CrewFitnessSuite']);
+
 /** The page's buttons: the source object's action set, greyed with its reason when the object has no file in a source. */
 export function objectButtons(v: ObjectView): ButtonSpec[] {
   const hasFile = (v.located ?? []).some((l) => l.file);
   const context = hasFile ? 'declared-object:' : 'declared';
   const titles: Record<string, string> = ACTIONS;
-  const why = v.noSource ?? 'No source file declares this object.';
+  const why = v.noSource ?? (RUN_KINDS.has(v.target.kind) ? 'A fitness run is made when Run Fitness starts it, so no source file holds it. The scenario it ran is in the fitness folder of the crew source.' : 'No source file declares this object.');
   const specs = SOURCE_OBJECT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: enabledOn(a, context) ? undefined : why, primary: a.page === 'editSource' }));
   return [...specs, { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage }];
 }

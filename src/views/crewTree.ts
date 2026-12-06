@@ -1,3 +1,4 @@
+import { markRepeats, pathId, withRepeat } from './treeIds';
 import * as vscode from 'vscode';
 import { connect, namespaceScope, type Connection } from '../connection';
 import { loadCrewDetails, type CrewDetails } from '../crew/details';
@@ -111,7 +112,18 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   }
 
   async getChildren(node?: CrewNode): Promise<CrewNode[]> {
-    if (!node) return this.reading.track(() => this.loadRoot());
+    return this.reading.track(async () => markRepeats(this.withMessageIds(node, await this.childrenOf(node)), (c) => this.rowOf(c).id));
+  }
+
+  /** A message row has no id of its own: it takes its parent's, so the same line under two parents is two rows. */
+  private withMessageIds(parent: CrewNode | undefined, children: CrewNode[]): CrewNode[] {
+    const parentId = parent ? this.rowOf(parent).id : undefined;
+    for (const child of children) if (child.kind === 'message' && !child.id) child.id = pathId(parentId, child.text);
+    return children;
+  }
+
+  private async childrenOf(node?: CrewNode): Promise<CrewNode[]> {
+    if (!node) return this.loadRoot();
     if (node.kind === 'namespace') return node.group.crews.length ? [...node.group.crews.map((crew) => ({ kind: 'crew' as const, crew })), mootMemoryRow(node)] : [noCrews(node.group)];
     if (node.kind === 'crew') return this.reading.track(() => this.loadCrew(node.crew));
     if (node.kind === 'section') return membersOf(node);
@@ -160,7 +172,7 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   }
 
   getTreeItem(node: CrewNode): vscode.TreeItem {
-    return finishRow(this.rowOf(node), crewKind(node));
+    return withRepeat(finishRow(this.rowOf(node), crewKind(node)), node);
   }
 
   private rowOf(node: CrewNode): vscode.TreeItem {
@@ -196,7 +208,8 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
       if (this.kinds === kinds) this.kinds = undefined;
     });
     const details = await loadCrewDetails(connection.client, await kinds, crew.namespace, crew.name);
-    details.scenariosChanged = await this.scenariosChanged(crew, details);
+    // While a fitness run of the crew is in progress its own objects are in the namespace, so a difference now says nothing about the source.
+    details.scenariosChanged = this.fitnessBusy(crew.namespace, crew.name) ? undefined : await this.scenariosChanged(crew, details);
     this.details.set(crewKey(crew), details);
     return details;
   }

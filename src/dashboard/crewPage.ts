@@ -1,3 +1,4 @@
+import { inCrewForgeWords } from '../text';
 import { canAnswer, capacityLine, retentionLines } from '../k8s/crewState';
 import type { CrewSummary } from '../k8s/crews';
 import { GROUPS } from '../crew/groups';
@@ -89,7 +90,8 @@ function whyNot(r: ReturnType<typeof reasons>, page: string): string {
 export function crewButtons(v: CrewVitals): ButtonSpec[] {
   const r = reasons(v);
   const actions = mergedActions(SOURCE_ACTIONS, CREW_ACTIONS);
-  const ordered = [...actions.filter((a) => a.primary), ...MORE_ORDER.map((id) => actions.find((a) => a.page === id)).filter((a): a is ActionDef => a !== undefined)];
+  // Follow Rollout is about Flux: for a crew Flux does not manage it is left out, not greyed.
+  const ordered = [...actions.filter((a) => a.primary), ...MORE_ORDER.map((id) => actions.find((a) => a.page === id)).filter((a): a is ActionDef => a !== undefined)].filter((a) => a.page !== 'follow' || r.notFlux === undefined);
   const disabled = (a: ActionDef) => (a.page && !pageEnabled(v, a.page) ? whyNot(r, a.page) : undefined);
   return [
     ...ordered.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: pageTitle(a.page), disabled: disabled(a), primary: a.primary })),
@@ -219,7 +221,7 @@ function contentsSection(v: CrewVitals): string {
 function statusSection(v: CrewVitals): string {
   if (!v.deployment) return '';
   const crew = v.deployment.crew;
-  const conditions = (crew.conditions ?? []).map((c) => [escape(c.type), badge(c.status, c.status === 'True' ? 'good' : 'warn', c.status === 'True' ? 'This condition holds.' : 'This condition does not hold.'), escape(c.reason ?? ''), escape(c.message ?? '')]);
+  const conditions = (crew.conditions ?? []).map((c) => [escape(c.type), badge(c.status, c.status === 'True' ? 'good' : 'warn', c.status === 'True' ? 'This condition holds.' : 'This condition does not hold.'), escape(c.reason ?? ''), escape(inCrewForgeWords(c.message ?? ''))]);
   const head = facts([
     ['Phase', crew.phase],
     ['Reconciled', crew.ready ? 'yes' : 'no'],
@@ -229,7 +231,7 @@ function statusSection(v: CrewVitals): string {
     ...retentionLines(crew).map((l): [string, string] => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 2)]),
     ['Agents the operator counts', crew.agents],
     ['Coordinator', crew.coordinator],
-    ['Message', crew.message],
+    ['Message', crew.message ? inCrewForgeWords(crew.message) : undefined],
   ]);
   return section('Live status', head + table(['Condition', 'Status', 'Reason', 'Message'], conditions, 'No conditions reported.'));
 }

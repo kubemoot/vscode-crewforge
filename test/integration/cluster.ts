@@ -25,7 +25,7 @@ export function integrationCluster(): FakeCluster {
     data: { 'pods.adl': 'DESCRIPTION Lists the pods.', 'events.adl': 'DESCRIPTION Reads the events.', 'gpus.adl': 'DESCRIPTION Reports the GPUs.' },
   };
   finishRunsAtOnce(cluster);
-  return cluster.add(demo, run, scenarios as never, labScenarios as never, judgedBaseline());
+  return cluster.add(demo, run, scenarios as never, labScenarios as never, judgedBaseline(), ...twoServersOfOneModel());
 }
 
 /** A finished lab-ops suite as the operator leaves it: no iterations, results and judge scores in status. */
@@ -71,4 +71,13 @@ function finishRunsAtOnce(cluster: FakeCluster): void {
     if (method === 'POST' && /\/crewfitness(es|suites)$/.test(path) && created && !created.status) created.status = { phase: 'Succeeded' };
     return request(method, path, body);
   };
+}
+
+/** Two ModelServers of the system namespace that serve one model, so the model catalog lists it twice under a crew with no Models of its own. */
+function twoServersOfOneModel() {
+  return ['ollama-laptop', 'vllm-cpu'].map((name) => {
+    const server = obj('ModelServer', name, 'kubemoot', { type: 'ollama', endpoint: `http://${name}:11434`, scheduling: { weight: 50 } });
+    server.status = { ready: true, phase: 'Ready', models: [{ name: 'qwen3:14b', size: 'medium', capabilities: ['tool-calling'], present: true }] };
+    return server;
+  });
 }

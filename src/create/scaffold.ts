@@ -193,11 +193,25 @@ async function lacksDisplayNames(exec: Exec, found: string, place = ''): Promise
 /** Runs kmctl to scaffold the crew; returns the new chart's folder and kmctl's warnings (for the output channel, never a notification). */
 export async function scaffoldCrew(exec: Exec, request: CreateCrewRequest, connection?: Pick<Connection, 'source' | 'context'>): Promise<{ root: string; warnings: string }> {
   const env = connection ? { KUBECONFIG: connection.source } : undefined;
+  const stray = path.join(request.parent, `${request.name}-moot.yaml`);
+  const hadStray = fs.existsSync(stray);
   const result = await exec('kmctl', createArgs(request, connection?.context, await scaffoldWay(exec)), { env, cwd: request.parent });
   if (result.code === 127) throw new Error(missingKmctl());
   if (result.code !== 0) {
     const said = result.stderr.trim() || result.stdout.trim();
     throw new ScaffoldError(explainScaffoldFailure(said, request), redact(said));
   }
-  return { root: path.join(request.parent, request.name), warnings: redact(result.stderr.trim()) };
+  const root = path.join(request.parent, request.name);
+  keepWithCrew(stray, hadStray, root);
+  return { root, warnings: redact(result.stderr.trim()) };
+}
+
+/**
+ * A Moot manifest kmctl left beside the new crew (in the workspace folder the crew was made in) was not asked for there:
+ * it moves into the crew's own folder, so Delete Files removes it with the crew and the workspace root stays as it was.
+ * A file that was there before the scaffold is the person's and stays.
+ */
+export function keepWithCrew(stray: string, hadStray: boolean, root: string): void {
+  if (hadStray || !fs.existsSync(stray) || !fs.existsSync(root)) return;
+  fs.renameSync(stray, path.join(root, path.basename(stray)));
 }

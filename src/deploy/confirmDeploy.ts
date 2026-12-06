@@ -10,8 +10,8 @@ export async function mootNameIn(connection: Connection, namespace: string): Pro
 
 /** What each channel is called to a person, and the steps it takes, so the one confirmation can say how many. */
 export const CHANNEL_STEPS: Record<string, { label: string; steps: string[] }> = {
-  helm: { label: 'a Helm chart', steps: ['stamp the release version where the chart holds the placeholder', 'install or upgrade the chart (helm upgrade --install)', "record who deployed it on the crew"] },
-  bundle: { label: 'plain manifests', steps: ['render the manifests and stamp the release version', 'apply them (kubectl apply --server-side)', 'record who deployed it on the crew'] },
+  helm: { label: 'a Helm chart', steps: ['give the release its version', 'install or upgrade the chart', "record who deployed it on the crew"] },
+  bundle: { label: 'plain manifests', steps: ['prepare the manifests with the release version', 'apply them to the cluster', 'record who deployed it on the crew'] },
 };
 
 /**
@@ -23,5 +23,5 @@ export async function confirmDeploy(connection: Connection, crew: string, namesp
   const how = channel ? CHANNEL_STEPS[channel] : undefined;
   if (!how) return confirmModal(`Deploy ${crew} to ${moot} (${connection.context})`, 'Deploy');
   const list = how.steps.map((s, i) => `${i + 1}. ${s}`).join('\n');
-  return confirmModal(`Deploy ${crew} to ${moot} (${connection.context}) as ${how.label}`, 'Deploy', `Step 3 of 3. This deploy takes ${how.steps.length} steps:\n${list}`);
+  return confirmModal(`Deploy ${crew} to ${moot} (${connection.context}) as ${how.label}`, 'Deploy', `This deploy takes ${how.steps.length} steps:\n${list}`);
 }

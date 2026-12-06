@@ -162,15 +162,27 @@ describe('parseMootList and listMoots', () => {
   });
 });
 
-describe('secretNames', () => {
-  const PATH = '/api/v1/secrets?fieldSelector=type%3DOpaque&limit=500';
-  it('lists the distinct names sorted, and none when the account may not list them', async () => {
-    const { secretNames } = await import('../src/k8s/moot');
+describe('hashKeySecrets', () => {
+  const PATH = '/api/v1/namespaces/moot-a/secrets?fieldSelector=type%3DOpaque&limit=500';
+  it('lists only the Secrets of the Moot\'s own space that hold the key, sorted, and reads no other namespace', async () => {
+    const { hashKeySecrets } = await import('../src/k8s/moot');
     const { PathTransport } = await import('./mootClient');
-    const body = JSON.stringify({ items: [{ metadata: { name: 'b' } }, { metadata: { name: 'a' } }, { metadata: { name: 'b' } }, {}] });
-    expect(await secretNames(new PathTransport({ [PATH]: body }))).toEqual(['a', 'b']);
-    expect(await secretNames(new PathTransport({ [PATH]: '{}' }))).toEqual([]);
-    expect(await secretNames(new PathTransport({}))).toEqual([]);
+    const body = JSON.stringify({ items: [{ metadata: { name: 'b' }, data: { 'hash-key': 'x' } }, { metadata: { name: 'a' }, data: { 'hash-key': 'x' } }, { metadata: { name: 'other' }, data: { token: 'x' } }, { metadata: { name: 'nodata' } }, { data: { 'hash-key': 'x' } }] });
+    const api = new PathTransport({ [PATH]: body });
+    expect(await hashKeySecrets(api, 'moot-a')).toEqual(['a', 'b']);
+    expect(api.calls).toEqual([`GET ${PATH}`]);
+    expect(await hashKeySecrets(new PathTransport({ [PATH]: body }), 'moot-a', 'token')).toEqual(['other']);
+    expect(await hashKeySecrets(new PathTransport({ [PATH]: '{}' }), 'moot-a')).toEqual([]);
+    expect(await hashKeySecrets(new PathTransport({}), 'moot-a')).toEqual([]);
+  });
+
+  it('lists nothing, and asks nothing, for a Moot with no space yet', async () => {
+    const { hashKeySecrets } = await import('../src/k8s/moot');
+    const { PathTransport } = await import('./mootClient');
+    const api = new PathTransport({});
+    expect(await hashKeySecrets(api, undefined)).toEqual([]);
+    expect(await hashKeySecrets(api, '')).toEqual([]);
+    expect(api.calls).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { Doors } from './discussion/door';
-import { GatewayClient, type CallerSettings, type GatewayTransport } from './discussion/gateway';
+import { GatewayClient, kubeconfigBearer, type CallerSettings, type GatewayTransport } from './discussion/gateway';
 import { bearerSourceFor, CrewIdentity, DEFAULT_CLIENT_ID } from './identity/crewIdentity';
 import { currentProvider } from './identity/runtime';
 import { loadKubeconfig } from './k8s/kubeconfig';
@@ -55,7 +55,10 @@ export function connect(contextOverride?: string): Connection {
   const user = config.getContextObject(config.getCurrentContext())?.user || undefined;
   const moots = new MootDirectory(client);
   const doors = new Doors(client, moots);
-  const identity = provider && new CrewIdentity(client, provider, oidcClientId, Date.now, moots, user);
+  const identity = provider && new CrewIdentity(client, provider, oidcClientId, Date.now, moots, user, async () => {
+    const serviceAccount = callerSettings().tokenServiceAccount;
+    return serviceAccount ? { serviceAccount, token: true } : { token: (await kubeconfigBearer(config)) !== undefined };
+  });
   return {
     source,
     context: config.getCurrentContext(),

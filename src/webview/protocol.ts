@@ -63,6 +63,10 @@ export type WebviewMessage =
   | { type: 'conversationAction'; action: ConversationActionId; id?: string }
   /** Signs the person in at the identity provider the crew names. */
   | { type: 'signIn' }
+  /** Opens the setting that names the ServiceAccount a token is made for. */
+  | { type: 'openTokenSetting' }
+  /** Opens the page that says how a crew's door checks who is asking. */
+  | { type: 'openIdentityDocs' }
   /** Opens where an agent is defined: the Agent and its PromptModules in the workspace. */
   | { type: 'openAgentSource'; agent: string }
   /** Opens the turn that message `index` ends in the Kubemoot dashboard. */

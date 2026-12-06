@@ -340,8 +340,10 @@ describe('MootCommands', () => {
 
     it('shows the pattern read-only with the reason once the Moot has its space, and lists the Secrets and anonymous access', async () => {
       api.answers[BY_NAME] = JSON.stringify(liveMoot('http://d', { issuerURL: 'https://idp.test', audience: 'door' }, { namespace: 'moot-team-a' }));
-      withAnswers(undefined, { secrets: async () => ['door-hash', 'other'] });
+      const asks: unknown[][] = [];
+      withAnswers(undefined, { secrets: async (...args) => (asks.push(args), ['door-hash', 'other']) });
       await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(asks).toEqual([['team-a', undefined]]);
       expect(asked?.fields[0]).toMatchObject({ type: 'note', reason: expect.stringContaining('cannot change') });
       expect(asked?.fields.find((f) => f.key === 'hashKey')).toMatchObject({ type: 'select', items: [{ value: '' }, { value: 'door-hash' }, { value: 'other' }] });
       expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ value: expect.stringContaining('Not allowed') });
@@ -359,7 +361,7 @@ describe('MootCommands', () => {
       api.answers[BY_NAME] = JSON.stringify({ ...liveMoot('http://d', undefined, {}), spec: { door: { access: { allowAnonymous: true } } } });
       withAnswers(undefined, { secrets: async () => { throw new Error('forbidden'); } });
       await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
-      expect(asked?.fields.find((f) => f.key === 'hashKey')).toMatchObject({ hint: expect.stringContaining('No Secrets could be listed') });
+      expect(asked?.fields.find((f) => f.key === 'hashKey')).toMatchObject({ hint: expect.stringContaining('make the Secret in the space') });
       expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ value: expect.stringContaining('Allowed') });
     });
 

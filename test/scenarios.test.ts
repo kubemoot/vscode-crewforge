@@ -2,11 +2,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FormSpec } from '../src/create/formPage';
 import { FitnessCommands } from '../src/fitness/commands';
 import { FitnessBatches } from '../src/fitness/batch';
 import { SourceFitness } from '../src/fitness/sourceFitness';
 import { registerScenarioCommands, scenarioOf, entryOf } from '../src/fitness/scenarioCommands';
-import { adlScript, deletePlan, withRenamedName, folderLayout, newScenario, proseScript, scenarioFolder, ScenarioFiles, suiteFile, withoutScript, withRenamedScript } from '../src/fitness/scenarios';
+import { adlScript, deletePlan, withRenamedName, folderLayout, newScenario, proseScript, scenarioFolder, ScenarioFiles, scenarioForm, formOfFolder, suiteFile, withoutScript, withRenamedScript } from '../src/fitness/scenarios';
 import type { KubeClient } from '../src/k8s/request';
 import type { ScenarioRef } from '../src/source/declared';
 import { parseManifests, type Manifest } from '../src/source/manifests';
@@ -115,31 +116,74 @@ describe('editing suite scripts', () => {
   });
 });
 
+describe('formOfFolder', () => {
+  it('follows the scenarios the crew already has: Markdown or a reflects block is prose, ADL scripts and anything else ADL', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'form-of-'));
+    try {
+      expect(await formOfFolder(path.join(dir, 'missing'))).toBe('ADL');
+      expect(await formOfFolder(dir)).toBe('ADL');
+      fs.mkdirSync(path.join(dir, 'unreadable.yaml'));
+      fs.writeFileSync(path.join(dir, 'a.yaml'), 'kind: CrewFitnessSuite\n');
+      expect(await formOfFolder(dir)).toBe('ADL');
+      fs.writeFileSync(path.join(dir, 'b.yaml'), 'testContent: |\n  ```reflects\n  x\n  ```\n');
+      expect(await formOfFolder(dir)).toBe('prose');
+      fs.rmSync(path.join(dir, 'b.yaml'));
+      fs.writeFileSync(path.join(dir, 'c.adl'), 'DESCRIPTION x\n');
+      expect(await formOfFolder(dir)).toBe('ADL');
+      fs.writeFileSync(path.join(dir, 'd.md'), '# d\n');
+      expect(await formOfFolder(dir)).toBe('prose');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('ScenarioFiles', () => {
-  it('adds a scenario in the folder\'s layout and opens it', async () => {
+  const filling = (answers: Record<string, string>, seen: { problems: (string | undefined)[]; spec?: FormSpec } = { problems: [] }) =>
+    new ScenarioFiles(async (spec) => {
+      seen.spec = spec;
+      seen.problems.push(await spec.apply!(answers));
+      return answers;
+    });
+
+  it('adds a scenario from a form, in the form of the crew\'s own scenarios, with the person\'s words, and opens it', async () => {
     const root = copyScaffold();
-    const files = new ScenarioFiles();
-    recorded.quickPicks.push((items: { label: string }[]) => items[1]);
-    recorded.inputs.push('capital-city');
-    const file = await files.add(entryAt(root));
+    const seen: { problems: (string | undefined)[]; spec?: FormSpec } = { problems: [] };
+    const file = await filling({ name: 'capital-city', question: 'What is the capital of France?', expected: 'Paris.' }, seen).add(entryAt(root));
     expect(file).toBe(path.join(root, 'fitness', 'capital-city.yaml'));
-    expect(fs.readFileSync(file!, 'utf8')).toBe(suiteFile('test', 'capital-city', 'prose'));
+    const text = fs.readFileSync(file!, 'utf8');
+    expect(text).toContain('DEFINE CONST QUESTION AS "What is the capital of France?"');
+    expect(text).toContain('REFLECTS "Paris."');
+    expect(seen.spec?.fields.map((f) => f.key)).toEqual(['name', 'question', 'expected']);
+    expect(JSON.stringify(seen.spec)).not.toMatch(/ADL or prose/);
     expect(recorded.executed.map((e) => e.id)).toEqual(['vscode.open']);
-    recorded.quickPicks.push((items: { label: string }[]) => items[0]);
-    recorded.inputs.push('capital-city');
-    expect(await files.add(entryAt(root))).toBeUndefined();
-    expect(recorded.errors[0]).toMatch(/capital-city\.yaml already exists/);
+    expect(await filling({ name: 'capital-city', question: 'q', expected: 'e' }, seen).add(entryAt(root))).toBeUndefined();
+    expect(seen.problems.at(-1)).toMatch(/capital-city already exists/);
   });
 
-  it('adds nothing when a question is dismissed or the name is invalid, or the source has no crew', async () => {
+  it('writes prose when the crew\'s scenarios are prose, and checks every answer of the form', async () => {
     const root = copyScaffold();
-    const files = new ScenarioFiles();
-    recorded.quickPicks.push(undefined);
-    expect(await files.add(entryAt(root))).toBeUndefined();
-    recorded.quickPicks.push((items: { label: string }[]) => items[0]);
-    recorded.inputs.push('Not Valid');
-    expect(await files.add(entryAt(root))).toBeUndefined();
-    expect(await files.add({ ...entryAt(root), crewName: undefined })).toBeUndefined();
+    fs.writeFileSync(path.join(root, 'fitness', 'old.md'), '# old\n\nq\n');
+    const file = await filling({ name: 'second', question: 'Why?\nAnd how?', expected: 'Because ``` fences.' }).add(entryAt(root));
+    expect(path.basename(file!)).toBe('second.md');
+    expect(fs.readFileSync(file!, 'utf8')).toContain('Why?\nAnd how?');
+    expect(fs.readFileSync(file!, 'utf8')).not.toContain('Because ```');
+    const spec = scenarioForm('test', () => undefined, async () => undefined);
+    const check = (key: string) => (spec.fields.find((f) => f.key === key) as { check: (v: string) => string | undefined }).check;
+    expect(check('question')('  ')).toBe('Write the question.');
+    expect(check('expected')('  ')).toBe('Write what a good answer says.');
+    expect(check('question')('Why?')).toBeUndefined();
+    expect(check('expected')('Because.')).toBeUndefined();
+  });
+
+  it('adds nothing when the form is dismissed, the name is invalid, there is no form, or the source has no crew', async () => {
+    const root = copyScaffold();
+    expect(await new ScenarioFiles(async () => undefined).add(entryAt(root))).toBeUndefined();
+    const seen: { problems: (string | undefined)[] } = { problems: [] };
+    expect(await filling({ name: 'Not Valid', question: 'q', expected: 'e' }, seen).add(entryAt(root))).toBeUndefined();
+    expect(seen.problems[0]).toMatch(/scenario/);
+    expect(await new ScenarioFiles().add(entryAt(root))).toBeUndefined();
+    expect(await filling({}).add({ ...entryAt(root), crewName: undefined })).toBeUndefined();
     expect(fs.readdirSync(path.join(root, 'fitness'))).toEqual(['fitness.yaml']);
   });
 

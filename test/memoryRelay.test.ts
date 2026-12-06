@@ -303,10 +303,17 @@ describe('MemoryRelay through the API server', () => {
     await expect(read(c)).rejects.toThrow(/refused the memory export \(500: boom\)/);
   });
 
-  it('keeps the port-forward when the settings ask for a minted ServiceAccount token', async () => {
+  it.each([
+    ['unset', undefined],
+    ['set', { tokenServiceAccount: 'ops/crewforge', tokenAudiences: [] }],
+  ])('reads and changes through the API server with the ServiceAccount setting %s', async (_name, settings) => {
     const c = served();
-    await expect(read(c, { tokenServiceAccount: 'ops/crewforge', tokenAudiences: [] })).rejects.toThrow(portForward);
-    expect(c.binaryCalls).toHaveLength(0);
+    const got = await read(c, settings);
+    expect(got.parsed.facts).toHaveLength(3);
+    expect(c.calls.some((call) => call.method === 'POST')).toBe(false);
+    const changed = served();
+    await new MemoryRelay(changed, config, 'kubemoot', noTunnel, undefined, settings).change('crew-demo', 'demo', 'crew', { kind: 'clear' }).catch(() => undefined);
+    expect(changed.binaryCalls.some((b) => b.path.includes('/crews/demo/memory'))).toBe(true);
   });
 
   it('keeps the port-forward for a transport that reads no binary', async () => {

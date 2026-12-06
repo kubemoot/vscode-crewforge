@@ -1,12 +1,11 @@
 import { conflictWords } from './conflict';
-import { checkName } from '../k8s/paths';
 import { CHANNEL_TIPS } from '../definitions';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as vscode from 'vscode';
 import { connect, type Connection } from '../connection';
 import { chooseMoot } from '../moot/choose';
-import { confirmDeploy } from './confirmDeploy';
+import { confirmDeploy, mootNameIn } from './confirmDeploy';
 import { stampVersion } from './stamp';
 import { deployedAtByRevision, stripDirty, type Channel, type Deployment } from '../source/deployments';
 import { confirmModal } from '../views/confirm';
@@ -132,7 +131,7 @@ export class DeployCommands {
     if (node?.kind !== 'deployment') return;
     const { entry, deployment } = node;
     if (deployment.channel === 'flux') return gitOpsGuidance(deployment);
-    const warnings = [removalWarning(deployment, removalMethod(deployment), await this.mootOwns(deployment.namespace))];
+    const warnings = [removalWarning(deployment, removalMethod(deployment), await mootNameIn(this.connectTo(), deployment.namespace))];
     if (!deployment.linked) warnings.push(notLinked(deployment));
     await this.confirmAndRemove(deployment, warnings, (deployer) => deployer.remove(entry, deployment));
   }
@@ -146,26 +145,15 @@ export class DeployCommands {
     if (deployment.channel === 'flux') return gitOpsGuidance(deployment);
     const helm = deployment.channel === 'helm';
     const method = helm ? removalMethod(deployment) : `CrewForge deletes these Kubemoot objects: ${objects.map(objectKey).join(', ')}.`;
-    await this.confirmAndRemove(deployment, [removalWarning(deployment, method, await this.mootOwns(deployment.namespace))], (deployer) =>
+    await this.confirmAndRemove(deployment, [removalWarning(deployment, method, await mootNameIn(this.connectTo(), deployment.namespace))], (deployer) =>
       helm ? deployer.uninstall(deployment) : deployer.deleteObjects(deployment.namespace, objects),
     );
-  }
-
-  /** Whether a Moot owns the namespace: the operator labels what it makes managed-by kubemoot and names its Moot, and deletes such a namespace with the Moot's crew. */
-  private async mootOwns(namespace: string): Promise<boolean> {
-    try {
-      const body = await this.connectTo().client.request('GET', `/api/v1/namespaces/${checkName('namespace', namespace)}`);
-      const labels = (JSON.parse(body) as { metadata?: { labels?: Record<string, string> } }).metadata?.labels ?? {};
-      return labels['app.kubernetes.io/managed-by'] === 'kubemoot' && Boolean(labels['kubemoot.ai/moot']);
-    } catch {
-      return false;
-    }
   }
 
   private async confirmAndRemove(deployment: Deployment, warnings: string[], remove: (deployer: Deployer) => Promise<string>): Promise<void> {
     if (!(await confirm(warnings, 'Remove'))) return;
     const deployer = this.deployer(this.connectTo());
-    await this.withLog(`Removing ${deployment.crew.name} from ${deployment.namespace}`, () => remove(deployer));
+    await this.withLog(`Removing ${deployment.crew.name} from ${deployment.namespace}`, async () => [await remove(deployer), await deployer.removeFitness(deployment)].filter(Boolean).join('\n'));
   }
 
   private async run(connection: Connection, request: DeployRequest): Promise<void> {
@@ -249,12 +237,9 @@ function removalMethod(d: Deployment): string {
     : 'CrewForge deletes the Kubemoot objects the source renders; nothing else.';
 }
 
-/** What removing does, and what becomes of the namespace: deleted when a Moot owns it, kept otherwise. */
-function removalWarning(d: Deployment, method: string, mootOwnsNamespace: boolean): string {
-  const base = `Remove the crew ${d.crew.name} from ${d.namespace}? ${method} Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them;`;
-  return mootOwnsNamespace
-    ? `${base} a Moot owns ${d.namespace}, so the operator deletes ${d.namespace} and everything in it too.`
-    : `${base} ${d.namespace} stays, since no Moot owns it.`;
+/** What removing says it does: the crew's objects in the Moot go, the Moot and its namespace stay. */
+function removalWarning(d: Deployment, method: string, moot: string): string {
+  return `Remove the crew ${d.crew.name} from the Moot ${moot}? ${method} Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them. This removes the crew's objects in ${moot}, its fitness suites and runs with them, and nothing else: the Moot and its space stay.`;
 }
 
 function notLinked(d: Deployment): string {

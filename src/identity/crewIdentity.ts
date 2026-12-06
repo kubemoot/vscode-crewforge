@@ -5,7 +5,7 @@ import type { OidcTarget } from './oidcFlow';
 
 /** How a door checks who is asking, as far as CrewForge needs to know. */
 /** `blocked`: the Moot has an `oidc` block CrewForge cannot use, so it sends no token rather than fall back to the Kubernetes one. */
-export type CrewAccess = { kind: 'kubernetes' } | { kind: 'oidc'; target: OidcTarget } | { kind: 'blocked'; reason: string };
+export type CrewAccess = { kind: 'kubernetes'; /** The Moot lets people ask without a token. */ anonymous?: true } | { kind: 'oidc'; target: OidcTarget } | { kind: 'blocked'; reason: string };
 
 /** The default client id of CrewForge at an identity provider; a public client with no secret. */
 export const DEFAULT_CLIENT_ID = 'crewforge';
@@ -17,12 +17,17 @@ export const DEFAULT_CLIENT_ID = 'crewforge';
  */
 export function accessOf(moot: MootObject | undefined): CrewAccess {
   const oidc = moot?.spec?.door?.access?.oidc;
-  if (oidc === undefined || oidc === null) return { kind: 'kubernetes' };
+  if (oidc === undefined || oidc === null) return kubernetesAccess(moot);
   const issuerURL = text(oidc.issuerURL);
   const audience = text(oidc.audience);
   if (!issuerURL || !audience) return { kind: 'blocked', reason: 'The Moot sets spec.door.access.oidc without both an issuerURL and an audience, so CrewForge cannot sign you in and will not send your Kubernetes token in its place.' };
   const caBundle = text(oidc.caBundle);
   return { kind: 'oidc', target: { issuerURL, audience, ...(caBundle ? { caBundle } : {}) } };
+}
+
+/** A door that takes Kubernetes tokens, and whether it lets anyone ask unsigned. */
+function kubernetesAccess(moot: MootObject | undefined): CrewAccess {
+  return moot?.spec?.door?.access?.allowAnonymous === true ? { kind: 'kubernetes', anonymous: true } : { kind: 'kubernetes' };
 }
 
 function text(v: unknown): string | undefined {
@@ -46,9 +51,18 @@ export interface SignInSessions {
   onDidChangeSessions?(listener: () => unknown): { dispose(): unknown };
 }
 
+/** Which Kubernetes token CrewForge sends. */
+export interface Credential {
+  /** NAMESPACE/NAME of the ServiceAccount a token is minted for, when the setting names one. */
+  serviceAccount?: string;
+  /** The kubeconfig holds a bearer token. */
+  token: boolean;
+}
+
 /** Where a crew's sign-in stands, for the chat page. */
 export type IdentityView =
-  | { mode: 'kubernetes'; user?: string }
+  /** `noToken`: the kubeconfig holds no bearer token (it signs in with a certificate), no ServiceAccount is set and the Moot does not let anyone ask unsigned, so the door has nothing to check. */
+  | { mode: 'kubernetes'; user?: string; serviceAccount?: string; noToken?: true }
   | { mode: 'oidc'; issuerURL: string; signedIn: boolean; who?: string }
   | { mode: 'blocked'; reason: string };
 
@@ -67,6 +81,8 @@ export class CrewIdentity {
     private readonly moots: MootDirectory = new MootDirectory(api, now),
     /** The user the kubeconfig's context names, which is who the Kubernetes token acts as. */
     private readonly user?: string,
+    /** Which Kubernetes token CrewForge sends: one minted for the ServiceAccount setting, else the kubeconfig's when it has one. */
+    private readonly credential: () => Promise<Credential> = async () => ({ token: true }),
   ) {}
 
   /** Calls `listener` whenever a sign-in changes, so a page can show that it ended. */
@@ -93,9 +109,17 @@ export class CrewIdentity {
   /** Who CrewForge acts as at a door that checks callers this way, for a page to say. Reads the session, never shows its token. */
   async viewOf(access: CrewAccess): Promise<IdentityView> {
     if (access.kind === 'blocked') return { mode: 'blocked', reason: access.reason };
-    if (access.kind !== 'oidc') return { mode: 'kubernetes', ...(this.user ? { user: this.user } : {}) };
+    if (access.kind !== 'oidc') return this.kubernetesView(access);
     const session = await this.sessions.sessionFor(access.target, this.clientId());
     return { mode: 'oidc', issuerURL: access.target.issuerURL, signedIn: session !== undefined, who: session?.account.label };
+  }
+
+  /** The view of a door that takes Kubernetes tokens: who the token is, or that there is none to send. */
+  private async kubernetesView(access: { anonymous?: true }): Promise<IdentityView> {
+    const credential = await this.credential();
+    if (credential.serviceAccount) return { mode: 'kubernetes', serviceAccount: credential.serviceAccount };
+    const user = this.user ? { user: this.user } : {};
+    return access.anonymous || credential.token ? { mode: 'kubernetes', ...user } : { mode: 'kubernetes', ...user, noToken: true };
   }
 
   /**

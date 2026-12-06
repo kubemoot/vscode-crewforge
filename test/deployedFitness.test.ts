@@ -257,6 +257,14 @@ describe('Moots compares the deployed scenarios with the open source', () => {
     expect(d.scenariosChanged).toBeUndefined();
   });
 
+  it('says nothing about a changed source while a fitness run of the crew is in progress', async () => {
+    const t = tree(async () => [{ name: 'a', content: 'B' }]);
+    t.fitnessBusy = () => true;
+    expect((await t.detailsOf(crew)).scenariosChanged).toBeUndefined();
+    t.fitnessBusy = () => false;
+    expect((await t.detailsOf(crew)).scenariosChanged).toBe(true);
+  });
+
   it('lists the scenarios under the crew with no source at all', async () => {
     const t = tree();
     const [crewNode] = (await t.getChildren()) as CrewNode[];

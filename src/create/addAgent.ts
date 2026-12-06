@@ -108,9 +108,9 @@ export async function supportsAgentAdd(exec: Exec): Promise<boolean> {
   return help?.code === 0 && help.stdout.includes('--purpose');
 }
 
-/** The kmctl command that adds the agent to a source folder. */
+/** The kmctl command that adds the agent to a source folder; --no-input keeps kmctl from prompting for a flag left unset, which needs a terminal. */
 export const agentAddArgs = (request: AgentRequest, root: string): string[] => [
-  'agent', 'add', request.name.trim(), '--crew', root, '--role', request.role, '--purpose', request.what.trim(),
+  'agent', 'add', request.name.trim(), '--crew', root, '--role', request.role, '--purpose', request.what.trim(), '--no-input',
   ...(request.category.trim() ? ['--category', request.category.trim()] : []),
 ];
 

@@ -101,7 +101,13 @@ describe('the pages offer the same actions under the same names', () => {
 
   it('crew page buttons include every action of the crew set', () => {
     const labels = labelsOf(crewButtons(crew));
-    for (const a of CREW_ACTIONS.actions) expect(labels, a.label).toContain(a.label);
+    for (const a of CREW_ACTIONS.actions.filter((x) => x.label !== 'Follow Rollout')) expect(labels, a.label).toContain(a.label);
+  });
+
+  it('leaves Follow Rollout off the crew page of a crew Flux does not manage, and shows it for one Flux manages', () => {
+    expect(labelsOf(crewButtons(crew))).not.toContain('Follow Rollout');
+    const flux = { deployment: { namespace: 'team-a', channel: 'flux', crew: { name: 'lab', namespace: 'team-a', ready: true, phase: 'Ready' } }, source: undefined } as never;
+    expect(labelsOf(crewButtons(flux))).toContain('Follow Rollout');
   });
 
   it('shows the reason of a greyed action as visible text beside its button', () => {

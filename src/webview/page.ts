@@ -126,15 +126,15 @@ document.addEventListener('keydown', (event) => {
 
 function reportField(el: HTMLElement): void {
   const field = (el as HTMLInputElement).dataset?.field;
-  if (!field || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+  if (!field || !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) return;
   const value = el instanceof HTMLInputElement && el.type === 'checkbox' ? String(el.checked) : el.value;
   vscode.postMessage({ type: 'action', action: 'field', arg: JSON.stringify({ field, value }) });
 }
 
-// A radio button or a checkbox reports when it changes; a text field already did as it was typed in.
+// A radio button, a checkbox or a dropdown of a form reports when it changes; a text field already did as it was typed in.
 document.addEventListener('change', (event) => {
   const el = event.target as HTMLElement;
-  if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) reportField(el);
+  if ((el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) || el instanceof HTMLSelectElement) reportField(el);
 });
 
 // A dropdown reports its choice as the action's argument when it changes.

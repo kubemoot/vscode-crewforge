@@ -37,15 +37,35 @@ interface EventObject {
   lastTimestamp?: string;
   eventTime?: string;
   metadata?: { creationTimestamp?: string };
+  involvedObject?: { kind?: string; name?: string };
+}
+
+/** An event's message, led by the object it is about when the list holds events of many objects. */
+function eventMessage(e: EventObject, showObject: boolean): string {
+  const message = e.message ?? '';
+  const about = e.involvedObject?.name;
+  if (!showObject || !about) return message;
+  return `${e.involvedObject?.kind ?? 'Object'} ${about}: ${message}`;
 }
 
 /** Events newest first, at most EVENT_LIMIT of them. */
-export function parseEvents(body: string): EventRow[] {
+export function parseEvents(body: string, showObject = false): EventRow[] {
   const items = (JSON.parse(body) as { items?: EventObject[] }).items ?? [];
   return items
-    .map((e): EventRow => ({ type: e.type ?? 'Normal', reason: e.reason ?? '', message: e.message ?? '', count: e.count ?? 1, at: e.lastTimestamp ?? e.eventTime ?? e.metadata?.creationTimestamp }))
+    .map((e): EventRow => ({ type: e.type ?? 'Normal', reason: e.reason ?? '', message: eventMessage(e, showObject), count: e.count ?? 1, at: e.lastTimestamp ?? e.eventTime ?? e.metadata?.creationTimestamp }))
     .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
     .slice(0, EVENT_LIMIT);
+}
+
+/** The warnings of a whole namespace, each naming the object it is about: a Moot's pods fail there (ImagePullBackOff), not on the Moot. */
+export async function readWarnings(client: KubeTransport, namespace: string): Promise<EventRow[]> {
+  const path = `/api/v1/namespaces/${checkName('namespace', namespace)}/events?fieldSelector=${encodeURIComponent('type=Warning')}`;
+  return parseEvents(await client.request('GET', path), true);
+}
+
+/** Events merged, newest first, at most EVENT_LIMIT. */
+export function mergeEvents(...lists: EventRow[][]): EventRow[] {
+  return lists.flat().sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')).slice(0, EVENT_LIMIT);
 }
 
 /** The recent events of an object. */
@@ -54,7 +74,9 @@ export async function readEvents(client: KubeTransport, target: EventTarget): Pr
 }
 
 /** The Events section of an Overview or Runtime tab. */
-export function renderEvents(events: EventRow[]): string {
+export function renderEvents(events: EventRow[], conditions: CrewCondition[] = []): string {
+  const failing = conditions.find((c) => c.status !== 'True' && c.message);
+  if (events.length === 0 && failing) return section('Events', note(`No events were recorded. The ${failing.type} condition says: ${failing.message}`));
   const rows = events.map((e) => [badge(e.type, e.type === 'Warning' ? 'warn' : 'plain', 'Normal events record what happened; Warning events record a problem.'), escape(e.reason), escape(e.message), escape(e.count), escape(moment(e.at) ?? '')]);
   return section('Events', table(['Type', 'Reason', 'Message', 'Count', 'Last seen'], rows, 'No recent events.'));
 }

@@ -32,7 +32,7 @@ import { renderCrewPage } from './crewPage';
 import { tabBody, type TabReads } from './crewTabs';
 import { mootIdentity } from '../identity/mootIdentity';
 import { listMoots, readMootByName, type MootSummary } from '../k8s/moot';
-import { readEvents, type EventRow } from './describe';
+import { mergeEvents, readEvents, readWarnings, type EventRow } from './describe';
 import { MOOT_TABS, mootLiveBody, mootLiveObjects, mootRuntimeBody, renderMootPage, type MootView } from './mootPage';
 import { gatherVitals, parseHelmStatus, type CrewTarget, type CrewVitals, type VitalsDeps } from './crewVitals';
 import { renderFitnessPage, type FitnessView } from './fitnessPage';
@@ -181,7 +181,7 @@ export class Dashboards implements vscode.Disposable {
   private memoryPage(crew: CrewSummary, scope: MemoryScope, mootName?: string): PagePanel {
     const key = scope === 'moot' ? `memory:moot:${crew.namespace}` : `memory:${crew.namespace}/${crew.name}`;
     const ask = (spec: FormSpec) => askForm(this.parts.extensionUri, `form:${key}`, spec);
-    return PagePanel.show(this.parts.extensionUri, key, new MemoryDashboard(crew, undefined, scope, { mootName, askForm: ask }));
+    return PagePanel.show(this.parts.extensionUri, key, new MemoryDashboard(crew, undefined, scope, { mootName, askForm: ask, entry: () => this.parts.sources.known.find((e) => e.crewName === crew.name) }));
   }
 
   /** The memory page of a Moot: what its crews share. Nothing opens for a Moot with no crew. */
@@ -230,6 +230,12 @@ export class Dashboards implements vscode.Disposable {
 
   /** Where a crew dashboard reads from. */
   /** The target with the source as the last load of the Crew Sources view holds it, so a page opened before a rename shows the new names. */
+  /** The entry the sources hold now for the same folder: a rename gives it another display name. */
+  freshEntry(entry?: SourceEntry): SourceEntry | undefined {
+    const root = entry?.source.root;
+    return root === undefined ? entry : (this.parts.sources.known.find((e) => e.source.root === root) ?? entry);
+  }
+
   freshTarget(target: CrewTarget): CrewTarget {
     const root = target.entry?.source.root;
     const entry = root === undefined ? undefined : this.parts.sources.known.find((e) => e.source.root === root);
@@ -545,7 +551,8 @@ class MootDashboard implements PageModel {
 
   refreshMs(): number {
     const v = this.view;
-    return v && !v.error && !v.summary?.ready ? REFRESH.starting : REFRESH.crew;
+    const deleting = v?.object?.metadata?.deletionTimestamp !== undefined;
+    return v && !v.error && (deleting || !v.summary?.ready) ? REFRESH.starting : REFRESH.crew;
   }
 
   private get node(): { kind: 'namespace'; group: { namespace: string; crews: CrewSummary[]; moot?: MootSummary } } | undefined {
@@ -635,7 +642,8 @@ class CrewsOverview implements PageModel {
 export async function mootEvents(client: KubeTransport, name: string, namespace?: string): Promise<{ events: EventRow[]; eventsNote?: string }> {
   if (!namespace) return { events: [] };
   try {
-    return { events: await readEvents(client, { kind: 'Moot', name, namespace }) };
+    const [own, pods] = await Promise.all([readEvents(client, { kind: 'Moot', name, namespace }), readWarnings(client, namespace).catch((): EventRow[] => [])]);
+    return { events: mergeEvents(own, pods) };
   } catch (err) {
     if (err instanceof KubeError && err.status === 403) return { events: [], eventsNote: 'No permission to read events.' };
     return { events: [], eventsNote: 'Cannot read events: ' + errorText(err) };
@@ -652,7 +660,7 @@ class FitnessDashboard implements PageModel {
   private view?: FitnessView;
 
   constructor(
-    private readonly at: { entry?: SourceEntry; deployment: Deployment },
+    private at: { entry?: SourceEntry; deployment: Deployment },
     private readonly dashboards: Dashboards,
     private selectedName?: string,
   ) {}
@@ -667,6 +675,8 @@ class FitnessDashboard implements PageModel {
   }
 
   async render(): Promise<string> {
+    // A rename changes the source's display name; the page names the crew by the source as it is now.
+    this.at = { ...this.at, entry: this.dashboards.freshEntry(this.at.entry) };
     this.view = await this.dashboards.fitnessView(this.at, this.selectedName);
     return renderFitnessPage(this.view);
   }

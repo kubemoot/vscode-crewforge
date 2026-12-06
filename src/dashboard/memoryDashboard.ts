@@ -1,3 +1,4 @@
+import type { SourceEntry } from '../source/service';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -9,7 +10,7 @@ import { TOKEN_SECONDS } from '../discussion/gateway';
 import { exportSummary, factName, factOf, mayChange, protocolProblem, unchangeable, type FactFilter } from '../memory/inspect';
 import { parseExport, type MemoryFact, type ParsedExport } from '../memory/ompi';
 import { FACT_NAME, MemoryError, parseImportReport, type ImportCounts, type MemoryChange, type MemoryRead, type MemoryScope } from '../memory/relay';
-import type { FormAnswers, FormSpec } from '../create/formPage';
+import type { FormAnswers, FormApply, FormSpec } from '../create/formPage';
 import { confirmModal } from '../views/confirm';
 import { redact } from '../redact';
 import { showError } from '../views/notify';
@@ -33,6 +34,8 @@ export interface MemoryPageDeps {
   /** The Moot's name, for the Moot's own memory and for the words of confirmations. */
   mootName?: string;
   askForm?: (spec: FormSpec) => Promise<FormAnswers | undefined>;
+  /** The crew's source now, whose display name a rename changes; read each time the page names the crew. */
+  entry?: () => SourceEntry | undefined;
 }
 
 /**
@@ -68,7 +71,7 @@ export class MemoryDashboard implements PageModel {
 
   /** What the memory belongs to, as the person names it: the crew's display name, or the Moot's name. */
   private name(): string {
-    return this.scope === 'moot' ? `${this.mootLabel()} Moot` : crewTitle({ crew: this.crew });
+    return this.scope === 'moot' ? `${this.mootLabel()} Moot` : crewTitle({ entry: this.deps.entry?.(), crew: this.crew });
   }
 
   /** The owner of the memory in a sentence. */
@@ -81,7 +84,7 @@ export class MemoryDashboard implements PageModel {
   }
 
   title(): string {
-    return `${this.view.title} memory`;
+    return `${this.name()} memory`;
   }
 
   /** True when the connection now is not the one the memory was read through: read-only was decided for the other cluster and is decided again. */
@@ -197,17 +200,21 @@ export class MemoryDashboard implements PageModel {
     const fact = this.fact(arg);
     const ask = this.deps.askForm;
     if (!fact || !ask || this.readOnly || unchangeable(fact)) return;
-    const answers = await ask({
+    // The confirmation is asked while the form is open: Cancel there leaves the form, and the text typed, as it was.
+    const apply: FormApply = async (a) => {
+      const text = withoutTrailingNewlines(String(a.text));
+      if (!(await confirmModal(`Change the fact ${factName(fact)} of ${this.owner()}?`, 'Change', 'The old text is replaced; this cannot be undone.'))) return 'Nothing was changed. Press Save to change the fact, or close this tab.';
+      const done = await this.change({ kind: 'put', mode: 'edit', topic: fact.topic, key: fact.key, text }, `Changed the fact ${factName(fact)} of ${this.owner()}.`);
+      return done ? undefined : 'The change was not made; the message shown says why. Your text is still here.';
+    };
+    await ask({
       title: `Edit ${factName(fact)}`,
       intro: `The text of this fact in the memory of ${this.owner()}. Agents read and trust it, and a value that holds a credential is refused.`,
       submit: 'Save',
       fields: [{ key: 'text', type: 'area', label: 'Text', value: fact.value }],
       validate: (a) => editProblem(String(a.text), fact.value),
+      apply,
     });
-    if (!answers) return;
-    const text = withoutTrailingNewlines(String(answers.text));
-    if (!(await confirmModal(`Change the fact ${factName(fact)} of ${this.owner()}?`, 'Change', 'The old text is replaced; this cannot be undone.'))) return;
-    await this.change({ kind: 'put', mode: 'edit', topic: fact.topic, key: fact.key, text }, `Changed the fact ${factName(fact)} of ${this.owner()}.`);
   }
 
   private async deleteFact(arg?: string): Promise<void> {
@@ -285,7 +292,7 @@ export class MemoryDashboard implements PageModel {
       void showError(new Error(loaded));
       return;
     }
-    const detail = `${exportSummary(loaded.parsed)}. open memory interchange format version ${loaded.parsed.manifest.protocolVersion}.\n\nA fact the memory holds under the same topic and key is merged or replaced; nothing else is deleted.`;
+    const detail = `${exportSummary(loaded.parsed)}. Memory export version ${loaded.parsed.manifest.protocolVersion}.\n\nA fact the memory holds under the same topic and key is merged or replaced; nothing else is deleted.`;
     if (await confirmModal(`Import ${path.basename(file)} into ${this.owner()}?`, 'Import', detail)) await this.sendImport(loaded.zip);
   }
 
@@ -384,7 +391,7 @@ export function readExport(file: string): { zip: Buffer; parsed: ParsedExport } 
   try {
     parsed = parseExport(zip);
   } catch (err) {
-    return `${name} is not a memory export in the open memory interchange format: ${errorText(err)}`;
+    return `${name} is not a memory export: ${errorText(err)}`;
   }
   const problem = protocolProblem(parsed.manifest.protocolVersion);
   return problem ? `${name}: ${problem}` : { zip, parsed };

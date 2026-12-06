@@ -978,7 +978,7 @@
         },
         {
           "command": "crewforge.followRollout",
-          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^crew-flux(-running)?$/",
           "group": "1_actions@3"
         },
         {

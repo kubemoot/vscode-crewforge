@@ -27,6 +27,10 @@ export interface JudgeScore {
   score: number;
   /** The judge's rationale on one line, up to 200 characters. */
   reason?: string;
+  /** How many answers were scored, how many were gated to 0 without a judge call, and how many the judge flagged as fabricated. */
+  answers?: number;
+  gated?: number;
+  fabrications?: number;
 }
 
 /** Where the deferred judge stands for a suite run: the suite's status.judge. */
@@ -40,6 +44,8 @@ export interface SuiteJudge {
   zeros: number;
   completedAt?: string;
   scores: JudgeScore[];
+  /** Scenarios the judge could not score, each with why. */
+  unjudged?: { scenario: string; reason?: string }[];
 }
 
 /** One scenario's finished iterations: an entry of a suite's status.scenarios. */
@@ -209,7 +215,8 @@ export function judgeOf(raw: unknown): SuiteJudge | undefined {
     mean: optionalNumber(raw.mean),
     zeros: count(raw.zeros),
     completedAt: optionalText(raw.completedAt),
-    scores: scores.map((s) => ({ scenario: s.scenario as string, score: count(s.score), reason: optionalText(s.reason) })),
+    scores: scores.map((s) => ({ scenario: s.scenario as string, score: count(s.score), reason: optionalText(s.reason), answers: optionalNumber(s.answers), gated: optionalNumber(s.gated), fabrications: optionalNumber(s.fabrications) })),
+    unjudged: (Array.isArray(raw.unjudged) ? raw.unjudged.filter(isObject).filter((u) => typeof u.scenario === 'string') : []).map((u) => ({ scenario: u.scenario as string, reason: optionalText(u.reason) })),
   };
 }
 
@@ -367,6 +374,7 @@ export function runSummary(run: FitnessRun): string {
   if (run.kind === 'CrewFitnessSuite' && run.passed !== undefined) {
     return `${run.phase || 'Pending'} · ${gateCounts(run)}`;
   }
+  if (isRunning(run) && run.iterationsTotal) return `${run.phase || 'Running'} · ${run.iterationsCompleted ?? 0} of ${run.iterationsTotal} iterations`;
   if (run.assertions.length) {
     const passed = run.assertions.filter((a) => a.passed).length;
     return `${run.phase} · ${passed}/${run.assertions.length} assertions`;

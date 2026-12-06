@@ -15,6 +15,7 @@ import { reportErrors } from './reportErrors';
 import { shownText } from './shown';
 import { Keeper, observeSize, openKeys, ScrollPlace, type Scroller } from './keptState';
 import { identityLine } from '../identity/line';
+import { NO_TOKEN_NOTE } from '../identity/docs';
 
 interface VsCodeApi {
   postMessage(message: WebviewMessage): void;
@@ -80,6 +81,7 @@ const els = {
   send: $<HTMLButtonElement>('send'),
   note: $<HTMLParagraphElement>('note'),
   signIn: $<HTMLDivElement>('signin'),
+  noId: $<HTMLDivElement>('noid'),
   identity: $<HTMLParagraphElement>('identity-line'),
   signInHelp: $<HTMLButtonElement>('signin-help'),
   menu: $<HTMLDetailsElement>('menu'),
@@ -122,6 +124,8 @@ els.input.addEventListener('input', () => {
   renderSend();
 });
 $('signin-btn').addEventListener('click', () => vscode.postMessage({ type: 'signIn' }));
+$('noid-setting').addEventListener('click', () => vscode.postMessage({ type: 'openTokenSetting' }));
+$('noid-docs').addEventListener('click', () => vscode.postMessage({ type: 'openIdentityDocs' }));
 $('toggle').addEventListener('click', () => els.sidebar.classList.toggle('hidden'));
 $('new').addEventListener('click', () => vscode.postMessage({ type: 'new' }));
 els.copy.addEventListener('click', () => vscode.postMessage({ type: 'copy' }));
@@ -203,7 +207,7 @@ function submit(fromButton: boolean): void {
 /** What the input offers now: Stop while a turn runs, Send once there is text and the crew can take it, and why not when it cannot. */
 function inputState(): { stop: boolean; canSend: boolean; note?: string } {
   if (state?.view.busy) return { stop: true, canSend: false, note: 'The crew is answering' };
-  const signIn = signInNote();
+  const signIn = signInNote() ?? noTokenNote();
   if (signIn) return { stop: false, canSend: false, note: signIn };
   const availability = state?.availability;
   if (availability && availability.state !== 'ready') return { stop: false, canSend: false, note: availability.reason };
@@ -215,6 +219,12 @@ function inputState(): { stop: boolean; canSend: boolean; note?: string } {
 function signInNote(): string | undefined {
   const identity = state?.identity;
   return identity?.mode === 'oidc' && !identity.signedIn ? 'This crew checks who is asking. Sign in to ask it.' : undefined;
+}
+
+/** Says what is needed when the kubeconfig has no token and the Moot has no sign-in: once, here, with the actions below it. */
+function noTokenNote(): string | undefined {
+  const identity = state?.identity;
+  return identity?.mode === 'kubernetes' && identity.noToken ? NO_TOKEN_NOTE : undefined;
 }
 
 /** Says so when the page stopped listening for new activity, which the crew's conversations would otherwise show by themselves. */
@@ -252,6 +262,7 @@ function renderSend(): void {
   els.send.setAttribute('aria-label', sendTip.label);
   els.send.classList.toggle('stop', input.stop);
   els.signIn.hidden = signInNote() === undefined;
+  els.noId.hidden = noTokenNote() === undefined;
   renderIdentity();
   const identity = state?.identity;
   if (identity?.mode === 'oidc') els.signInHelp.title = `${iconTip(CHAT.signInHelp)}. Provider: ${identity.issuerURL}`;

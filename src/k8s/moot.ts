@@ -4,8 +4,8 @@ import { KubeError, type KubeTransport } from './request';
 
 /** The parts of a Moot CrewForge reads: where its door is, how it signs people in, and how it stands. */
 export interface MootObject {
-  metadata?: { name?: string; namespace?: string; creationTimestamp?: string; deletionTimestamp?: string; generation?: number; labels?: Record<string, string> };
-  spec?: { namespacePattern?: string; door?: { access?: { oidc?: Record<string, unknown> } } };
+  metadata?: { name?: string; namespace?: string; creationTimestamp?: string; deletionTimestamp?: string; generation?: number; labels?: Record<string, string>; managedFields?: { manager?: string }[] };
+  spec?: { namespacePattern?: string; door?: { hashKeySecretRef?: { name?: string; key?: string }; access?: { oidc?: Record<string, unknown>; allowAnonymous?: boolean } } };
   status?: { namespace?: string; doorAddress?: string; observedGeneration?: number; conditions?: MootCondition[]; crews?: { name?: string; lifetime?: string }[] };
 }
 
@@ -221,11 +221,27 @@ export async function mootsServed(api: KubeTransport): Promise<boolean> {
   }
 }
 
-/** The names of the Opaque Secrets the account may list, across the cluster, sorted; only the names are kept. None when the account may not list them. */
-export async function secretNames(client: KubeTransport): Promise<string[]> {
+/** Where a Moot came from, by who applied it: Flux (git), CrewForge, or unknown. */
+export function originOf(moot: Pick<MootObject, 'metadata'>): 'git' | 'crewforge' | undefined {
+  const managers = (moot.metadata?.managedFields ?? []).map((m) => m.manager ?? '');
+  if (managers.some((m) => m === 'kustomize-controller' || m === 'helm-controller')) return 'git';
+  return managers.includes('crewforge') ? 'crewforge' : undefined;
+}
+
+/** The key a hash key Secret holds when the Moot names none (the CRD's default). */
+export const HASH_KEY = 'hash-key';
+
+/**
+ * The names of the Secrets that can be the Moot's hash key: Opaque Secrets in the Moot's own space (the CRD reads the
+ * Secret from the namespace the Moot owns) that hold the key. Only the names are kept; no other namespace is read.
+ * None when the Moot has no space yet or the account may not list its Secrets.
+ */
+export async function hashKeySecrets(client: KubeTransport, space: string | undefined, key = HASH_KEY): Promise<string[]> {
+  if (!space) return [];
   try {
-    const body = JSON.parse(await client.request('GET', '/api/v1/secrets?fieldSelector=type%3DOpaque&limit=500')) as { items?: { metadata?: { name?: string } }[] };
-    return [...new Set((body.items ?? []).map((i) => i.metadata?.name).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b));
+    const body = JSON.parse(await client.request('GET', `/api/v1/namespaces/${encodeURIComponent(space)}/secrets?fieldSelector=type%3DOpaque&limit=500`)) as { items?: { metadata?: { name?: string }; data?: Record<string, unknown> }[] };
+    const names = (body.items ?? []).filter((i) => i.data !== undefined && key in i.data).map((i) => i.metadata?.name);
+    return [...new Set(names.filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b));
   } catch {
     return [];
   }

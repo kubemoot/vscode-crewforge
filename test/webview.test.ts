@@ -128,6 +128,21 @@ describe('the chat page of a crew that signs people in', () => {
     expect(sent.at(-1)).toEqual({ type: 'signIn' });
   });
 
+  it('says once what a certificate kubeconfig needs, with Open Settings and the titled doc link, and blocks sending', () => {
+    identity = { mode: 'kubernetes', user: 'admin', noToken: true };
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('noid').hidden).toBe(false);
+    expect($('note').textContent).toContain('signs in with a certificate');
+    expect($('send').hidden).toBe(true);
+    expect($('noid-docs').textContent).toBe('Read: Who is asking');
+    $('noid-setting').click();
+    $('noid-docs').click();
+    expect(sent.slice(-2)).toEqual([{ type: 'openTokenSetting' }, { type: 'openIdentityDocs' }]);
+    identity = { mode: 'kubernetes', user: 'admin' };
+    post(newConversation('ctx', 'team-a', 'lab-ops'));
+    expect($('noid').hidden).toBe(true);
+  });
+
   it('lets the person ask once signed in, and shows no bar for a crew that takes Kubernetes tokens', () => {
     identity = { ...signedOut, signedIn: true } as StateMessage['identity'];
     post(newConversation('ctx', 'team-a', 'lab-ops'));

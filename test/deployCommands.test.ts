@@ -232,7 +232,7 @@ describe('applyResource and removeDeployment', () => {
     recorded.warningAnswers.push('Remove', undefined);
     await commands().removeDeployment(deploymentNode('helm', { release: 'rel' }));
     expect(tools('helm')[0].args.slice(2, 4)).toEqual(['uninstall', 'rel']);
-    expect(recorded.warnings[0]).toContain('team-a stays, since no Moot owns it');
+    expect(recorded.warnings[0]).toContain('the Moot and its space stay');
     await commands().removeDeployment(deploymentNode('bundle', { linked: false }));
     expect(recorded.warnings[1]).toContain('does not name this source');
     expect(tools('kubectl')).toHaveLength(0);
@@ -241,21 +241,12 @@ describe('applyResource and removeDeployment', () => {
     await commands().removeDeployment({ kind: 'message', text: 'x' });
   });
 
-  it('says the namespace is deleted only when a Moot owns it, by its managed-by and moot labels', async () => {
-    recorded.warningAnswers.push(undefined, undefined, undefined, undefined);
-    cluster.namespaces.add('team-a');
-    cluster.namespaceLabels.set('team-a', { 'app.kubernetes.io/managed-by': 'kubemoot', 'kubemoot.ai/moot': 'team-a' });
+  it('says it removes the crew objects in the Moot, and that the Moot and its space stay', async () => {
+    recorded.warningAnswers.push(undefined);
     await commands().removeDeployment(deploymentNode('helm'));
-    expect(recorded.warnings[0]).toContain('a Moot owns team-a, so the operator deletes team-a and everything in it too');
-    cluster.namespaceLabels.set('team-a', { 'app.kubernetes.io/managed-by': 'kubemoot' });
-    await commands().removeDeployment(deploymentNode('helm'));
-    expect(recorded.warnings[1]).toContain('team-a stays, since no Moot owns it');
-    cluster.namespaceLabels.set('team-a', { 'kubemoot.ai/moot': 'team-a' });
-    await commands().removeDeployment(deploymentNode('helm'));
-    expect(recorded.warnings[2]).toContain('stays');
-    cluster.namespaces.delete('team-a');
-    await commands().removeDeployment(deploymentNode('helm'));
-    expect(recorded.warnings[3]).toContain('stays');
+    expect(recorded.warnings[0]).toContain('from the Moot team-a?');
+    expect(recorded.warnings[0]).toContain("removes the crew's objects in team-a, its fitness suites and runs with them, and nothing else: the Moot and its space stay");
+    expect(recorded.warnings[0]).not.toContain('deletes team-a');
   });
 });
 
@@ -272,7 +263,7 @@ describe('removeUnsourced', () => {
     recorded.warningAnswers.push('Remove');
     await commands().removeUnsourced(live('helm', { release: 'lab' }), []);
     expect(recorded.warnings[0]).toBe(
-      "Remove the crew demo from team-a? CrewForge runs helm uninstall lab, which deletes what the release installed. Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them; team-a stays, since no Moot owns it.",
+      "Remove the crew demo from the Moot team-a? CrewForge runs helm uninstall lab, which deletes what the release installed. Its agents stop, and the Kubemoot operator's finalizers clean up what it made for them. This removes the crew's objects in team-a, its fitness suites and runs with them, and nothing else: the Moot and its space stay.",
     );
     expect(tools('helm')[0].args.slice(2)).toEqual(['uninstall', 'lab', '--namespace', 'team-a']);
     expect(changes).toBe(1);
@@ -296,7 +287,7 @@ describe('removeUnsourced', () => {
     recorded.warningAnswers.push(undefined);
     await commands().removeUnsourced(live('bundle'), [obj('Crew', 'demo', 'team-a')]);
     await commands().removeUnsourced(live('flux'), []);
-    expect(cluster.calls.filter((c) => c.method !== 'GET' || !c.path.startsWith('/api/v1/namespaces/team-a'))).toEqual([]);
+    expect(cluster.calls.filter((c) => c.method !== 'GET')).toEqual([]);
     expect(recorded.info[0]).toContain('Flux manages demo');
   });
 });

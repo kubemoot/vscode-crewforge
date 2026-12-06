@@ -200,7 +200,11 @@ describe('fitness in the tree and commands', () => {
     expect(started).toBe(1);
     const empty = new SourceService({ ...deps(), exec: async (cmd) => ({ code: cmd === 'git' ? 128 : 0, stdout: cmd === 'git' ? '' : 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n', stderr: '' }) });
     await commands(empty).runFitness(fitnessNode);
-    expect(recorded.info.at(-1)).toContain('has no CrewFitness');
+    expect(recorded.info.at(-1)).toContain('has no fitness scenario to run yet');
+    expect(recorded.executed.some((e) => e.id === 'crewforge.addScenario')).toBe(false);
+    recorded.infoAnswers.push('Add a scenario');
+    await commands(empty).runFitness(fitnessNode);
+    expect(recorded.executed.at(-1)).toMatchObject({ id: 'crewforge.addScenario', args: [fitnessNode] });
     recorded.quickPicks.push(undefined);
     await commands().runFitness(fitnessNode);
     await commands().runFitness({ kind: 'message', text: 'x' });
@@ -244,8 +248,13 @@ describe('suite results from status', () => {
         { scenario: 'a', score: 80, reason: 'ok' },
         { scenario: 'b', score: 0, reason: undefined },
       ],
+      unjudged: [],
     });
     expect(judgeOf({ phase: 'Complete', judged: 2, total: 2, mean: 0, zeros: 2, completedAt: '2026-10-02T10:00:00Z', scores: 'nope' })).toMatchObject({ mean: 0, zeros: 2, completedAt: '2026-10-02T10:00:00Z', scores: [] });
+    expect(judgeOf({ phase: 'Complete', scores: [{ scenario: 'a', score: 50, answers: 3, gated: 1, fabrications: 2 }], unjudged: [{ scenario: 'big', reason: 'too long' }, { scenario: 'bare' }, { reason: 'no name' }] })).toMatchObject({
+      scores: [{ answers: 3, gated: 1, fabrications: 2 }],
+      unjudged: [{ scenario: 'big', reason: 'too long' }, { scenario: 'bare', reason: undefined }],
+    });
     expect(judgeOf({ phase: 'Judging', judged: Number.NaN, mean: '7', completedAt: '' })).toMatchObject({ judged: 0, mean: undefined, completedAt: undefined });
   });
 

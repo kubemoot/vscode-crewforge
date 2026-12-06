@@ -1,3 +1,5 @@
+import { IDENTITY_DOCS, IDENTITY_DOCS_TITLE } from '../identity/docs';
+import { TOKEN_SETTING } from '../memory/serviceAccounts';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as vscode from 'vscode';
@@ -69,6 +71,19 @@ export class ChatPanel {
   }
 
   /** The open chat with a crew in a context, if there is one. */
+  /** After a rename: every open Ask tab takes the name `titleFor` gives its crew, in its tab and its page. */
+  static retitleAll(titleFor: (crew: CrewSummary) => string): void {
+    for (const p of ChatPanel.panels.values()) p.retitle(titleFor(p.crew));
+  }
+
+  private shownTitle?: string;
+
+  private retitle(title: string): void {
+    this.shownTitle = title;
+    this.panel.title = `Ask ${title}`;
+    void this.post(this.session.view);
+  }
+
   static find(context: string, crew: Pick<CrewSummary, 'namespace' | 'name'>): ChatPanel | undefined {
     return ChatPanel.panels.get(panelKey(context, crew));
   }
@@ -226,6 +241,8 @@ export class ChatPanel {
   private readonly handlers: { [K in WebviewMessage['type']]: (m: Extract<WebviewMessage, { type: K }>) => unknown } = {
     ready: () => this.onReady(),
     signIn: () => this.signIn(),
+    openTokenSetting: () => vscode.commands.executeCommand('workbench.action.openSettings', TOKEN_SETTING),
+    openIdentityDocs: () => vscode.env.openExternal(vscode.Uri.parse(IDENTITY_DOCS)),
     shown: (m) => {
       this.shownText = messageText(m.text);
     },
@@ -606,7 +623,7 @@ export class ChatPanel {
     const message: HostMessage = {
       type: 'state',
       view: this.session.view,
-      crewTitle: titleOf(this.crew),
+      crewTitle: this.shownTitle ?? titleOf(this.crew),
       history: this.history,
       scope: this.scope,
       about: crewAbout(this.crew),
@@ -648,7 +665,7 @@ export class ChatPanel {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${status}">
 <link rel="stylesheet" href="${style}">
-<title>Ask ${escapeHtml(titleOf(this.crew))}</title>
+<title>Ask ${escapeHtml(this.shownTitle ?? titleOf(this.crew))}</title>
 </head>
 <body>
 <div class="chat-layout">
@@ -681,6 +698,7 @@ export class ChatPanel {
     <div class="messages" id="messages"></div>
     <p class="identity-line" id="identity-line" role="status" hidden></p>
     <div class="sign-in-bar" id="signin" hidden><button type="button" class="primary" id="signin-btn"${iconAttrs(CHAT.signIn)}>Sign in</button><button type="button" class="help-btn" id="signin-help"${iconAttrs(CHAT.signInHelp)}>i</button></div>
+    <div class="sign-in-bar" id="noid" hidden><button type="button" class="primary" id="noid-setting"${iconAttrs(CHAT.openTokenSetting)}>Open Settings</button><button type="button" class="link-btn" id="noid-docs"${iconAttrs(CHAT.openIdentityDocs)}>${IDENTITY_DOCS_TITLE}</button></div>
     <p class="input-note" id="note" role="status" hidden></p>
     <form class="input-area" id="form">
       <textarea id="input" rows="1" placeholder="Ask the crew a question..."${tipAttrs(CHAT_TEXT.input)}${htmlAttribute('aria-label', CHAT.question.label)}></textarea>

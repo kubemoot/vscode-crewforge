@@ -5,6 +5,7 @@ import { crewPath } from '../k8s/paths';
 import { KubeError, type KubeTransport } from '../k8s/request';
 import { ANNOTATIONS, type Channel, type Deployment } from '../source/deployments';
 import type { SourceIdentity } from '../source/identity';
+import { listRuns } from '../fitness/fitness';
 import { discoverKinds, objectPath } from '../source/live';
 import { crewOf, isKubemoot, objectKey, type Manifest } from '../source/manifests';
 import { render, type Exec, type ExecResult, type RenderDeps } from '../source/render';
@@ -106,6 +107,21 @@ export class Deployer {
       const kind = kinds.get(m.kind);
       if (!kind) throw new Error(`The cluster does not serve ${m.kind}.`);
       lines.push(await this.deleteOne(objectPath(kind, namespace, m.metadata.name), objectKey(m)));
+    }
+    return lines.join('\n');
+  }
+
+  /**
+   * Deletes the crew's fitness suites and runs in the Moot: they are the crew's own objects and name it, and the tree
+   * stops showing them once the crew goes, so they would stay in the namespace unseen. Nothing when the cluster has none.
+   */
+  async removeFitness(deployment: Pick<Deployment, 'namespace' | 'crew'>): Promise<string> {
+    const kinds = await discoverKinds(this.client);
+    const runs = await listRuns(this.client, kinds, deployment.namespace, deployment.crew.name);
+    const lines: string[] = [];
+    for (const run of runs) {
+      const kind = kinds.get(run.kind);
+      if (kind) lines.push(await this.deleteOne(objectPath(kind, deployment.namespace, run.name), `${run.kind}/${run.name}`));
     }
     return lines.join('\n');
   }
