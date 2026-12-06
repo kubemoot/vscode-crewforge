@@ -58,12 +58,12 @@ export function mootProblem(text: string): { problem: string } | { moot: Manifes
 /** An issuer URL a door can be signed in at: https, with a host, no credentials. */
 export function issuerProblem(value: string): string | undefined {
   const v = value.trim();
-  if (!v) return 'Enter the issuer URL, with its scheme and host.';
-  if (/[\n\r]/.test(v)) return 'The issuer URL is one line.';
+  if (!v) return 'Enter the sign-in address, with its scheme and host.';
+  if (/[\n\r]/.test(v)) return 'The sign-in address is one line.';
   try {
     const url = new URL(v);
-    if (url.protocol !== 'https:') return 'The issuer URL uses https.';
-    if (url.username || url.password) return 'The issuer URL carries no credentials.';
+    if (url.protocol !== 'https:') return 'The sign-in address uses https.';
+    if (url.username || url.password) return 'The sign-in address carries no credentials.';
     return undefined;
   } catch {
     return 'Enter a full URL, with its scheme and host.';
@@ -73,8 +73,8 @@ export function issuerProblem(value: string): string | undefined {
 /** An audience: the client id the door's tokens are issued for; one line, no spaces. */
 export function audienceProblem(value: string): string | undefined {
   const v = value.trim();
-  if (!v) return 'Enter the audience, the client id the door checks tokens for.';
-  return /\s/.test(v) ? 'The audience has no spaces.' : undefined;
+  if (!v) return 'Enter the sign-in client id, the one the door checks tokens for.';
+  return /\s/.test(v) ? 'The sign-in client id has no spaces.' : undefined;
 }
 
 /** What the Edit Moot form holds: the three things a person sets on a Moot. */
@@ -82,30 +82,49 @@ export interface MootEdits {
   pattern: string;
   issuer: string;
   audience: string;
+  /** The Secret that holds the key the door hashes tokens with; the CRD requires one with a sign-in. */
+  hashKey: string;
 }
 
 type OidcSpec = { issuerURL?: unknown; audience?: unknown };
 
 /** The form's starting answers, from the Moot as the cluster holds it. */
 export function editsOf(moot: MootObject): MootEdits {
-  const spec = (moot.spec ?? {}) as { namespacePattern?: unknown; door?: { access?: { oidc?: OidcSpec } } };
+  const spec = (moot.spec ?? {}) as { namespacePattern?: unknown; door?: { hashKeySecretRef?: { name?: unknown }; access?: { oidc?: OidcSpec } } };
   const text = (v: unknown): string => (typeof v === 'string' ? v : '');
   const oidc = spec.door?.access?.oidc;
-  return { pattern: text(spec.namespacePattern), issuer: text(oidc?.issuerURL), audience: text(oidc?.audience) };
+  return { pattern: text(spec.namespacePattern), issuer: text(oidc?.issuerURL), audience: text(oidc?.audience), hashKey: text(spec.door?.hashKeySecretRef?.name) };
+}
+
+/** True when the Moot lets people ask without signing in. */
+export function allowsAnonymous(moot: MootObject): boolean {
+  const door = ((moot.spec ?? {}) as { door?: { access?: { allowAnonymous?: unknown } } }).door;
+  return door?.access?.allowAnonymous === true;
+}
+
+/** Sets a value in a record when it is not empty, else drops the key. */
+function setOrDrop(record: Record<string, unknown>, key: string, value: unknown): void {
+  if (value === undefined) delete record[key];
+  else record[key] = value;
+}
+
+/** The door with the form's sign-in applied: the sign-in, its secret, and the rest of the door kept. */
+function doorWith(spec: Record<string, unknown>, edits: MootEdits): Record<string, unknown> | undefined {
+  const door = { ...((spec.door ?? {}) as { access?: Record<string, unknown>; hashKeySecretRef?: object }) };
+  const access = { ...(door.access ?? {}) };
+  const issuer = edits.issuer.trim();
+  setOrDrop(access, 'oidc', issuer ? { ...((access.oidc ?? {}) as object), issuerURL: issuer, audience: edits.audience.trim() } : undefined);
+  const hashKey = edits.hashKey.trim();
+  const next: Record<string, unknown> = { ...door };
+  setOrDrop(next, 'hashKeySecretRef', hashKey ? { ...(door.hashKeySecretRef ?? {}), name: hashKey } : undefined);
+  setOrDrop(next, 'access', Object.keys(access).length > 0 ? access : undefined);
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 /** The Moot with the form's answers applied: blank clears the pattern or the sign-in; the rest of the spec (a private CA, for one) stays. */
 export function withEdits(moot: MootObject, name: string, edits: MootEdits): Manifest {
   const spec = { ...((moot.spec ?? {}) as Record<string, unknown>) };
-  const pattern = edits.pattern.trim();
-  if (pattern) spec.namespacePattern = pattern;
-  else delete spec.namespacePattern;
-  const door = { ...((spec.door ?? {}) as { access?: Record<string, unknown> }) };
-  const access = { ...(door.access ?? {}) };
-  const issuer = edits.issuer.trim();
-  if (issuer) access.oidc = { ...((access.oidc ?? {}) as object), issuerURL: issuer, audience: edits.audience.trim() };
-  else delete access.oidc;
-  if (Object.keys(access).length > 0) spec.door = { ...door, access };
-  else delete spec.door;
+  setOrDrop(spec, 'namespacePattern', edits.pattern.trim() || undefined);
+  setOrDrop(spec, 'door', doorWith(spec, edits));
   return { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, metadata: { name }, spec } as Manifest;
 }

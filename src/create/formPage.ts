@@ -7,9 +7,13 @@ import { textField } from './addCrewPage';
 export type FormField =
   | { key: string; type: 'text'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
   | { key: string; type: 'area'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
+  | { key: string; type: 'note'; label: string; value: string; reason: string; hint?: undefined; /** What the form answers for it; its value when not given. */ answer?: string; /** A command the note offers as a link. */ link?: { label: string; command: string } }
   | { key: string; type: 'select'; label: string; hint?: string; items: { value: string; label: string }[]; value?: string }
   | { key: string; type: 'pick'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; value?: string }
   | { key: string; type: 'many'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; values?: string[] };
+
+/** What Save does with the answers: a problem in plain words, or nothing when it worked. */
+export type FormApply = (answers: FormAnswers) => Promise<string | undefined>;
 
 /** What a form asks and says. */
 export interface FormSpec {
@@ -20,6 +24,8 @@ export interface FormSpec {
   /** The primary button's label. */
   submit: string;
   fields: FormField[];
+  /** What Save does with the answers, while the form stays open: a problem in plain words keeps the form open with the input intact and shows it inline; nothing means it worked and the form closes. */
+  apply?: FormApply;
   /** A problem that spans fields, checked after each field is; undefined when the answers are fine. */
   validate?: (answers: FormAnswers) => string | undefined;
 }
@@ -30,8 +36,13 @@ export type FormAnswers = Record<string, string | string[]>;
 /** What a field holds before the person touches it. */
 function initial(f: FormField): string | string[] {
   if (f.type === 'many') return [...(f.values ?? [])];
-  if (f.type === 'pick' || f.type === 'select') return f.value ?? f.items[0]?.value ?? '';
-  return f.value ?? '';
+  if (f.type === 'note') return f.answer ?? f.value;
+  return f.type === 'pick' || f.type === 'select' ? chosenOf(f) : (f.value ?? '');
+}
+
+/** The item a pick or a dropdown starts on: its value, else its first. */
+function chosenOf(f: Extract<FormField, { type: 'pick' | 'select' }>): string {
+  return f.value ?? f.items[0]?.value ?? '';
 }
 
 /**
@@ -42,6 +53,7 @@ function initial(f: FormField): string | string[] {
 export class FormPage implements PageModel {
   readonly answers: FormAnswers = {};
   private finished = false;
+  private busy = false;
   error?: string;
 
   constructor(
@@ -115,6 +127,10 @@ export class FormPage implements PageModel {
       const problem = value.trim() === '' ? undefined : this.problemOf(f);
       return textField(`f-${f.key}`, f.label, f.key, value, hint, problem, autofocus);
     }
+    if (f.type === 'note') {
+      const link = f.link ? `<p><button type="button" class="link" data-action="open" data-arg="${escape(f.link.command)}">${escape(f.link.label)}</button></p>` : '';
+      return `<div class="field"><label>${escape(f.label)}</label><p>${escape(f.value)}</p><p class="muted">${escape(f.reason)}</p>${link}</div>`;
+    }
     if (f.type === 'select') {
       const chosen = this.answers[f.key];
       const options = f.items.map((i) => `<option value="${escape(i.value)}"${i.value === chosen ? ' selected' : ''}>${escape(i.label)}</option>`).join('');
@@ -137,6 +153,10 @@ export class FormPage implements PageModel {
   readonly actions: PageModel['actions'] = {
     field: async (arg) => this.field(arg),
     submit: async () => this.submit(),
+    open: async (arg) => {
+      const offered = this.spec.fields.some((f) => f.type === 'note' && f.link?.command === arg);
+      if (offered && arg) await vscode.commands.executeCommand(arg);
+    },
     cancel: async () => {
       this.finish(undefined);
       await this.close();
@@ -161,6 +181,7 @@ export class FormPage implements PageModel {
 
   /** Takes a reported value into the answers when the field offers it: any text for a text field, a listed item for a pick or a tick. */
   private accept(spec: FormField, item: string | undefined, value: string): void {
+    if (spec.type === 'note') return;
     if (spec.type === 'text' || spec.type === 'area') this.answers[spec.key] = value;
     else if (spec.type === 'many') {
       if (spec.items.some((i) => i.value === item)) this.tick(spec.key, item, value === 'true');
@@ -177,7 +198,19 @@ export class FormPage implements PageModel {
       this.error = this.blocked;
       return;
     }
-    this.finish({ ...this.answers });
+    const answers = { ...this.answers };
+    if (this.spec.apply) {
+      if (this.busy) return;
+      this.busy = true;
+      this.error = undefined;
+      try {
+        this.error = await this.spec.apply(answers);
+      } finally {
+        this.busy = false;
+      }
+      if (this.error) return;
+    }
+    this.finish(answers);
     await this.close();
   }
 }

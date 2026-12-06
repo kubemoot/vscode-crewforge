@@ -33,7 +33,7 @@ describe('the one confirmation, asked after the Moot and the channel', () => {
     await confirmDeploy(connection(cluster), 'demo', 'moot-pilot', 'helm');
     await confirmDeploy(connection(cluster), 'demo', 'moot-pilot', 'bundle');
     expect(recorded.warnings).toEqual(['Deploy demo to pilot (lab) as a Helm chart', 'Deploy demo to pilot (lab) as plain manifests']);
-    expect(recorded.warningDetails[0]).toMatch(/^3 steps:\n1\. .*\n2\. install or upgrade the chart \(helm upgrade --install\)/);
+    expect(recorded.warningDetails[0]).toMatch(/^Step 3 of 3. This deploy takes 3 steps:\n1\. .*\n2\. install or upgrade the chart \(helm upgrade --install\)/);
     expect(recorded.warningDetails[1]).toContain('3 steps');
   });
 });

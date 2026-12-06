@@ -48,7 +48,7 @@ const SIGN_OUT = 'Sign Out of a Crew Identity Provider...';
 
 export const MOOT_ACTIONS: ObjectActions = {
   view: 'crewforge.crews',
-  rows: '^moot(-none)?(-empty)?$',
+  rows: '^moot(-none)?(-empty)?(-deleting)?$',
   actions: [
     { command: 'crewforge.askCrew', label: ASK, primary: true, enabledOn: '^moot(-none)?$', page: 'ask' },
     { command: 'crewforge.createCrewHere', label: 'Create Crew Here...', page: 'createCrew' },
@@ -124,9 +124,9 @@ export function enabledOn(action: ActionDef, context: string): boolean {
   return action.enabledOn === undefined || new RegExp(action.enabledOn).test(context);
 }
 
-/** The context value of a Moot: its Moot object (`-none` when the operator has not made it), and `-empty` when it has no crews. */
-export function mootContext(moot: boolean, crews: number): string {
-  return `moot${moot ? '' : '-none'}${crews > 0 ? '' : '-empty'}`;
+/** The context value of a Moot: its Moot object (`-none` when the operator has not made it), and `-empty` when it has no crews, and `-deleting` while the operator removes it. */
+export function mootContext(moot: boolean, crews: number, deleting = false): string {
+  return `moot${moot ? '' : '-none'}${crews > 0 ? '' : '-empty'}${deleting ? '-deleting' : ''}`;
 }
 
 /** The primary actions of a set: the page's buttons outside More, and the row's one inline icon. */

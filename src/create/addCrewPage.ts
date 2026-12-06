@@ -324,7 +324,7 @@ export class AddCrewPage implements PageModel {
       const found = sources.map((source): Found => ({ source, added: have.has(source.root) })).sort((a, b) => a.source.root.localeCompare(b.source.root));
       this.state.found = found;
       this.state.ticked = new Set(found.filter((f) => !f.added).map((f) => f.source.root));
-      this.state.info = found.length === 0 ? `No crew chart or bundle of manifests found in ${folder}.` : undefined;
+      this.state.info = found.length === 0 ? `No crews found in this folder (${folder}).` : undefined;
     });
   }
 

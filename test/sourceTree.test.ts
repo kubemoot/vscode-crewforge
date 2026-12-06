@@ -5,6 +5,7 @@ import { discoverKinds, liveObjects, objectPath } from '../src/source/live';
 import { objectKey } from '../src/source/manifests';
 import type { Exec } from '../src/source/render';
 import { SourceService, type SourceDeps } from '../src/source/service';
+import type { SourceEntry } from '../src/source/service';
 import { SourceTreeProvider, type SourceNode } from '../src/views/sourceTree';
 import { FakeCluster, obj } from './fakeCluster';
 import { recorded, resetFake } from './vscodeFake';
@@ -178,6 +179,16 @@ describe('SourceTreeProvider', () => {
     expect(String(resourceItems[0].tooltip).length).toBeLessThanOrEqual(100);
     expect(resourceItems[0].command).toMatchObject({ command: 'crewforge.showDrift' });
     expect(await tree.getChildren(resources[0])).toEqual([]);
+  });
+
+  it('gives the "Not deployed" line of two undeployed sources two different ids, so neither loses its children', async () => {
+    const tree = provider();
+    const [source] = await tree.getChildren();
+    const second: SourceNode = { kind: 'source', entry: { ...(source as { entry: SourceEntry }).entry, source: { ...(source as { entry: SourceEntry }).entry.source, root: '/other/crew' } } };
+    const [one] = await live(tree, source);
+    const [two] = await live(tree, second);
+    expect(tree.getTreeItem(one).label).toBe('Not deployed in lab');
+    expect(tree.getTreeItem(one).id).not.toBe(tree.getTreeItem(two).id);
   });
 
   it('says when a source is not deployed, cannot render, or the cluster cannot be read', async () => {

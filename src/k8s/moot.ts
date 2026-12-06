@@ -34,6 +34,11 @@ function inUse(moot: MootObject): boolean {
  * A 403 is thrown, so the caller can say "cannot tell" rather than "none".
  */
 export async function listMootObjects(api: KubeTransport): Promise<MootObject[]> {
+  return (await listAllMootObjects(api)).filter(inUse);
+}
+
+/** Every Moot the caller may view, those being deleted too: the views show those as Deleting until the operator has finished. */
+async function listAllMootObjects(api: KubeTransport): Promise<MootObject[]> {
   let body: string;
   try {
     body = await api.request('GET', MOOTS_PATH);
@@ -46,7 +51,7 @@ export async function listMootObjects(api: KubeTransport): Promise<MootObject[]>
       throw again;
     }
   }
-  return ((JSON.parse(body) as { items?: MootObject[] }).items ?? []).filter(inUse);
+  return (JSON.parse(body) as { items?: MootObject[] }).items ?? [];
 }
 
 /**
@@ -142,21 +147,23 @@ export interface MootSummary {
   ready: boolean;
   doorAddress?: string;
   created?: string;
+  /** The Moot has a deletion timestamp: the operator is removing it, its crews and its data. */
+  deleting?: boolean;
   conditions: MootCondition[];
   crews: number;
   /** Where people sign in at the door, when the Moot says. */
   issuer?: string;
 }
 
-/** Turns a MootList body into summaries sorted by name; a Moot being deleted is left out, and one the operator has not given a namespace yet is kept with an empty namespace (it is Starting). */
+/** Turns a MootList body into summaries sorted by name; a Moot being deleted is kept (it reads Deleting), and one the operator has not given a namespace yet is kept with an empty namespace (it is Starting). */
 export function parseMootList(body: string): MootSummary[] {
   return summariesOf((JSON.parse(body) as { items?: MootObject[] }).items ?? []);
 }
 
-/** The summaries of Moots read as objects, sorted by name; a Moot being deleted is left out. */
+/** The summaries of Moots read as objects, sorted by name; a Moot being deleted is kept and marked. */
 function summariesOf(items: MootObject[]): MootSummary[] {
   return items
-    .filter((m) => m.metadata?.name && inUse(m))
+    .filter((m) => m.metadata?.name)
     .map(summaryOf)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -182,7 +189,7 @@ function statusOf(m: MootObject): Pick<MootSummary, 'ready' | 'doorAddress' | 'c
 
 function summaryOf(m: MootObject): MootSummary {
   const issuer = issuerOf(m);
-  return { ...identityOf(m), ...statusOf(m), ...(issuer ? { issuer } : {}) };
+  return { ...identityOf(m), ...statusOf(m), ...(issuer ? { issuer } : {}), ...(inUse(m) ? {} : { deleting: true }) };
 }
 
 /**
@@ -191,12 +198,13 @@ function summaryOf(m: MootObject): MootSummary {
  * matter, and they report their own failures.
  */
 export async function listMoots(api: KubeTransport, namespaces: string[]): Promise<MootSummary[]> {
-  const all = summariesOf(await listMootObjects(api).catch((): MootObject[] => []));
+  const all = summariesOf(await listAllMootObjects(api).catch((): MootObject[] => []));
   return namespaces.length === 0 ? all : all.filter((m) => namespaces.includes(m.namespace));
 }
 
 /** How a Moot stands, in a word. */
 export function mootState(moot: MootSummary): string {
+  if (moot.deleting) return 'Deleting';
   if (moot.ready) return 'Ready';
   return moot.doorAddress ? 'Not ready' : 'Starting';
 }
@@ -210,5 +218,15 @@ export async function mootsServed(api: KubeTransport): Promise<boolean> {
     return (await discoverKinds(api)).has('Moot');
   } catch {
     return true;
+  }
+}
+
+/** The names of the Opaque Secrets the account may list, across the cluster, sorted; only the names are kept. None when the account may not list them. */
+export async function secretNames(client: KubeTransport): Promise<string[]> {
+  try {
+    const body = JSON.parse(await client.request('GET', '/api/v1/secrets?fieldSelector=type%3DOpaque&limit=500')) as { items?: { metadata?: { name?: string } }[] };
+    return [...new Set((body.items ?? []).map((i) => i.metadata?.name).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
   }
 }

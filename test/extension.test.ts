@@ -663,7 +663,7 @@ describe('defining a crew in the extension', () => {
     const [source] = await provider().getChildren();
     const sinks = (await provider().getChildren(source)).find((n) => n.kind === 'declSection' && n.section === 'notifications')!;
     const adding = run('crewforge.addNotificationSink', sinks);
-    const form = 'form:Add NotificationSink';
+    const form = 'form:Add NotificationSink to demo';
     await vi.waitFor(() => expect(PagePanel.find(form)).toBeDefined());
     await exported.press(form, 'field', JSON.stringify({ field: 'name', value: 'pager' }));
     await exported.press(form, 'field', JSON.stringify({ field: 'url', value: 'https://ntfy.example.com/lab' }));

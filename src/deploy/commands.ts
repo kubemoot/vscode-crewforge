@@ -1,3 +1,4 @@
+import { conflictWords } from './conflict';
 import { checkName } from '../k8s/paths';
 import { CHANNEL_TIPS } from '../definitions';
 import * as fs from 'node:fs/promises';
@@ -195,7 +196,8 @@ export class DeployCommands {
     } catch (err) {
       this.output.appendLine(errorText(err));
       this.output.show(true);
-      throw err;
+      const plain = conflictWords(errorText(err));
+      throw plain ? new Error(plain, { cause: err }) : err;
     } finally {
       this.afterChange();
     }
@@ -213,8 +215,8 @@ export class DeployCommands {
 /** The deployable channel the developer picks; undefined when cancelled, unavailable, or Flux. */
 export async function pickChannel(options: ChannelOption[]): Promise<DeployChannel | undefined> {
   const choice = await vscode.window.showQuickPick(
-    options.map((option) => ({ label: `${option.enabled ? '' : '$(circle-slash) '}${CHANNEL_LABELS[option.channel]}`, description: option.reason ?? `${CHANNEL_TIPS[option.channel]} (${CHANNEL_CLI[option.channel]})`, option })),
-    { placeHolder: 'Deploy through which channel?' },
+    options.map((option) => ({ label: `${option.enabled ? '' : '$(circle-slash) '}${CHANNEL_LABELS[option.channel]}`, description: option.reason ?? CHANNEL_TIPS[option.channel], detail: option.enabled ? `Runs: ${CHANNEL_CLI[option.channel]}` : undefined, option })),
+    { placeHolder: 'Deploy through which channel? (Step 2 of 3)' },
   );
   if (!choice) return undefined;
   if (!choice.option.enabled) {

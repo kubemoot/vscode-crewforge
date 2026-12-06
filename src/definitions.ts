@@ -179,6 +179,7 @@ export const FACTS: Record<string, string> = {
   'App version': 'The version of the application the chart installs, as the chart declares it.',
   'Render error': 'Why the source could not be rendered into objects.',
   Moot: TERMS.mootResource,
+  Door: "The address clients use to ask this Moot's crews.",
   Context: TERMS.context,
   Channel: TERMS.channel,
   'Helm release': 'The name Helm knows this installation by.',

@@ -55,7 +55,7 @@ describe('each agent by state', () => {
     expect(agentState(agent('a', false, 'ImagePullBackOff'))).toEqual({ kind: 'waiting', words: 'cannot pull its image' });
     expect(agentState(agent('a', false, 'ErrImagePull')).kind).toBe('waiting');
     expect(agentState(agent('a', false, 'Pending'))).toEqual({ kind: 'starting', words: 'starting' });
-    expect(agentState(agent('a', false, 'Running'))).toEqual({ kind: 'starting', words: 'running' });
+    expect(agentState(agent('a', false, 'Running'))).toEqual({ kind: 'starting', words: 'starting' });
     expect(agentState(agent('a', false))).toEqual({ kind: 'starting', words: 'starting' });
     expect(agentState(agent('a', false, 'Pending'), true)).toEqual({ kind: 'waiting', words: 'waiting for an accelerator' });
   });
@@ -445,7 +445,7 @@ describe('DevLoop', () => {
     } finally {
       clock.mockRestore();
     }
-    expect(recorded.warnings.at(-1)).toMatch(/^Crew demo in Moot crew-demo is not ready yet: 1 of 1 agents ready; the crew is pending/);
+    expect(recorded.warnings.at(-1)).toMatch(/^Crew demo in Moot crew-demo is not ready yet: 1 of 1 agents ready; the crew is still starting/);
   });
 
   it('refuses a namespace another channel owns, and asks before replacing a crew from another source', async () => {
@@ -645,7 +645,7 @@ describe('DevLoop', () => {
     await loop({ service: { kinds: async () => new Map() } }).redeploy(source);
     expect(recorded.info).toEqual(['Crew demo deployed to Moot crew-demo: Crew ready']);
     expect(recorded.progress.at(-1)).toBe('Crew ready');
-    expect(readiness({ crew: crew({ ready: false, phase: 'Pending' }) }).message).toBe('Crew Pending');
+    expect(readiness({ crew: crew({ ready: false, phase: 'Pending' }) }).message).toBe('The crew is still starting');
   });
 });
 

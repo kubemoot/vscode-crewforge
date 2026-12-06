@@ -122,6 +122,20 @@ describe('the crew dashboard', () => {
     dashboards.dispose();
   });
 
+  it('shows the new display name on an open crew page after the source is renamed', async () => {
+    const dashboards = new Dashboards(parts);
+    dashboards.openCrew({ kind: 'source', entry });
+    const [panel] = recorded.panels;
+    await body(panel);
+    expect(panel.title).toBe('demo');
+    parts.sources.known[0] = { ...entry, displayName: 'Renamed Desk' };
+    await press(panel, 'refresh');
+    expect(await body(panel)).toContain('Renamed Desk');
+    expect(panel.title).toBe('Renamed Desk');
+    parts.sources.known[0] = entry;
+    dashboards.dispose();
+  });
+
   it('opens from a live crew, finding its source, or without one', async () => {
     const dashboards = new Dashboards(parts);
     dashboards.openCrew({ kind: 'crew', crew: liveCrew() });

@@ -187,6 +187,30 @@ describe('a Moot that is not Ready yet', () => {
   });
 });
 
+describe('a Moot being deleted', () => {
+  it('reads Deleting in the tree for the whole deletion, with Ask greyed, and tells the Crew Sources view when the Moots change', async () => {
+    const going = moot('team-a');
+    const c = new FakeCluster().add(obj('Crew', 'a', 'team-a'), going);
+    const t = tree(c, true);
+    await t.getChildren();
+    (going.metadata as Record<string, unknown>).deletionTimestamp = '2026-12-05T09:00:00Z';
+    await t.getChildren();
+    (going.metadata as Record<string, unknown>).deletionTimestamp = undefined;
+    let changes = 0;
+    t.onMootsChanged = () => void changes++;
+    await t.getChildren();
+    expect(changes).toBe(1);
+    changes = 0;
+    (going.metadata as Record<string, unknown>).deletionTimestamp = '2026-12-05T10:00:00Z';
+    const [row] = await t.getChildren();
+    expect(t.getTreeItem(row).description).toBe('Deleting');
+    expect(t.getTreeItem(row).contextValue).toBe('moot-deleting');
+    expect(changes).toBe(1);
+    await t.getChildren();
+    expect(changes).toBe(1);
+  });
+});
+
 describe('a cluster whose Kubemoot has no Moot resource', () => {
   it('says so once, shows a namespace that holds crews as a namespace row with no Moot status, and never asks for Moots', async () => {
     const c = new FakeCluster().add(obj('Crew', 'a', 'team-a'));

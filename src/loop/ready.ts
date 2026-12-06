@@ -42,7 +42,7 @@ export function readiness(r: CrewReadiness): ReadyVerdict {
   const failed = failedReason(crew, agents);
   if (failed) return { state: 'failed', message: failed };
   if (!observed(crew)) return { state: 'waiting', message: 'Waiting for the operator to see this deploy' };
-  if (!r.agents) return notReconciled(crew) ? { state: 'waiting', message: `Crew ${crew.phase}` } : { state: 'ready', message: 'Crew ready' };
+  if (!r.agents) return notReconciled(crew) ? { state: 'waiting', message: 'The crew is still starting' } : { state: 'ready', message: 'Crew ready' };
   return agentsVerdict(crew, agents);
 }
 
@@ -61,7 +61,7 @@ export function agentState(agent: AgentInfo, crewWaitsForAccelerator = false): A
   const known = WAITING_ON.find(([pattern]) => pattern.test(agent.phase ?? ''));
   if (known) return { kind: 'waiting', words: known[1] };
   if (crewWaitsForAccelerator) return { kind: 'waiting', words: 'waiting for an accelerator' };
-  return { kind: 'starting', words: agent.phase && !/^(unknown|pending)$/i.test(agent.phase) ? agent.phase.toLowerCase() : 'starting' };
+  return { kind: 'starting', words: 'starting' };
 }
 
 /** "curator waiting for an accelerator", "curator and sage ...", or "4 agents ..." when the words cover every agent. */
@@ -91,7 +91,7 @@ function agentsVerdict(crew: CrewSummary, agents: AgentInfo[]): ReadyVerdict {
   const ready = states.filter((s) => s.kind === 'ready').length;
   const expected = Math.max(crew.agents ?? 0, agents.length, 1);
   const reconciled = !notReconciled(crew);
-  const pending = pendingLine(agents, states) || (reconciled ? '' : `the crew is ${crew.phase.toLowerCase()}`);
+  const pending = pendingLine(agents, states) || (reconciled ? '' : 'the crew is still starting');
   const rest = pending ? `; ${pending}` : '';
   const line = `${ready} of ${expected} agents ready${rest}`;
   if (reconciled && ready === expected) return { state: 'ready', message: line };

@@ -3,6 +3,7 @@ import { actionBar, banner, formBar, heading, escape, moment, note, section, SEL
 import { leftOutByReason, type MemoryFact, type ParsedExport, type SelectionReport } from '../memory/ompi';
 import { factArg, filterChoices, filterFacts, unchangeable, type FactFilter } from '../memory/inspect';
 import type { MemoryScope } from '../memory/relay';
+import { shortName } from '../crew/displayName';
 import { META_SEPARATOR } from '../webview/render';
 
 /** What the memory page shows. */
@@ -50,20 +51,21 @@ function factButtons(f: MemoryFact, readOnly: string | undefined): string {
   return `<span class="row-actions">${copy}${change('editFact', 'Edit', ACTIONS.editFact)}${change('deleteFact', 'Delete', ACTIONS.deleteFact)}</span>`;
 }
 
-function factRow(f: MemoryFact, readOnly: string | undefined): string[] {
-  return [escape(f.key), `<pre class="memory-value">${escape(f.value)}</pre>`, f.learnedBy ? escape(f.learnedBy) : '<span class="muted">unknown</span>', when(f.learnedAt, f.thread), factButtons(f, readOnly)];
+function factRow(f: MemoryFact, readOnly: string | undefined, crew: string): string[] {
+  const by = f.learnedBy ? `<span title="${escape(f.learnedBy)}">${escape(shortName(crew, f.learnedBy))}</span>` : '<span class="muted">unknown</span>';
+  return [escape(f.key), `<pre class="memory-value">${escape(f.value)}</pre>`, by, when(f.learnedAt, f.thread), factButtons(f, readOnly)];
 }
 
-function options(label: string, action: string, tip: string, all: string, values: string[], chosen: string): string {
+function options(label: string, action: string, tip: string, all: string, values: string[], chosen: string, shown: (v: string) => string = (v) => v): string {
   const option = (value: string, text: string) => `<option value="${escape(value)}"${value === chosen ? ' selected' : ''}>${escape(text)}</option>`;
-  return `<label class="filter">${escape(label)} <select data-action="${action}" aria-label="${escape(label)}" title="${escape(tip)}">${option('', all)}${values.map((v) => option(v, v)).join('')}</select></label>`;
+  return `<label class="filter">${escape(label)} <select data-action="${action}" aria-label="${escape(label)}" title="${escape(tip)}">${option('', all)}${values.map((v) => option(v, shown(v))).join('')}</select></label>`;
 }
 
 /** The search box and the topic and agent filters; the page keeps what was typed across its renders. */
-function filters(parsed: ParsedExport, filter: FactFilter): string {
+function filters(parsed: ParsedExport, filter: FactFilter, crew: string): string {
   const { topics, agents } = filterChoices(parsed.facts);
   const search = `<label class="filter">Search <input type="text" id="f-search" title="Show only the facts with this text in their topic, key, text or agent" data-field="search" value="${escape(filter.search)}" autocomplete="off" spellcheck="false" placeholder="Text, topic, key or agent"></label>`;
-  return `<div class="filters">${search}${options('Topic', 'topic', 'Show only the facts under one topic', 'All topics', topics, filter.topic)}${options('Added by', 'agent', 'Show only the facts one agent added', 'All agents', agents, filter.agent)}</div>`;
+  return `<div class="filters">${search}${options('Topic', 'topic', 'Show only the facts under one topic', 'All topics', topics, filter.topic)}${options('Added by', 'agent', 'Show only the facts one agent added', 'All agents', agents, filter.agent, (v) => shortName(crew, v))}</div>`;
 }
 
 function emptyMemory(scope: MemoryScope): string {
@@ -77,7 +79,7 @@ function topics(parsed: ParsedExport, view: MemoryView): string {
   const groups = filterFacts(parsed.facts, view.filter ?? NO_FILTER);
   if (groups.length === 0) return note('No fact matches the search and filters.') + '<p><button type="button" class="btn" data-action="clearFilters" title="Show every fact again">Clear filters</button></p>';
   return groups
-    .map((g) => section(`${g.topic || '(no topic)'} (${g.facts.length})`, table(['Key', 'Value', 'Added by', 'When', 'Actions'], g.facts.map((f) => factRow(f, view.readOnly))), MEMORY_TOPIC))
+    .map((g) => section(`${g.topic || '(no topic)'} (${g.facts.length})`, table(['Key', 'Value', 'Added by', 'When', 'Actions'], g.facts.map((f) => factRow(f, view.readOnly, view.crew))), MEMORY_TOPIC))
     .join('');
 }
 
@@ -150,6 +152,6 @@ export function renderMemoryPage(view: MemoryView): string {
   const { parsed } = view;
   if (view.error || !parsed) return head + actions + banner(view.error ?? 'The memory could not be read.');
   const why = view.readOnly ? `<p class="muted" id="why-readonly">${escape(view.readOnly)}</p>` : '';
-  const list = parsed.facts.length ? filters(parsed, view.filter ?? NO_FILTER) : '';
+  const list = parsed.facts.length ? filters(parsed, view.filter ?? NO_FILTER, view.crew) : '';
   return head + actions + clearPanel(view) + why + countLine(view, parsed) + list + topics(parsed, view) + section('Left out', leftOutSection(parsed, view.report));
 }

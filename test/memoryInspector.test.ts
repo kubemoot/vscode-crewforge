@@ -84,11 +84,12 @@ describe('the memory inspector page', () => {
   let failure: Error | undefined;
   let allowed: boolean | undefined;
   let importAnswer: string;
+  let moved = false;
   let forms: FormSpec[];
   let formAnswer: (spec: FormSpec) => FormAnswers | undefined;
 
   const connect = (): MemoryConnection => ({
-    context: 'lab',
+    context: moved ? 'other' : 'lab',
     config: {} as never,
     client: { request: async () => JSON.stringify({ status: allowed === undefined ? {} : { allowed } }) } as never,
     operatorNamespace: 'kubemoot',
@@ -115,6 +116,7 @@ describe('the memory inspector page', () => {
     reads = [];
     forms = [];
     failure = undefined;
+    moved = false;
     allowed = true;
     importAnswer = JSON.stringify({ counts: { accepted: 2, merged: 1, replaced: 0, refused: 0, tombstones: 0 }, results: [] });
     formAnswer = () => undefined;
@@ -404,14 +406,40 @@ describe('the memory inspector page', () => {
     });
   });
 
-  it('names the Moot export file apart from the crew one, and says whose memory was saved', async () => {
-    expect(exportFileName('lab', 'moot')).toBe('lab-moot-memory-ompi.zip');
+  it('names the export file for the crew or the Moot, and says whose memory was saved', async () => {
+    expect(exportFileName('lab')).toBe('lab-memory-ompi.zip');
     const p = page('moot');
     await p.render();
     recorded.openDialog = [Uri.file(dir)];
     await p.actions.exportZip();
-    expect(fs.readdirSync(dir)).toEqual(['lab-moot-memory-ompi.zip']);
+    expect(fs.readdirSync(dir)).toEqual(['lab-memory-ompi.zip']);
     expect(recorded.said.at(-1)).toContain('Saved the memory export of the Moot lab, which every crew in it shares to');
+  });
+
+  it('shows short agent names, and decides read-only again when the context moves', async () => {
+    const p = page();
+    const original = facts[1].learnedBy;
+    facts[1].learnedBy = 'demo-coordinator';
+    const html = await p.render();
+    facts[1].learnedBy = original;
+    expect(html).toContain('title="demo-coordinator"');
+    expect(html).toContain('<option value="demo-coordinator">coordinator</option>');
+    changes = [];
+    allowed = false;
+    expect(await p.render()).not.toContain('Your account cannot change this memory');
+    moved = true;
+    expect(await p.render()).toContain('Your account cannot change this memory');
+  });
+
+  it('keeps what it read when the connection cannot be made again', async () => {
+    let broken = false;
+    const p = new MemoryDashboard(crew, () => {
+      if (broken) throw new Error('no kubeconfig');
+      return connect();
+    }, 'crew', { mootName: 'lab' });
+    await p.render();
+    broken = true;
+    expect(await p.render()).toContain('3 facts');
   });
 
   it('shows no token from an operator word or a failure, in the banner or in a notification', async () => {

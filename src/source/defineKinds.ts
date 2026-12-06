@@ -48,6 +48,8 @@ export type Question =
       choices?: (c: DefineContext) => string[];
       /** The offered tokens of a list answer, asked as checkboxes and stored comma-separated. */
       ticks?: readonly string[];
+      /** What the field says when `choices` finds none: that none exist, and the command that adds one. */
+      none?: { says: string; link: { label: string; command: string } };
     }
   | { key: string; type: 'pick'; title: string; items: (c: DefineContext) => PickItem[] }
   | { key: string; type: 'pickMany'; title: string; items: (c: DefineContext) => string[] };
@@ -196,8 +198,8 @@ const RAG_SOURCE: KindDefinition = {
     { key: 'url', type: 'text', title: 'Git repository', prompt: 'The URL of the git repository to index.', check: plainText('a repository URL') },
     { key: 'branch', type: 'text', title: 'Branch', prompt: 'The branch to index.', value: () => 'main', check: tokenList('branch') },
     { key: 'paths', type: 'text', title: 'Paths', prompt: 'The folders or files to index, comma-separated (no globs).', value: () => 'docs/', check: tokenList('path') },
-    { key: 'embeddingModel', type: 'text', title: 'Embedding model', prompt: 'The EmbeddingModel that embeds the documents.', value: (c) => existing(c, 'EmbeddingModel')[0] ?? 'nomic-embed-text', check: (v) => nameProblem('EmbeddingModel', v), choices: (c) => existing(c, 'EmbeddingModel') },
-    { key: 'endpoint', type: 'text', title: 'Vector database', prompt: 'The address of the vector database the documents are stored in, as host:port/database (pgvector).', value: (c) => firstField(c, 'RAGSource', (s) => (s.vectorStore as { endpoint?: unknown } | undefined)?.endpoint) ?? '', check: plainText('the vector store endpoint') },
+    { key: 'embeddingModel', type: 'text', title: 'Embedding model', prompt: 'The EmbeddingModel that embeds the documents.', none: { says: 'No EmbeddingModel exists in this cluster yet. Add one first, then add the document source.', link: { label: 'Add EmbeddingModel', command: 'crewforge.addEmbeddingModel' } }, value: (c) => existing(c, 'EmbeddingModel')[0] ?? 'nomic-embed-text', check: (v) => nameProblem('EmbeddingModel', v), choices: (c) => existing(c, 'EmbeddingModel') },
+    { key: 'endpoint', type: 'text', title: 'Vector database', prompt: 'The address of the vector database the documents are stored in, as host:port/database.', value: (c) => firstField(c, 'RAGSource', (s) => (s.vectorStore as { endpoint?: unknown } | undefined)?.endpoint) ?? '', check: plainText('the vector store endpoint') },
   ],
   yaml: ragSourceYaml,
 };
@@ -229,7 +231,7 @@ const MODEL: KindDefinition = {
       value: () => '',
       check: parametersCheck,
     },
-    { key: 'capabilities', type: 'text', title: 'Capabilities', prompt: `The abilities the model has, comma-separated, from ${ABILITIES.join(', ')}; the crew's scheduling rules match them. Empty for none.`, value: () => 'tool-calling', check: tokenList('ability', true), ticks: ABILITIES },
+    { key: 'capabilities', type: 'text', title: 'Capabilities', prompt: `The abilities the model has, from ${ABILITIES.join(', ')}; the crew's scheduling rules match them. Empty for none.`, value: () => 'tool-calling', check: tokenList('ability', true), ticks: ABILITIES },
     { key: 'contextLength', type: 'text', title: 'Context length', prompt: 'The context window in tokens; empty to leave it unset.', value: () => '', check: wholeNumber('The context length', 10_000_000, true) },
   ],
   yaml: modelYaml,
@@ -249,7 +251,7 @@ export function parametersCheck(v: string): string | undefined {
 const SCHEDULING_POLICY: KindDefinition = {
   kind: 'CrewSchedulingPolicy',
   section: 'policies',
-  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`), { key: 'archetype', type: 'text', title: 'Moot archetype', prompt: 'The way a Moot runs, whose phases the rules name (a MootArchetype).', value: () => DEFAULT_ARCHETYPE, check: (v) => nameProblem('MootArchetype', v), choices: (c) => existing(c, 'MootArchetype') }],
+  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`), { key: 'archetype', type: 'text', title: 'Moot archetype', prompt: 'The way a Moot runs: who speaks first and how agents agree. The rules name its phases (a MootArchetype).', value: () => DEFAULT_ARCHETYPE, check: (v) => nameProblem('MootArchetype', v), choices: (c) => existing(c, 'MootArchetype') }],
   yaml: schedulingPolicyYaml,
   refuse: (c) => {
     const have = ofKind(c, 'CrewSchedulingPolicy').find((p) => specOf(p).crewRef === c.crew);

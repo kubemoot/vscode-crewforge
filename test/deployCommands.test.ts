@@ -30,6 +30,7 @@ let cluster: FakeCluster;
 let ran: { command: string; args: string[]; options?: ExecOptions }[];
 let changes: number;
 let failTools: boolean;
+let failWith = 'tool broke';
 let noTags = false;
 
 /** The git a stamped deploy asks: the repository's toplevel (the folder itself) and its tags. */
@@ -41,7 +42,7 @@ const gitAnswer = (args: string[], cwd?: string) => {
 const exec: Exec = async (command, args, options) => {
   ran.push({ command, args, options });
   if (command === 'git') return gitAnswer(args, options?.cwd);
-  return failTools ? { code: 1, stdout: '', stderr: 'tool broke' } : { code: 0, stdout: `${command} done`, stderr: '' };
+  return failTools ? { code: 1, stdout: '', stderr: failWith } : { code: 0, stdout: `${command} done`, stderr: '' };
 };
 
 function commands(known: SourceEntry[] = [entry(chart)]): DeployCommands {
@@ -71,6 +72,7 @@ beforeEach(() => {
   ran = [];
   changes = 0;
   failTools = false;
+  failWith = 'tool broke';
 });
 
 describe('deploySource', () => {
@@ -167,6 +169,14 @@ describe('deploySource', () => {
     recorded.warningAnswers.push('Deploy');
     await commands().deploySource({ kind: 'source', entry: entry(chart) });
     expect(tools('helm')[0].args[4]).toBe('rel');
+  });
+
+  it('says in plain words which crew already owns an object a deploy clashes with', async () => {
+    failTools = true;
+    failWith = 'Unable to continue with install: PromptModule "discussion-protocol" in namespace "team-a" exists and cannot be imported into the current release: invalid ownership metadata; annotation validation error: key "meta.helm.sh/release-name" must equal "rel": current value is "billing-desk"';
+    recorded.quickPicks.push(moot('team-a'), pickChannel('helm'));
+    recorded.warningAnswers.push('Deploy');
+    await expect(commands().deploySource({ kind: 'source', entry: entry(chart) })).rejects.toThrow('belongs to the crew billing-desk');
   });
 
   it('logs and rethrows a failed deploy, still refreshing', async () => {

@@ -24,6 +24,19 @@ async function details(): Promise<CrewDetails> {
 type Section = Extract<DetailNode, { kind: 'section' }>;
 type Member = Extract<DetailNode, { kind: 'member' }>;
 
+describe('one count for the tree and the page', () => {
+  it('lists as many rows under Prompts and Policies as the page counts for them', async () => {
+    const d = await details();
+    const sections = sectionsOf(summary, d) as Section[];
+    const { liveCounts } = await import('../src/crew/groups');
+    for (const group of ['prompts', 'policies'] as const) {
+      const section = sections.find((x) => x.section === group) as Section;
+      const count = liveCounts(d).find((c) => c.group === group)?.count;
+      expect(membersOf(section), group).toHaveLength(count ?? -1);
+    }
+  });
+});
+
 describe('crew sections', () => {
   it('lists every group in order, each with a summary, an id, and its relationship rule', async () => {
     const sections = sectionsOf(summary, await details()) as Section[];

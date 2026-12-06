@@ -280,7 +280,7 @@ describe('Add an existing crew', () => {
     await page.actions.add();
     expect(roots).toEqual([]);
     await page.actions.search();
-    expect(await page.render()).toContain('No crew chart or bundle of manifests found in /w.');
+    expect(await page.render()).toContain('No crews found in this folder (/w).');
     type(page, 'folder', '');
     await page.actions.search();
     expect(page.state.error).toBe('Choose a folder.');

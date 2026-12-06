@@ -128,7 +128,11 @@ export class SourceTreeProvider implements vscode.TreeDataProvider<SourceNode> {
   async getChildren(node?: SourceNode): Promise<SourceNode[]> {
     if (!node) return this.takeFresh() ?? this.loadRoot();
     const children = await this.childrenOf(node);
-    for (const child of children) this.parents.set(child, node);
+    for (const child of children) {
+      this.parents.set(child, node);
+      // A message has no identity of its own, so two sources with the same line (Not deployed in lab) would collide: its id is its parent's too.
+      if (child.kind === 'message' && !child.id) child.id = `${'entry' in node ? node.entry.source.root : ''}:${node.kind}:${child.text}`;
+    }
     return children;
   }
 
@@ -458,7 +462,7 @@ function resourceItem(node: Extract<SourceNode, { kind: 'resource' }>): vscode.T
 
 function messageItem(node: Extract<SourceNode, { kind: 'message' }>): vscode.TreeItem {
   const item = new vscode.TreeItem(node.text, vscode.TreeItemCollapsibleState.None);
-  item.id = `message:${node.text}`;
+  item.id = node.id ?? `message:${node.text}`;
   item.tooltip = node.at ? `${node.detail ?? node.text}\n${node.at.file}:${node.at.line + 1}` : (node.detail ?? node.text);
   item.iconPath = new vscode.ThemeIcon(node.icon ?? 'warning');
   item.command = node.at ? openAt(node.at.file, node.at.line) : node.command;

@@ -39,7 +39,7 @@ CrewForge says so and names the command.
    agents. The connection context shows in the view's description, and **Moots Overview** in
    its menu opens the page of every Moot. Each row is a name and a short status; a click opens
    the object's page, where the detail lives. **New Moot...** in the title bar opens a form that asks only for the name (checked as you type, with a link to the Kubernetes naming rules), applies the Moot with
-   the install's defaults, and opens its page; **Edit Moot** opens a form of labelled fields (the name pattern for its space, the sign-in address and client id), checked as you type, with Save and Cancel; it keeps the rest of the Moot as it is. **Live > Open in Editor** still opens the manifest. **Delete** shows "Deleting" with progress until the Moot is gone, and its page then says it was deleted.
+   the install's defaults, and opens its page; **Edit Moot** opens a form of labelled fields (the name pattern for its space, read-only once the Moot has its space, the sign-in address, client id and the Secret that holds its key, and whether anonymous access is allowed), checked as you type, with Save and Cancel; a refused Save keeps the form open with what you typed and the reason; it keeps the rest of the Moot as it is. **Live > Open in Editor** still opens the manifest. **Delete** shows "Deleting" with progress until the Moot is gone, and its page then says it was deleted.
    **Crew Sources** lists the crews you added: it starts empty, and **Add Crew...** opens one form
    page with two choices. **Create a new crew** asks for a display name and a Kubernetes name (it
    follows the display name until you edit it), and a folder with **Browse...** (the last folder you
