@@ -156,7 +156,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const crew = await liveCrew(api, 'team-a', 'lab-ops');
     const sections = await api.crews.getChildren(crew);
     const labels = sections.map((n) => String(api.crews.getTreeItem(n).label));
-    assert.deepEqual(labels, ['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Deployment']);
+    assert.deepEqual(labels, ['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Deployment', 'Memory']);
     const models = await api.crews.getChildren(sections[3]);
     const shared = models.map((n) => api.crews.getTreeItem(n)).find((i) => i.label === 'big');
     // The row is a name and a short status; the kind and model facts are on the object's page.
@@ -202,7 +202,10 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const source = await sourceNode(api, 'demo/crew');
     const item = api.sources.getTreeItem(source);
     assert.equal(item.label, 'demo');
-    await until('the source to say it differs from its Moot', () => String(api.sources.getTreeItem(source).description).startsWith('Differs from ') || undefined, () => api.sources.getTreeItem(source).description);
+    await until('the source to say it is deployed and edited', () => String(api.sources.getTreeItem(source).description) === 'Deployed to Moot somewhere, edited' || undefined, () => api.sources.getTreeItem(source).description);
+    const edited = api.sources.getTreeItem(source);
+    assert.equal((edited.iconPath as vscode.ThemeIcon).id, 'diff');
+    assert.ok(String(edited.tooltip).includes('edited'), String(edited.tooltip));
     const children = await api.sources.getChildren(source);
     assert.ok(children.some((n) => n.kind === 'deployment' && n.deployment.namespace === 'somewhere'), children.map((n) => n.kind).join(', '));
   });
