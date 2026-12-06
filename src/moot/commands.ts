@@ -88,7 +88,7 @@ export interface EditContext {
   secrets?: string[];
   anonymous?: boolean;
   /** Where the Moot came from, which says where its anonymous access is set. */
-  origin?: 'git' | 'crewforge';
+  origin?: 'git' | 'crewforge' | 'kmctl';
   apply?: FormApply;
 }
 
@@ -106,10 +106,11 @@ function hashKeyField(now: MootEdits, secrets: string[]): FormField {
 }
 
 /** Where anonymous access is set, by where the Moot came from; the form never changes it. */
-function anonymousReason(origin?: 'git' | 'crewforge'): string {
+function anonymousReason(origin?: 'git' | 'crewforge' | 'kmctl'): string {
   if (origin === 'git') return "Set in the Moot's manifest in git, which Flux applies; this form does not change it.";
   if (origin === 'crewforge') return 'CrewForge made this Moot with it set as shown; this form does not change it. To change it, set spec.door.access.allowAnonymous in the Moot\'s YAML (the Live tab shows it).';
-  return "Set in the Moot's manifest; this form does not change it.";
+  if (origin === 'kmctl') return 'The Moot was applied with kmctl; this form does not change anonymous access. Set spec.door.access.allowAnonymous in the manifest you applied and apply it again.';
+  return "Where the Moot's manifest comes from is not known. Anonymous access is set there (spec.door.access.allowAnonymous); this form does not change it.";
 }
 
 /** The Edit Moot form: plain labels, plain help, and the checks the file editor made, as the person types. */

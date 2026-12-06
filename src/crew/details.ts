@@ -1,3 +1,4 @@
+import { confirmedByPods } from './agentPods';
 import type { KubeTransport } from '../k8s/request';
 import { byName } from './describe';
 import { namesOf, strings, text } from './values';
@@ -297,7 +298,7 @@ export async function loadCrewDetails(client: KubeTransport, kinds: Map<string, 
   const member = (o: Obj) => o.metadata.labels?.[CREW_LABEL] === name;
   const agentObjects = agents.items.filter(member);
   const skillObjects = skills.items.filter(member);
-  const agentInfos = agentObjects.map(toAgent).sort(byName);
+  const agentInfos = (await confirmedByPods(client, namespace, agentObjects.map(toAgent))).sort(byName);
   const sharedRefs = new Set(agents.items.filter((o) => !member(o)).flatMap((o) => strings(o.spec?.promptRefs)));
   const gateway = (extra.pool.get('MCPGateway') ?? []).toSorted((a, b) => byCodeUnits(a.metadata.name, b.metadata.name))[0];
   const mcpServers = mcpServersOf(crew, [...agentObjects, ...skillObjects], servers.items, strings(gateway?.status?.mcpServers));

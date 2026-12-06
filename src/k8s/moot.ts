@@ -221,11 +221,12 @@ export async function mootsServed(api: KubeTransport): Promise<boolean> {
   }
 }
 
-/** Where a Moot came from, by who applied it: Flux (git), CrewForge, or unknown. */
-export function originOf(moot: Pick<MootObject, 'metadata'>): 'git' | 'crewforge' | undefined {
+/** Where a Moot came from, by the field manager that applied it: Flux's controllers (git), CrewForge's `kubectl apply --field-manager=crewforge`, kmctl's apply (field manager `kmctl`); else unknown. */
+export function originOf(moot: Pick<MootObject, 'metadata'>): 'git' | 'crewforge' | 'kmctl' | undefined {
   const managers = (moot.metadata?.managedFields ?? []).map((m) => m.manager ?? '');
   if (managers.some((m) => m === 'kustomize-controller' || m === 'helm-controller')) return 'git';
-  return managers.includes('crewforge') ? 'crewforge' : undefined;
+  if (managers.includes('crewforge')) return 'crewforge';
+  return managers.includes('kmctl') ? 'kmctl' : undefined;
 }
 
 /** The key a hash key Secret holds when the Moot names none (the CRD's default). */

@@ -191,28 +191,13 @@ describe('MemoryRelay', () => {
     await expect(relay(undefined, undefined, broken).read('crew-demo', 'demo')).rejects.toThrow('boom');
   });
 
-  it('sends a minted token for a certificate kubeconfig, as the chat does', async () => {
+  it('does not mint a token or open the plain HTTP port-forward when a ServiceAccount is set and the cluster has no reports API', async () => {
     token = undefined;
     const api = cluster();
-    const mint = api.request.bind(api);
-    api.request = async (method, p, body) => {
-      if (method !== 'POST') return mint(method, p, body);
-      api.calls.push({ method, path: p, body });
-      return JSON.stringify({ status: { token: 'minted-token' } });
-    };
-    await relay(undefined, { tokenServiceAccount: 'ops/crewforge', tokenAudiences: ['kubemoot'] }, api).read('crew-demo', 'demo');
-    expect(api.calls.find((c) => c.method === 'POST')?.path).toBe('/api/v1/namespaces/ops/serviceaccounts/crewforge/token');
-    expect(seen.every((s) => s.authorization === 'Bearer minted-token')).toBe(true);
-  });
-
-  it('says what is missing when the token cannot be minted', async () => {
-    const api = cluster();
-    const mint = api.request.bind(api);
-    api.request = async (method, p, body) => {
-      if (method === 'POST') throw new KubeError('forbidden', 403);
-      return mint(method, p, body);
-    };
-    await expect(relay(undefined, { tokenServiceAccount: 'ops/crewforge', tokenAudiences: [] }, api).read('crew-demo', 'demo')).rejects.toThrow(/create on serviceaccounts\/token in ops/);
+    await expect(relay(undefined, { tokenServiceAccount: 'ops/crewforge', tokenAudiences: ['kubemoot'] }, api).read('crew-demo', 'demo')).rejects.toThrow(/reports API/);
+    expect(api.calls.some((c) => c.method === 'POST')).toBe(false);
+    expect(seen).toEqual([]);
+    expect(opened).toEqual([]);
   });
 
   it('gives up on a response larger than the limit', async () => {
@@ -314,6 +299,16 @@ describe('MemoryRelay through the API server', () => {
     const changed = served();
     await new MemoryRelay(changed, config, 'kubemoot', noTunnel, undefined, settings).change('crew-demo', 'demo', 'crew', { kind: 'clear' }).catch(() => undefined);
     expect(changed.binaryCalls.some((b) => b.path.includes('/crews/demo/memory'))).toBe(true);
+  });
+
+  it.each([404, 503])('never sends a minted ServiceAccount token over the plain HTTP port-forward when the reports API answers %i', async (status) => {
+    const settings = { tokenServiceAccount: 'ops/crewforge', tokenAudiences: [] };
+    const c = served();
+    c.binaries.set(reports, { status, body: Buffer.from('{"kind":"Status"}') });
+    await expect(read(c, settings)).rejects.toThrow(/needs the Kubemoot reports API; it is not served/);
+    await expect(new MemoryRelay(c, config, 'kubemoot', noTunnel, undefined, settings).change('crew-demo', 'demo', 'crew', { kind: 'clear' })).rejects.toThrow(/reports API/);
+    expect(c.calls.some((call) => call.method === 'POST' && call.path.includes('serviceaccounts'))).toBe(false);
+    expect(c.calls.some((call) => call.path.includes('services/kubemoot-operator-report'))).toBe(false);
   });
 
   it('keeps the port-forward for a transport that reads no binary', async () => {

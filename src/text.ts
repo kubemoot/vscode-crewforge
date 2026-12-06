@@ -41,8 +41,3 @@ export function byCodeUnits(a: string, b: string): number {
   if (a < b) return -1;
   return a > b ? 1 : 0;
 }
-
-/** The operator's words with the command line it names for a step CrewForge does with a button: Add Agent in the crew's More menu. */
-export function inCrewForgeWords(message: string): string {
-  return message.replaceAll(/`?kmctl agent add`?/g, 'Add Agent (in More)');
-}

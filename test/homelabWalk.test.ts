@@ -7,7 +7,6 @@ import { objectButtons, type ObjectView } from '../src/dashboard/objectPage';
 import { editMootSpec } from '../src/moot/commands';
 import { originOf } from '../src/k8s/moot';
 import { runSummary, type FitnessRun } from '../src/fitness/fitness';
-import { inCrewForgeWords } from '../src/text';
 import { resetFake } from './vscodeFake';
 
 beforeEach(resetFake);
@@ -32,13 +31,16 @@ describe('a fitness run page', () => {
 
 describe('the Edit Moot anonymous access line', () => {
   const now = { pattern: '', issuer: '', audience: '', hashKey: '' };
-  const reason = (origin?: 'git' | 'crewforge') => (editMootSpec('m', 'lab', now, { origin }).fields.find((f) => f.key === 'anonymous') as { reason: string }).reason;
+  const reason = (origin?: 'git' | 'crewforge' | 'kmctl') => (editMootSpec('m', 'lab', now, { origin }).fields.find((f) => f.key === 'anonymous') as { reason: string }).reason;
 
   it('says where anonymous access is set from where the Moot came from', () => {
     expect(reason('git')).toContain('manifest in git');
     expect(reason('crewforge')).toContain('CrewForge made this Moot');
     expect(reason('crewforge')).not.toContain('in git');
-    expect(reason()).not.toContain('in git');
+    expect(reason('kmctl')).toContain('applied with kmctl');
+    expect(reason('kmctl')).not.toContain('git');
+    expect(reason()).toContain('is not known');
+    expect(reason()).not.toContain('git');
   });
 
   it('reads the origin from who applied the Moot', () => {
@@ -46,6 +48,7 @@ describe('the Edit Moot anonymous access line', () => {
     expect(by('kustomize-controller')).toBe('git');
     expect(by('helm-controller', 'crewforge')).toBe('git');
     expect(by('crewforge')).toBe('crewforge');
+    expect(by('kmctl')).toBe('kmctl');
     expect(by('kubectl')).toBeUndefined();
     expect(originOf({})).toBeUndefined();
   });
@@ -70,12 +73,5 @@ describe('a Moot manifest kmctl leaves beside a new crew', () => {
     expect(fs.readFileSync(stray, 'utf8')).toBe('mine\n');
     fs.rmSync(stray);
     expect(() => keepWithCrew(stray, false, path.join(dir, 'demo'))).not.toThrow();
-  });
-});
-
-describe('the operator words', () => {
-  it('name the Add Agent button where the operator names the kmctl command', () => {
-    expect(inCrewForgeWords('The crew has no agents. Add agents with `kmctl agent add`.')).toBe('The crew has no agents. Add agents with Add Agent (in More).');
-    expect(inCrewForgeWords('Ready')).toBe('Ready');
   });
 });

@@ -192,6 +192,7 @@ export class MemoryRelay {
     const name = checkName('crew', crew);
     const fetchBytes = await this.reportsFetcher(ns, name);
     if (fetchBytes) return this.readThroughApiServer(fetchBytes, ns, name, scope);
+    this.refuseMintedTokenOverPlainHttp();
     const target = await resolveReportTarget(this.api, this.operatorNamespace).catch((err: unknown) => {
       throw explainForward(err, this.operatorNamespace);
     });
@@ -223,6 +224,14 @@ export class MemoryRelay {
     } catch {
       return undefined; // not the report API's discovery document
     }
+  }
+
+  /**
+   * The port-forward to the operator pod is plain HTTP, so a minted ServiceAccount token never goes over it. With the
+   * setting on and no reports API to go through, memory is refused in words, not sent unprotected.
+   */
+  private refuseMintedTokenOverPlainHttp(): void {
+    if (this.serviceAccount) throw new MemoryError('Memory needs the Kubemoot reports API; it is not served on this cluster. With crewforge.tokenServiceAccount set, CrewForge will not send the minted token over the plain HTTP port-forward.');
   }
 
   private apiServerContext(namespace: string, crew: string): MemoryContext {
@@ -268,6 +277,7 @@ export class MemoryRelay {
       const answer = await this.fetchBinary(fetchBytes, path, where, { method: route.method, body: route.body }, headers, explainChange(change, scope));
       return answer.toString('utf8');
     }
+    this.refuseMintedTokenOverPlainHttp();
     const target = await resolveReportTarget(this.api, this.operatorNamespace).catch((err: unknown) => {
       throw explainForward(err, this.operatorNamespace);
     });
