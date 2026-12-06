@@ -27,6 +27,23 @@ describe('the New Moot form', () => {
     expect(html).toContain('data-autofocus');
   });
 
+  it('offers the try-out box ticked by default with kmctl\'s warning, and sends the choice with the name', async () => {
+    const seen: boolean[] = [];
+    const { page, type } = make(async (name, anonymous) => (seen.push(anonymous), { name }));
+    const html = await page.render();
+    expect(html).toContain('Let anyone who can reach the door ask (for a try-out)');
+    expect(html).toMatch(/data-field="anonymous"[^>]* checked/);
+    expect(html).toContain('Before anyone else can reach');
+    type('a');
+    await page.actions.make();
+    page.field(JSON.stringify({ field: 'anonymous', value: 'false' }));
+    expect(await page.render()).not.toMatch(/data-field="anonymous"[^>]* checked/);
+    page.field(JSON.stringify({ field: 'anonymous', value: 'maybe' }));
+    expect(page.anonymous).toBe(false);
+    await page.actions.make();
+    expect(seen).toEqual([true, false]);
+  });
+
   it('validates as the person types and enables Create when the name is a name', async () => {
     const { page, type } = make();
     type('Team A');

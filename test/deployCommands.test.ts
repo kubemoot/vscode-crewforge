@@ -310,3 +310,17 @@ describe('Redeploy and its progress', () => {
     expect(recorded.output).toContain('> Deploying demo-crew in team-a via helm');
   });
 });
+
+describe('the channel pick of a deploy', () => {
+  it('shows no command line under a channel, enabled or not', async () => {
+    const { pickChannel: pick } = await import('../src/deploy/commands');
+    let offered: unknown[] = [];
+    recorded.quickPicks.push((items: unknown[]) => {
+      offered = items;
+      return items[0];
+    });
+    await pick([{ channel: 'helm', enabled: true }, { channel: 'bundle', enabled: false, reason: 'no manifests' }] as never);
+    expect(offered).toHaveLength(2);
+    expect(JSON.stringify(offered)).not.toMatch(/helm upgrade|kubectl apply|Runs:|"detail"/);
+  });
+});

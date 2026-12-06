@@ -58,6 +58,7 @@ export function needsForm(policy: Manifest, crew?: string): FormSpec {
     title: crew ? `Edit Scheduling Needs for ${crew}` : 'Edit Scheduling Needs',
     intro: 'State what the crew needs for one phase of a Moot; the cluster\'s model catalog supplies the models.',
     submit: 'Save',
+    needsChange: true,
     fields: [
       { key: 'phase', type: 'pick', label: 'Phase', items: phases.map((p) => ({ value: p, label: p, says: [PHASE_HELP[p], describeNeeds(needsOf(ruleFor(policy, p)))].filter(Boolean).join(' ') })) },
       { key: 'another', type: 'text', label: 'Another phase (optional)', hint: "A step of the way the crew's Moot runs (its archetype: who speaks first and how agents agree), such as synthesis; it replaces the choice above.", check: (v) => (v.trim() === '' ? undefined : phaseProblem(v)) },

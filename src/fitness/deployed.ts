@@ -87,8 +87,41 @@ export async function readDeployedScenarios(client: KubeTransport, namespace: st
   return scenariosIn(list.items ?? [], crew);
 }
 
+/** What differs between the scenarios a live crew carries and those its source defines, by name. */
+export interface ScenarioChanges {
+  /** In the source, not in the crew: written since the deploy, or not deployed. */
+  added: string[];
+  /** In the crew, not in the source. */
+  removed: string[];
+  /** In both, with another script. */
+  edited: string[];
+}
+
+const sameText = (a: string, b: string): boolean => a.replaceAll('\r\n', '\n') === b.replaceAll('\r\n', '\n');
+
+/** The scenarios that differ, compared by name and then by script (line endings aside); every list empty when the source and the crew agree. */
+export function scenarioChanges(deployed: DeployedScenario[], source: { name: string; content: string }[]): ScenarioChanges {
+  const live = new Map(deployed.map((s) => [s.name, s.content]));
+  const want = new Map(source.map((s) => [s.name, s.content]));
+  return {
+    added: [...want.keys()].filter((n) => !live.has(n)).sort(byCodeUnits),
+    removed: [...live.keys()].filter((n) => !want.has(n)).sort(byCodeUnits),
+    edited: [...want.entries()].filter(([n, c]) => live.has(n) && !sameText(live.get(n) ?? '', c)).map(([n]) => n).sort(byCodeUnits),
+  };
+}
+
 /** True when a source's scenarios differ from the deployed ones: another name, or another script. */
 export function scenariosDiffer(deployed: DeployedScenario[], source: { name: string; content: string }[]): boolean {
-  const want = new Map(source.map((s) => [s.name, s.content]));
-  return want.size !== deployed.length || deployed.some((s) => want.get(s.name) !== s.content);
+  const changes = scenarioChanges(deployed, source);
+  return changes.added.length + changes.removed.length + changes.edited.length > 0;
+}
+
+/** The difference in words a row can carry: how many scenarios are new, edited or gone since the deploy. */
+export function changesWords(changes: ScenarioChanges): string {
+  const parts = [
+    changes.added.length ? `${changes.added.length} not deployed` : '',
+    changes.edited.length ? `${changes.edited.length} edited` : '',
+    changes.removed.length ? `${changes.removed.length} no longer in the source` : '',
+  ].filter(Boolean);
+  return parts.join(', ');
 }

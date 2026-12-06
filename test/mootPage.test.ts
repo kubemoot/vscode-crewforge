@@ -50,6 +50,6 @@ describe('the Moot form while it works, and the clear panel of one fact', () => 
     const { renderMemoryPage } = await import('../src/dashboard/memoryPage');
     const parsed = { manifest: { protocolVersion: '', exportedAt: '', skipped: 0 }, facts: [{ topic: 't', key: 'k', value: 'v', agent: '', timestamp: '', thread: '' }] } as never;
     const html = renderMemoryPage({ crew: 'demo', title: 'demo', namespace: 'n', context: 'lab', parsed, clearing: { name: 'demo', typed: '' } });
-    expect(html).toContain('deletes all 1 fact and');
+    expect(html).toContain('deletes all 1 fact permanently');
   });
 });

@@ -125,6 +125,7 @@ els.input.addEventListener('input', () => {
 });
 $('signin-btn').addEventListener('click', () => vscode.postMessage({ type: 'signIn' }));
 $('noid-setting').addEventListener('click', () => vscode.postMessage({ type: 'openTokenSetting' }));
+$('noid-edit-moot').addEventListener('click', () => vscode.postMessage({ type: 'editMoot' }));
 $('noid-docs').addEventListener('click', () => vscode.postMessage({ type: 'openIdentityDocs' }));
 $('toggle').addEventListener('click', () => els.sidebar.classList.toggle('hidden'));
 $('new').addEventListener('click', () => vscode.postMessage({ type: 'new' }));
@@ -197,11 +198,28 @@ function submit(fromButton: boolean): void {
     if (fromButton) vscode.postMessage({ type: 'stop' });
     return;
   }
-  if (!input.canSend) return;
+  if (!input.canSend) {
+    refuse(input.note);
+    return;
+  }
   vscode.postMessage({ type: 'send', text: els.input.value.trim() });
   els.input.value = '';
   autoGrow();
   renderSend();
+}
+
+/**
+ * Enter on a question that cannot be asked says why, in place and at once: the reason beside the input is marked as the answer
+ * to the key press and brought into view. A key press with nothing typed, or while the crew answers, stays quiet.
+ */
+function refuse(note?: string): void {
+  if (els.input.value.trim() === '') return;
+  const reason = note || 'The crew cannot take a question yet.';
+  els.note.hidden = false;
+  els.note.textContent = reason;
+  els.note.classList.add('refused');
+  els.note.setAttribute('role', 'alert');
+  els.note.scrollIntoView?.({ block: 'nearest' });
 }
 
 /** What the input offers now: Stop while a turn runs, Send once there is text and the crew can take it, and why not when it cannot. */
@@ -268,6 +286,8 @@ function renderSend(): void {
   if (identity?.mode === 'oidc') els.signInHelp.title = `${iconTip(CHAT.signInHelp)}. Provider: ${identity.issuerURL}`;
   els.note.hidden = !input.note;
   els.note.textContent = input.note ?? '';
+  els.note.classList.remove('refused');
+  els.note.setAttribute('role', 'status');
 }
 
 function autoGrow(): void {

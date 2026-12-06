@@ -185,7 +185,8 @@ describe('renderFitnessPage', () => {
     expect(html).toContain('<td>a</td><td>1</td><td>1</td><td>0</td><td>0</td><td>1 s</td><td>85</td><td>names &lt;both&gt; nodes</td>');
     expect(html).toContain('<td>b</td><td>1</td><td>1</td><td>0</td><td>0</td><td></td><td></td><td></td>');
     expect(html).toContain('<td>gone</td><td>0</td><td>0</td><td>0</td><td>0</td><td></td><td>0</td><td></td>');
-    expect(html).toContain("From the suite&#39;s status.");
+    expect(html).toContain('but not the answers. Download the report to read each answer, or open the run in the Kubemoot dashboard.');
+    expect(html).toMatch(/data-action="report" data-arg="s1" title="Save the run/);
     expect(html).toContain('Judge: done, 2 scenarios scored, mean 43');
     expect(html).toMatch(/data-action="xlsx" data-arg="s1" title="Download/);
     expect(html).toMatch(/data-action="openDashboard" data-arg="s1" title="Open the Kubemoot dashboard/);
@@ -193,6 +194,9 @@ describe('renderFitnessPage', () => {
     const noUrl = renderFitnessPage(view({ runs: [done], selected: done }));
     expect(noUrl).not.toContain('data-action="xlsx"');
     expect(noUrl).not.toContain('data-action="openDashboard"');
+    expect(noUrl).toContain('Download the report to read each answer.');
+    expect(noUrl).not.toContain('Kubemoot dashboard');
+    expect(noUrl).toContain('data-action="report"');
     expect(noUrl).not.toContain('crewforge.dashboardUrl');
     const older = suite({ phase: 'Completed' });
     expect(renderFitnessPage(view({ runs: [older], selected: older }))).toContain('records no per-scenario results.');

@@ -620,6 +620,10 @@ export const workspace = {
       const nodeFs = await import('node:fs/promises');
       await nodeFs.rename(from.fsPath, to.fsPath);
     },
+    async writeFile(uri: Uri, bytes: Uint8Array) {
+      const nodeFs = await import('node:fs/promises');
+      await nodeFs.writeFile(uri.fsPath, bytes);
+    },
   },
   onDidOpenTextDocument(listener: Listener<unknown>) {
     recorded.documentListeners.open.push(listener);

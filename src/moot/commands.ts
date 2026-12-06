@@ -12,7 +12,7 @@ import { deleteMoot, patternProblem } from './newMoot';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
-import { allowsAnonymous, audienceProblem, editableMootYaml, editsOf, issuerProblem, mootObject, mootProblem, withEdits, type MootEdits } from './manifest';
+import { allowsAnonymous, ANONYMOUS_LABEL, ANONYMOUS_WARNING, audienceProblem, editableMootYaml, editsOf, issuerProblem, mootObject, mootProblem, withEdits, type MootEdits } from './manifest';
 import type { FormAnswers, FormApply, FormField, FormSpec } from '../create/formPage';
 import { said } from '../views/said';
 import { plainServerText } from '../redact';
@@ -36,7 +36,7 @@ export interface MootCommandDeps {
   /** The crews the Moots view knows in a namespace, so Delete Moot can offer their memory first. */
   crewsIn?: (namespace: string) => CrewSummary[];
   /** Opens the New Moot form for a cluster; `create` is what Create runs. */
-  openForm?: (context: string, create: (name: string) => Promise<{ name?: string; problem?: string }>) => void;
+  openForm?: (context: string, create: (name: string, anonymous: boolean) => Promise<{ name?: string; problem?: string }>) => void;
   /** Opens a Moot's page, as New Moot does once the Moot is applied. */
   openPage?: (name: string) => void;
   /** Milliseconds between looks at a Moot being deleted; two seconds when not given. */
@@ -105,27 +105,25 @@ function hashKeyField(now: MootEdits, secrets: string[]): FormField {
   return { key: 'hashKey', type: 'select', label: 'Sign-in secret', hint: names.length ? hint : `${hint} There is none there yet, or the Moot has no space yet: make the Secret in the space, with the key hash-key, then edit the Moot again.`, items: [{ value: '', label: 'None (no sign-in)' }, ...names.map((n) => ({ value: n, label: n }))], value: now.hashKey };
 }
 
-/** Where anonymous access is set, by where the Moot came from; the form never changes it. */
-function anonymousReason(origin?: 'git' | 'crewforge' | 'kmctl'): string {
-  if (origin === 'git') return "Set in the Moot's manifest in git, which Flux applies; this form does not change it.";
-  if (origin === 'crewforge') return 'CrewForge made this Moot with it set as shown; this form does not change it. To change it, set spec.door.access.allowAnonymous in the Moot\'s YAML (the Live tab shows it).';
-  if (origin === 'kmctl') return 'The Moot was applied with kmctl; this form does not change anonymous access. Set spec.door.access.allowAnonymous in the manifest you applied and apply it again.';
-  return "Where the Moot's manifest comes from is not known. Anonymous access is set there (spec.door.access.allowAnonymous); this form does not change it.";
+/** The words under the anonymous access box: the try-out warning, and for a Moot Flux applies, that git decides. */
+function anonymousHint(origin?: 'git' | 'crewforge' | 'kmctl'): string {
+  const git = origin === 'git' ? ' Flux applies this Moot from git and sets it back, so change the manifest in git instead.' : '';
+  return `${ANONYMOUS_WARNING}${git}`;
 }
 
 /** The Edit Moot form: plain labels, plain help, and the checks the file editor made, as the person types. */
 export function editMootSpec(name: string, context: string, now: MootEdits, more: EditContext = {}): FormSpec {
-  const anonymous = more.anonymous ? 'Allowed: anyone may ask without signing in.' : 'Not allowed: people sign in to ask.';
   return {
     title: `Edit Moot ${name}`,
     intro: `A Moot is a shared space in the cluster where crews run and keep their memory. This changes ${name} on ${context}; its name stays ${name}.`,
     submit: 'Save',
+    needsChange: true,
     fields: [
       patternField(name, now, more.space),
       { key: 'issuer', type: 'text', label: 'Sign-in address', value: now.issuer, hint: 'The https address of the provider people sign in with. Leave it empty and the door takes Kubernetes tokens.', check: (v) => (v.trim() ? issuerProblem(v) : undefined) },
       { key: 'audience', type: 'text', label: 'Sign-in client id', value: now.audience, hint: 'The client id the door checks sign-ins for. Needed when there is a sign-in address.', check: () => undefined },
       hashKeyField(now, more.secrets ?? []),
-      { key: 'anonymous', type: 'note', label: 'Anonymous access', value: anonymous, reason: anonymousReason(more.origin) },
+      { key: 'anonymous', type: 'many', label: 'Asking without signing in', hint: anonymousHint(more.origin), items: [{ value: 'allow', label: ANONYMOUS_LABEL }], values: more.anonymous ? ['allow'] : [] },
     ],
     validate: editProblem,
     apply: more.apply,
@@ -172,8 +170,8 @@ export class MootCommands {
   constructor(private readonly deps: MootCommandDeps) {}
 
   /**
-   * New Moot: opens the form page that asks for a name and nothing else. The sign-in and the pattern for its space are set
-   * later with Edit Moot. The form calls `createMoot` when the person presses Create.
+   * New Moot: opens the form page that asks for a name and whether anyone who can reach the door may ask (on by default, as kmctl's
+   * scaffold has it, for a try-out). The sign-in and the pattern for its space are set later with Edit Moot. The form calls `createMoot` when the person presses Create.
    */
   async newMoot(): Promise<void> {
     // The cluster is the one the form names, whatever the context becomes while the person types.
@@ -182,16 +180,16 @@ export class MootCommands {
       void vscode.window.showInformationMessage(NO_MOOTS);
       return;
     }
-    this.deps.openForm?.(connection.context, (name) => this.createMoot(name, connection));
+    this.deps.openForm?.(connection.context, (name, anonymous) => this.createMoot(name, connection, anonymous));
   }
 
   /** Applies the Moot with the install's defaults and opens its page; returns the Moot's name, or what is wrong with the name, for the form to show. */
-  async createMoot(name: string, connection: Connection = this.deps.connection()): Promise<{ name?: string; problem?: string }> {
+  async createMoot(name: string, connection: Connection = this.deps.connection(), allowAnonymous = false): Promise<{ name?: string; problem?: string }> {
     const bad = mootNameProblem(name);
     if (bad) return { problem: bad };
     const wanted = name.trim();
     if (await this.readOrExplain(wanted, connection)) return { problem: `${wanted} already exists on ${connection.context}. Nothing was changed.` };
-    await this.applyMoot(mootObject({ name: wanted }), connection);
+    await this.applyMoot(mootObject({ name: wanted, allowAnonymous }), connection);
     this.deps.openPage?.(wanted);
     return { name: wanted };
   }
@@ -235,7 +233,7 @@ export class MootCommands {
     const now = editsOf(moot);
     const secrets = await this.deps.secrets?.(moot.status?.namespace, moot.spec?.door?.hashKeySecretRef?.key).catch((): string[] => []);
     const apply = async (a: FormAnswers): Promise<string | undefined> => {
-      const edits: MootEdits = { pattern: String(a.pattern ?? now.pattern), issuer: String(a.issuer), audience: String(a.audience), hashKey: String(a.hashKey) };
+      const edits: MootEdits = { pattern: String(a.pattern ?? now.pattern), issuer: String(a.issuer), audience: String(a.audience), hashKey: String(a.hashKey), anonymous: (a.anonymous as string[] | undefined)?.includes('allow') ?? false };
       try {
         await this.applyMoot(withEdits(moot, name, edits), connection);
         return undefined;

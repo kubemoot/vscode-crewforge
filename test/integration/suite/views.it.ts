@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { CrewForgeApi } from '../../../src/extension';
 import type { CrewNode } from '../../../src/views/crewTree';
 import type { SourceNode } from '../../../src/views/sourceTree';
-import { addFixtureSource, closeAll, crewforge, liveCrew, pageShows, sourceNode, until } from './helpers';
+import { addFixtureSource, answerWarnings, closeAll, crewforge, liveCrew, pageShows, sourceNode, until } from './helpers';
 
 const workspace = process.env.CREWFORGE_IT_WORKSPACE ?? '';
 
@@ -53,7 +53,13 @@ describe('CrewForge views and commands in a real VS Code', () => {
     await vscode.commands.executeCommand('workbench.view.extension.kubemoot');
     await addFixtureSource(api, workspace);
   });
+  let warnings: ReturnType<typeof answerWarnings>;
+  beforeEach(() => {
+    // A run asks before it deletes the crew's memory: the tests that start runs press Run Fitness.
+    warnings = answerWarnings('Run Fitness');
+  });
   afterEach(async () => {
+    warnings.restore();
     await closeAll();
     // Each test starts grouped by Moot, so a test that fails while the list is flat cannot change what the next one reads.
     if (!api.crews.grouped) await vscode.commands.executeCommand('crewforge.groupByNamespace');
@@ -102,6 +108,21 @@ describe('CrewForge views and commands in a real VS Code', () => {
     await vscode.commands.executeCommand('crewforge.runScenario', greeting);
     const started = await until('the suite of the one scenario in the cluster', async () => (await suites('somewhere')).find((s) => s.metadata.name.startsWith('demo-greeting-')));
     assert.deepEqual(started.spec.scripts.map((s) => s.testRef), ['greeting']);
+  });
+
+  it('a run asks first, naming the crew, the Moot and the memory it deletes, and starts nothing when declined or when Export Memory First is chosen', async () => {
+    const fitness = await fitnessGroup(api, 'team-a', 'lab-ops');
+    for (const answer of [undefined, 'Export Memory First...']) {
+      warnings.restore();
+      warnings = answerWarnings(answer);
+      const before = (await suites('team-a')).length;
+      await vscode.commands.executeCommand('crewforge.runDeployedFitness', fitness);
+      const ask = warnings.shown.find((w) => w.message.startsWith('Run fitness on crew lab-ops in Moot'));
+      assert.ok(ask, JSON.stringify(warnings.shown));
+      assert.match(ask.detail ?? '', /deletes all of crew lab-ops's memory in Moot .* before every trial\. It is not restored\./);
+      assert.ok(ask.buttons.includes('Run Fitness') && ask.buttons.includes('Export Memory First...'), ask.buttons.join(', '));
+      assert.equal((await suites('team-a')).length, before, `answer ${String(answer)} starts nothing`);
+    }
   });
 
   it('Run Scenarios... runs the picked scenarios, all checked at first, for the iterations picked, as one suite', async () => {

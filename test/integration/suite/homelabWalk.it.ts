@@ -29,14 +29,15 @@ describe('the Moots and Crew Sources trees', () => {
   });
   afterEach(closeAll);
 
-  it('lists a model two servers serve as two rows with two ids, and no row of either tree shares an id', async () => {
+  it('lists a model two servers serve once, Available only when a ready server has it, and no row of either tree shares an id', async () => {
     const crew = await liveCrew(api, 'somewhere', 'demo');
     const group = (await api.crews.getChildren(crew)).find((n) => n.kind === 'section' && n.section === 'models');
     assert.ok(group, 'the demo crew has a Models group');
     const rows = await api.crews.getChildren(group);
-    const twins = rows.filter((n) => api.crews.getTreeItem(n).label === 'qwen3:14b');
-    assert.equal(twins.length, 2, 'the model shows once per server that serves it');
-    assert.notEqual(api.crews.getTreeItem(twins[0]).id, api.crews.getTreeItem(twins[1]).id);
+    const shown = (model: string) => rows.filter((n) => api.crews.getTreeItem(n).label === model).map((n) => String(api.crews.getTreeItem(n).description));
+    assert.equal(shown('qwen3:14b').length, 1, 'a model two servers serve shows once');
+    assert.match(shown('qwen3:14b')[0], /Available/);
+    assert.match(shown('qwen3:32b')[0], /No ready server has it/, 'a model only an unready server holds is not Available');
 
     const moots = await walk((n?: CrewNode) => api.crews.getChildren(n), (n: CrewNode) => String(api.crews.getTreeItem(n).id));
     assert.equal(new Set(moots).size, moots.length, `ids repeated in Moots: ${moots.filter((id, i) => moots.indexOf(id) !== i).join(', ')}`);

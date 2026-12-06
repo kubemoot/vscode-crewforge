@@ -215,6 +215,25 @@ describe('ChatPanel availability', () => {
     expect(links.availability).toHaveBeenCalledTimes(2);
   });
 
+  it('shows the agent count the cluster holds now, after an Add Agent or a redeploy, and keeps the last one when it cannot be read', async () => {
+    vi.useFakeTimers();
+    let agents: number | undefined = 1;
+    const follow = { agentSources: async () => new Map(), availability: async (): Promise<CrewAvailability> => ({ state: 'ready' }), crewNow: vi.fn(async () => (agents === undefined ? undefined : { ...crew(), agents })) };
+    ChatPanel.show(Uri.file('/ext') as never, connection, crew({ agents: 1 }), store, undefined, follow as never);
+    await vi.waitFor(() => expect(states().at(-1)?.about).toBe('1 agent'));
+    agents = 2;
+    await vi.advanceTimersByTimeAsync(AVAILABILITY_MS);
+    await vi.waitFor(() => expect(states().at(-1)?.about).toBe('2 agents'));
+    agents = undefined;
+    await vi.advanceTimersByTimeAsync(AVAILABILITY_MS);
+    await vi.waitFor(() => expect(follow.crewNow.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(states().at(-1)?.about).toBe('2 agents');
+    follow.crewNow.mockRejectedValueOnce(new Error('gone'));
+    await vi.advanceTimersByTimeAsync(AVAILABILITY_MS);
+    await vi.waitFor(() => expect(follow.crewNow.mock.calls.length).toBeGreaterThanOrEqual(4));
+    expect(states().at(-1)?.about).toBe('2 agents');
+  });
+
   it('reads it again when the panel becomes visible, one read at a time', async () => {
     let finish: (a: CrewAvailability) => void = () => undefined;
     const slow = { agentSources: async () => new Map(), availability: vi.fn(() => new Promise<CrewAvailability>((r) => (finish = r))) };

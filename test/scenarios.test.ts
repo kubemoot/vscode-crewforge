@@ -37,8 +37,16 @@ const entryAt = (root: string, kind: 'helm' | 'bundle' = 'helm'): SourceEntry =>
 
 describe('scenario templates', () => {
   it('write ADL and prose in the shape of the existing scenarios', () => {
-    expect(adlScript('smoke')).toMatch(/^DESCRIPTION smoke: .*\nDEFINE CONST QUESTION AS .*\n[\s\S]*ASSERT\(DEFER synthesis REFLECTS /);
-    expect(proseScript('smoke')).toMatch(/^# smoke: [\s\S]*- synthesis is non-empty\n\n```reflects\n[\s\S]*```\n$/);
+    expect(adlScript({ question: 'q', expected: 'e', description: 'Checks the capital' })).toMatch(/^DESCRIPTION Checks the capital\nDEFINE CONST QUESTION AS .*\n[\s\S]*ASSERT\(DEFER synthesis REFLECTS /);
+    expect(proseScript('smoke', { question: 'q', expected: 'e', description: 'Checks the capital' })).toMatch(/^# smoke: Checks the capital\n[\s\S]*- synthesis is non-empty\n\n```reflects\n[\s\S]*```\n$/);
+  });
+
+  it('writes no description line, and no placeholder, when none was typed', () => {
+    for (const text of [adlScript(), adlScript({ question: 'q', expected: 'e', description: '  ' }), proseScript('smoke'), suiteFile('test', 'smoke', 'ADL'), suiteFile('test', 'smoke', 'prose')]) {
+      expect(text).not.toMatch(/what this scenario checks|DESCRIPTION|description:/);
+    }
+    expect(proseScript('smoke')).toMatch(/^# smoke\n/);
+    expect(suiteFile('test', 'smoke', 'ADL', { question: 'q', expected: 'e', description: 'Checks "it"' })).toContain('  description: "Checks \\"it\\""');
   });
 
   it('write a one-scenario suite that parses, like the kmctl starter suite', () => {
@@ -46,7 +54,7 @@ describe('scenario templates', () => {
       const [suite] = parseManifests(suiteFile('test', 'smoke', form)) as (Manifest & { spec: { crewRef: string; iterations: number; scripts: { testRef: string; testContent: string }[] } })[];
       expect(suite).toMatchObject({ kind: 'CrewFitnessSuite', metadata: { name: 'test-smoke', labels: { 'kubemoot.ai/crew': 'test' } }, spec: { crewRef: 'test', iterations: 1 } });
       expect(suite.spec.scripts[0].testRef).toBe('smoke');
-      expect(suite.spec.scripts[0].testContent).toBe(form === 'ADL' ? adlScript('smoke') : proseScript('smoke'));
+      expect(suite.spec.scripts[0].testContent).toBe(form === 'ADL' ? adlScript() : proseScript('smoke'));
     }
   });
 });
@@ -149,14 +157,16 @@ describe('ScenarioFiles', () => {
   it('adds a scenario from a form, in the form of the crew\'s own scenarios, with the person\'s words, and opens it', async () => {
     const root = copyScaffold();
     const seen: { problems: (string | undefined)[]; spec?: FormSpec } = { problems: [] };
-    const file = await filling({ name: 'capital-city', question: 'What is the capital of France?', expected: 'Paris.' }, seen).add(entryAt(root));
+    const file = await filling({ name: 'capital-city', description: 'Asks for the capital of France', question: 'What is the capital of France?', expected: 'Paris.' }, seen).add(entryAt(root));
     expect(file).toBe(path.join(root, 'fitness', 'capital-city.yaml'));
     const text = fs.readFileSync(file!, 'utf8');
     expect(text).toContain('DEFINE CONST QUESTION AS "What is the capital of France?"');
     expect(text).toContain('REFLECTS "Paris."');
-    expect(seen.spec?.fields.map((f) => f.key)).toEqual(['name', 'question', 'expected']);
+    expect(text).toContain('DESCRIPTION Asks for the capital of France');
+    expect(text).toContain('description: "Asks for the capital of France"');
+    expect(seen.spec?.fields.map((f) => f.key)).toEqual(['name', 'description', 'question', 'expected']);
     expect(JSON.stringify(seen.spec)).not.toMatch(/ADL or prose/);
-    expect(recorded.executed.map((e) => e.id)).toEqual(['vscode.open']);
+    expect(recorded.executed.map((e) => e.id)).toEqual([]);
     expect(await filling({ name: 'capital-city', question: 'q', expected: 'e' }, seen).add(entryAt(root))).toBeUndefined();
     expect(seen.problems.at(-1)).toMatch(/capital-city already exists/);
   });
@@ -195,7 +205,7 @@ describe('ScenarioFiles', () => {
     await files.rename({ kind: 'suite-script', name: 'pods-in-namespace', owner: 'test-starter', file: suiteFileAt });
     expect(fs.readFileSync(suiteFileAt, 'utf8')).toContain('- testRef: hello\n');
     const script = path.join(root, 'fitness', 'weather.adl');
-    fs.writeFileSync(script, adlScript('weather'));
+    fs.writeFileSync(script, adlScript());
     recorded.inputs.push('forecast');
     await files.rename({ kind: 'script-file', name: 'weather', file: script });
     expect(fs.existsSync(path.join(root, 'fitness', 'forecast.adl'))).toBe(true);
@@ -279,6 +289,7 @@ describe('Run Scenario', () => {
     const connection = () => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient });
     const sources = service();
     const commands = new FitnessCommands(sources, () => undefined, connection);
+    recorded.warningAnswers.push('Run Fitness', 'Run Fitness');
     const opened: string[] = [];
     const batches = new FitnessBatches({ runDefinition: (d, def) => commands.runDefinition(d, def), openDashboard: (_d, run) => void opened.push(run) });
     const entry = entryAt(root);
@@ -342,14 +353,21 @@ describe('the scenario commands', () => {
     const reload = vi.fn(async () => []);
     registerScenarioCommands({ files: files as never, runScenario, reload, guard: async (a) => a() });
     const run = (id: string, node?: SourceNode) => recorded.commands.get(id)!(node) as Promise<void>;
-    await run('crewforge.addScenario', { kind: 'fitness', entry, deployment: deployment.deployment });
+    const fitnessNode: SourceNode = { kind: 'fitness', entry, deployment: deployment.deployment };
+    recorded.infoAnswers.push('Open File');
+    await run('crewforge.addScenario', fitnessNode);
+    await vi.waitFor(() => expect(recorded.executed.map((e) => e.id)).toEqual(['vscode.open']));
+    expect(recorded.info.at(-1)).toBe('Added the scenario b to b.adl.');
+    recorded.infoAnswers.push('Run Fitness');
+    await run('crewforge.addScenario', fitnessNode);
+    await vi.waitFor(() => expect(recorded.executed.at(-1)).toMatchObject({ id: 'crewforge.runFitness', args: [fitnessNode] }));
     files.add.mockResolvedValueOnce(undefined);
     await run('crewforge.addScenario', { kind: 'declSection', entry, section: 'fitness', items: [] });
     await run('crewforge.addScenario', { kind: 'message', text: 'x' });
     await run('crewforge.renameScenario', declared);
     await run('crewforge.deleteScenario', declared);
     await run('crewforge.deleteScenario', { kind: 'message', text: 'x' });
-    expect(reload).toHaveBeenCalledTimes(3);
+    expect(reload).toHaveBeenCalledTimes(4);
     await run('crewforge.runScenario', declared);
     expect(runScenario).toHaveBeenCalledWith(declared);
   });

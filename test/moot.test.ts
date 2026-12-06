@@ -160,13 +160,13 @@ describe('MootCommands', () => {
 
     it('opens the form for the cluster, which asks only for the name; Create applies the Moot with defaults and opens its page', async () => {
       const opened: string[] = [];
-      let create: (name: string) => Promise<{ name?: string; problem?: string }> = async () => ({});
+      let create: (name: string, anonymous: boolean) => Promise<{ name?: string; problem?: string }> = async () => ({});
       const forms: string[] = [];
       commands = new MootCommands({ ...deps, openPage: (name) => void opened.push(name), openForm: (context, c) => (forms.push(context), (create = c)) });
       await commands.newMoot();
       expect(forms).toEqual(['lab']);
       expect(recorded.inputTitles).toHaveLength(0);
-      expect(await create(' pilot ')).toEqual({ name: 'pilot' });
+      expect(await create(' pilot ', false)).toEqual({ name: 'pilot' });
       expect(applied()[0].args).toEqual(['--context', 'lab', 'apply', '--server-side', '--field-manager=crewforge', '-f', '-']);
       const [moot] = parseManifests(applied()[0].input ?? '');
       expect(moot).toMatchObject({ kind: 'Moot', metadata: { name: 'pilot' }, spec: {} });
@@ -175,15 +175,23 @@ describe('MootCommands', () => {
       expect(recorded.said.at(-1)).toContain('Applied the Moot pilot');
     });
 
+    it('creates a try-out Moot that lets anyone who can reach the door ask, as kmctl\'s scaffold does, when the box is ticked', async () => {
+      let create: (name: string, anonymous: boolean) => Promise<{ name?: string; problem?: string }> = async () => ({});
+      commands = new MootCommands({ ...deps, openForm: (_c, c) => void (create = c) });
+      await commands.newMoot();
+      expect(await create('tryout', true)).toEqual({ name: 'tryout' });
+      expect(parseManifests(applied()[0].input ?? '')[0]).toMatchObject({ metadata: { name: 'tryout' }, spec: { door: { access: { allowAnonymous: true } } } });
+    });
+
     it('works without a form or a page to open, and applies to the cluster the form was opened for when the context changes', async () => {
       await commands.newMoot();
       let context = 'lab';
       const conn = (name: string) => ({ source: '/k', context: name, client: api, namespace: 'team-a' }) as unknown as Connection;
-      let create: (name: string) => Promise<{ name?: string; problem?: string }> = async () => ({});
+      let create: (name: string, anonymous: boolean) => Promise<{ name?: string; problem?: string }> = async () => ({});
       commands = new MootCommands({ ...deps, connection: () => conn(context), openForm: (_c, c) => void (create = c) });
       await commands.newMoot();
       context = 'other';
-      expect(await create('pilot')).toEqual({ name: 'pilot' });
+      expect(await create('pilot', false)).toEqual({ name: 'pilot' });
       expect(applied().at(-1)?.args.slice(0, 2)).toEqual(['--context', 'lab']);
     });
 
@@ -310,7 +318,7 @@ describe('MootCommands', () => {
     const kubectls = () => ran.filter((r) => r.command === 'kubectl');
     let asked: ReturnType<typeof editMootSpec> | undefined;
     let applied: string | undefined;
-    const withAnswers = (answers?: Record<string, string>, extra: Partial<ConstructorParameters<typeof MootCommands>[0]> = {}) => {
+    const withAnswers = (answers?: Record<string, string | string[]>, extra: Partial<ConstructorParameters<typeof MootCommands>[0]> = {}) => {
       applied = undefined;
       commands = new MootCommands({
         ...deps,
@@ -332,7 +340,7 @@ describe('MootCommands', () => {
       await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
       expect(asked?.title).toBe('Edit Moot team-a');
       expect(asked?.intro).toContain('A Moot is a shared space in the cluster where crews run and keep their memory');
-      expect(asked?.fields.map((f) => f.label)).toEqual(['Name pattern for its space', 'Sign-in address', 'Sign-in client id', 'Sign-in secret', 'Anonymous access']);
+      expect(asked?.fields.map((f) => f.label)).toEqual(['Name pattern for its space', 'Sign-in address', 'Sign-in client id', 'Sign-in secret', 'Asking without signing in']);
       expect(JSON.stringify(asked?.fields)).not.toMatch(/namespace/i);
       expect(asked?.fields.find((f) => f.key === 'issuer')).toMatchObject({ value: 'https://idp.test' });
       expect(kubectls()).toEqual([]);
@@ -346,7 +354,7 @@ describe('MootCommands', () => {
       expect(asks).toEqual([['team-a', undefined]]);
       expect(asked?.fields[0]).toMatchObject({ type: 'note', reason: expect.stringContaining('cannot change') });
       expect(asked?.fields.find((f) => f.key === 'hashKey')).toMatchObject({ type: 'select', items: [{ value: '' }, { value: 'door-hash' }, { value: 'other' }] });
-      expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ value: expect.stringContaining('Not allowed') });
+      expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ type: 'many', values: [], items: [{ value: 'allow', label: 'Let anyone who can reach the door ask (for a try-out)' }], hint: expect.stringContaining('For a try-out on your own cluster') });
     });
 
     it('keeps the form open with the error in the form words when the apply fails', async () => {
@@ -362,7 +370,17 @@ describe('MootCommands', () => {
       withAnswers(undefined, { secrets: async () => { throw new Error('forbidden'); } });
       await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
       expect(asked?.fields.find((f) => f.key === 'hashKey')).toMatchObject({ hint: expect.stringContaining('make the Secret in the space') });
-      expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ value: expect.stringContaining('Allowed') });
+      expect(asked?.fields.find((f) => f.key === 'anonymous')).toMatchObject({ type: 'many', values: ['allow'] });
+    });
+
+    it('turns anonymous asking on and off with the box, keeping the sign-in and the rest of the spec', async () => {
+      withAnswers({ pattern: 'moot-*', issuer: '', audience: '', hashKey: '', anonymous: ['allow'] });
+      await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(parseManifests(kubectls()[0].input ?? '')[0]).toMatchObject({ spec: { door: { access: { allowAnonymous: true } } } });
+      api.answers[BY_NAME] = JSON.stringify({ ...liveMoot('http://d', undefined, {}), spec: { door: { access: { allowAnonymous: true } } } });
+      withAnswers({ pattern: 'moot-*', issuer: '', audience: '', hashKey: '', anonymous: [] });
+      await commands.edit({ kind: 'moot', moot: { name: 'team-a' } });
+      expect(JSON.stringify(parseManifests(kubectls().at(-1)?.input ?? '')[0])).not.toContain('allowAnonymous');
     });
 
     it('applies the answers on Save and keeps the rest of the spec', async () => {
@@ -390,7 +408,7 @@ describe('MootCommands', () => {
 
     it('clears the pattern and the sign-in when they are emptied, and keeps nothing of an empty door', () => {
       const live = JSON.parse(JSON.stringify(liveMoot('http://d', { issuerURL: 'https://i.test', audience: 'a' }))) as never;
-      expect(editsOf(live)).toEqual({ pattern: '', issuer: 'https://i.test', audience: 'a', hashKey: '' });
+      expect(editsOf(live)).toEqual({ pattern: '', issuer: 'https://i.test', audience: 'a', hashKey: '', anonymous: false });
       expect(withEdits(live, 'team-a', { pattern: '', issuer: '', audience: '', hashKey: '' }).spec).toEqual({});
     });
   });
@@ -517,7 +535,7 @@ describe('withEdits keeps what the form does not hold', () => {
     expect(cleared.door).toEqual({ access: { other: 1 } });
     const bare = { metadata: { name: 'a' }, spec: { door: { access: { oidc: { issuerURL: 'https://i.test', audience: 'x' } } } } } as never;
     expect(withEdits(bare, 'a', { pattern: '', issuer: '', audience: '', hashKey: '' }).spec).toEqual({});
-    expect(editsOf({ metadata: { name: 'a' } } as never)).toEqual({ pattern: '', issuer: '', audience: '', hashKey: '' });
+    expect(editsOf({ metadata: { name: 'a' } } as never)).toEqual({ pattern: '', issuer: '', audience: '', hashKey: '', anonymous: false });
   });
 });
 

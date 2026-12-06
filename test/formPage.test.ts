@@ -195,3 +195,41 @@ describe('a form that applies its answers', () => {
     await first;
   });
 });
+
+describe('a form that changes something that exists', () => {
+  const save: FormSpec = { title: 'Edit', submit: 'Save', needsChange: true, fields: [{ key: 'text', type: 'text', label: 'Text', value: 'old' }, { key: 'kind', type: 'select', label: 'Kind', items: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], value: 'a' }, { key: 'extras', type: 'many', label: 'Extras', items: [{ value: 'x', label: 'X' }], values: [] }] };
+  const open = () => {
+    const done: (FormAnswers | undefined)[] = [];
+    const page = new FormPage(save, (a) => done.push(a), async () => undefined);
+    return { page, done, send: (field: string, value: string) => page.field(JSON.stringify({ field, value })) };
+  };
+
+  it('keeps Save off, saying so, until an answer differs from what the form opened with, and off again when put back', async () => {
+    const { page, send } = open();
+    expect(page.blocked).toBe('Nothing has changed yet.');
+    expect(await page.render()).toMatch(/aria-describedby="why-submit" disabled>Save<\/button><span class="reason" id="why-submit">Nothing has changed yet\./);
+    send('kind', 'b');
+    expect(page.blocked).toBeUndefined();
+    send('kind', 'a');
+    expect(page.blocked).toBe('Nothing has changed yet.');
+    send('extras:x', 'true');
+    expect(page.blocked).toBeUndefined();
+    send('extras:x', 'false');
+    send('text', 'new');
+    expect(page.blocked).toBeUndefined();
+  });
+
+  it('does not hand over unchanged answers on a refused submit', async () => {
+    const { page, done } = open();
+    await page.actions.submit();
+    expect(done).toEqual([]);
+    expect(page.error).toBe('Nothing has changed yet.');
+  });
+
+  it('is not asked of a form that creates', () => {
+    const { page } = make();
+    expect(page.blocked).toBeDefined();
+    const create = new FormPage({ ...save, needsChange: undefined }, () => undefined, async () => undefined);
+    expect(create.blocked).toBeUndefined();
+  });
+});

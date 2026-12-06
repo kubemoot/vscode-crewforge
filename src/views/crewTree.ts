@@ -4,7 +4,7 @@ import { connect, namespaceScope, type Connection } from '../connection';
 import { loadCrewDetails, type CrewDetails } from '../crew/details';
 import type { Group } from '../crew/groups';
 import { readToolCatalog, type ToolCatalog } from '../crew/toolCatalog';
-import { scenariosDiffer } from '../fitness/deployed';
+import { scenarioChanges } from '../fitness/deployed';
 import { titleOf } from '../crew/displayName';
 import { isConnectionProblem } from '../k8s/request';
 import { ALL_MOOTS, listCrewsEach, type CrewListing, type CrewSummary } from '../k8s/crews';
@@ -208,16 +208,18 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
       if (this.kinds === kinds) this.kinds = undefined;
     });
     const details = await loadCrewDetails(connection.client, await kinds, crew.namespace, crew.name);
-    // While a fitness run of the crew is in progress its own objects are in the namespace, so a difference now says nothing about the source.
-    details.scenariosChanged = this.fitnessBusy(crew.namespace, crew.name) ? undefined : await this.scenariosChanged(crew, details);
+    // A run's own objects are not scenario ConfigMaps, so a run in progress changes neither side of the comparison.
+    const changes = await this.scenarioChanges(crew, details);
+    details.scenarioChanges = changes;
+    details.scenariosChanged = changes && changes.added.length + changes.removed.length + changes.edited.length > 0;
     this.details.set(crewKey(crew), details);
     return details;
   }
 
   /** Whether the open source's scenarios differ from those the crew carries; unknown without a source, or when it cannot be read. */
-  private async scenariosChanged(crew: CrewSummary, details: CrewDetails): Promise<boolean | undefined> {
+  private async scenarioChanges(crew: CrewSummary, details: CrewDetails): Promise<ReturnType<typeof scenarioChanges> | undefined> {
     const source = await this.sourceScenarios?.(crew).catch(() => undefined);
-    return source && scenariosDiffer(details.scenarios ?? [], source);
+    return source && scenarioChanges(details.scenarios ?? [], source);
   }
 
   private async loadCrew(crew: CrewSummary): Promise<CrewNode[]> {

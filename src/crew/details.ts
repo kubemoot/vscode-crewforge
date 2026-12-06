@@ -88,6 +88,8 @@ export interface CrewDetails {
   scenarios?: DeployedScenario[];
   /** True when the workspace source's scenarios differ from the deployed ones; unknown without a source. */
   scenariosChanged?: boolean;
+  /** Which scenarios differ, by name, when the source's differ. */
+  scenarioChanges?: import('../fitness/deployed').ScenarioChanges;
 }
 
 type Obj = Manifest & { spec?: Record<string, unknown>; status?: Record<string, unknown> };

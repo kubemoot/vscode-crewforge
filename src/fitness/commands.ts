@@ -10,6 +10,16 @@ import type { KubemootKind } from '../source/live';
 import type { FitnessActivity } from './controls';
 import { isRunning, listRuns, runReport, runsInProgress, startRun } from './fitness';
 import { said } from '../views/said';
+import { listMoots } from '../k8s/moot';
+import type { CrewSummary } from '../k8s/crews';
+
+const RUN = 'Run Fitness';
+const EXPORT_FIRST = 'Export Memory First...';
+
+/** What a run does to the crew's memory, in the words the confirmation shows. */
+export function memoryClearedWarning(crew: string, moot: string): string {
+  return `This deletes all of crew ${crew}'s memory in Moot ${moot} before every trial. It is not restored.`;
+}
 
 /** Run a crew's fitness from the Crew Sources view, and read a run's report. */
 export class FitnessCommands {
@@ -18,6 +28,8 @@ export class FitnessCommands {
     private readonly afterStart: () => void,
     private readonly connectTo: () => Connection = () => connect(),
     private readonly activity?: FitnessActivity,
+    /** Opens the crew's memory page, where it can be exported first. */
+    private readonly openMemory?: (crew: CrewSummary) => void,
   ) {}
 
   /**
@@ -64,6 +76,7 @@ export class FitnessCommands {
 
   /** Starts a run after warning about runs of other crews on the shared accelerators; the run's name, or undefined when the developer declines. */
   private async start(client: KubeTransport, kinds: Map<string, KubemootKind>, deployment: Deployment, definition: Manifest): Promise<string | undefined> {
+    if (!(await this.confirmMemoryCleared(client, deployment))) return undefined;
     const busy = await runsInProgress(client, kinds, deployment.namespace);
     if (busy.length && !(await this.confirmBusy(busy.map((r) => `${r.namespace}/${r.name}`)))) return undefined;
     const name = await startRun(client, kinds, deployment.namespace, definition);
@@ -71,6 +84,18 @@ export class FitnessCommands {
     said(`Started ${name} in ${deployment.namespace}. Its Fitness dashboard follows it.`);
     this.afterStart();
     return name;
+  }
+
+  /**
+   * A fitness run deletes the crew's memory before every trial, so nothing starts without the person saying so. Export Memory
+   * First opens the memory page and starts nothing; the run is asked for again once the copy is made.
+   */
+  private async confirmMemoryCleared(client: KubeTransport, deployment: Deployment): Promise<boolean> {
+    const crew = deployment.crew.name;
+    const moot = (await listMoots(client, [deployment.namespace]))[0]?.name ?? deployment.namespace;
+    const answer = await vscode.window.showWarningMessage(`Run fitness on crew ${crew} in Moot ${moot}?`, { modal: true, detail: memoryClearedWarning(crew, moot) }, RUN, ...(this.openMemory ? [EXPORT_FIRST] : []));
+    if (answer === EXPORT_FIRST) this.openMemory?.(deployment.crew);
+    return answer === RUN;
   }
 
   private async pick(definitions: Manifest[], deployment: Deployment): Promise<Manifest | undefined> {

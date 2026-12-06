@@ -1,7 +1,8 @@
 import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import type { CrewForgeApi } from '../../../src/extension';
-import { REQUESTS_ROUTE } from '../../fakeRoutes';
+import { openTokenSetting } from '../../../src/settingsLink';
+import { JUDGE_DONE_ROUTE, REQUESTS_ROUTE } from '../../fakeRoutes';
 import { addFixtureSource, closeAll, crewforge, liveCrew, pageShows, sourceNode, until } from './helpers';
 
 const API = process.env.CREWFORGE_IT_API ?? '';
@@ -92,14 +93,34 @@ describe('CrewForge webviews in a real VS Code', () => {
       'Judge: done, 2 scenarios scored, mean 72',
       'Lists every pod with its phase.',
       'Names the warning events but misses their reasons.',
-      'transcripts stay in',
-      'open the run in the Kubemoot dashboard to read them',
+      'Download the report to read each answer',
+      'Download Report',
     ]);
     const shown = api.pages().find((p) => p.key === key)?.shown ?? '';
     assert.ok(!shown.includes('Open in Kubemoot dashboard'), 'with no dashboard address set, the button is left out');
+    assert.ok(!shown.includes('Kubemoot dashboard'), 'with no dashboard address set, the page points nowhere that cannot be reached');
     const requests = (await (await fetch(`${API}${REQUESTS_ROUTE}`)).json()) as string[];
     const dashboardReads = requests.filter((r) => /\/api\/v1\/services\?|\/proxy(\/dashboard)?\/api\/(kubemoot|nats)\//.test(r));
     assert.deepEqual(dashboardReads, [], 'CrewForge reads no Kubemoot dashboard API');
+  });
+
+  it('a suite being judged leaves "judging" by itself once the judge finishes, with no Refresh', async () => {
+    const node = await liveCrew(api, 'somewhere', 'demo');
+    await vscode.commands.executeCommand('crewforge.openFitnessDashboard', node);
+    const key = 'fitness:somewhere/demo';
+    await pageShows(api, key, ['Runs', 'demo-judging']);
+    assert.ok(await api.press(key, 'select', 'demo-judging'));
+    await pageShows(api, key, ['Judge: judging']);
+    assert.equal((await fetch(`${API}${JUDGE_DONE_ROUTE}/somewhere/demo-judging`)).status, 200);
+    await pageShows(api, key, ['Judge: done']);
+    assert.ok(!(api.pages().find((p) => p.key === key)?.shown ?? '').includes('Judge: judging'));
+  });
+
+  it('Open Settings from Ask lands on the Settings editor, and the setting it names is machine scope, so a remote window uses the Remote tab', async () => {
+    await openTokenSetting();
+    await until('the Settings editor', () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => /settings/i.test(t.label)), () => vscode.window.tabGroups.all.flatMap((g) => g.tabs.map((t) => t.label)));
+    const declared = vscode.extensions.getExtension('kubemoot.crewforge')?.packageJSON as { contributes: { configuration: { properties: Record<string, { scope?: string }> } } };
+    assert.equal(declared.contributes.configuration.properties['crewforge.tokenServiceAccount']?.scope, 'machine');
   });
 
   it('the chat opens and shows the crew', async () => {

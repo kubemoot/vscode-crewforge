@@ -28,12 +28,6 @@ const CHANNEL_LABELS: Record<Channel, string> = {
   flux: 'Flux',
 };
 
-const CHANNEL_CLI: Record<Channel, string> = {
-  helm: 'helm upgrade --install',
-  bundle: 'kubectl apply --server-side',
-  flux: 'commit and push',
-};
-
 /** The objects of a bundle deployment that differ from its source, as keys; none for a chart, which Helm applies whole. */
 function changedOnly(node: Extract<SourceNode, { kind: 'deployment' }>): Set<string> | undefined {
   if (node.deployment.channel !== 'bundle' || !node.drift) return undefined;
@@ -203,7 +197,7 @@ export class DeployCommands {
 /** The deployable channel the developer picks; undefined when cancelled, unavailable, or Flux. */
 export async function pickChannel(options: ChannelOption[]): Promise<DeployChannel | undefined> {
   const choice = await vscode.window.showQuickPick(
-    options.map((option) => ({ label: `${option.enabled ? '' : '$(circle-slash) '}${CHANNEL_LABELS[option.channel]}`, description: option.reason ?? CHANNEL_TIPS[option.channel], detail: option.enabled ? `Runs: ${CHANNEL_CLI[option.channel]}` : undefined, option })),
+    options.map((option) => ({ label: `${option.enabled ? '' : '$(circle-slash) '}${CHANNEL_LABELS[option.channel]}`, description: option.reason ?? CHANNEL_TIPS[option.channel], option })),
     { placeHolder: 'Deploy through which channel? (Step 2 of 3)' },
   );
   if (!choice) return undefined;

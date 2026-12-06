@@ -77,14 +77,25 @@ function runSection(v: FitnessView, r: FitnessRun): string {
 }
 
 function runButtons(v: FitnessView, r: FitnessRun): ButtonSpec[] {
+  return [...controlButtons(v, r), ...resultButtons(v, r)];
+}
+
+function controlButtons(v: FitnessView, r: FitnessRun): ButtonSpec[] {
   const controls = runControls(r, v.controls);
   const specs: ButtonSpec[] = [];
   if (controls.pause) specs.push({ action: 'pause', arg: r.name, label: 'Pause', title: ACTIONS.pause });
   if (controls.resume) specs.push({ action: 'resume', arg: r.name, label: 'Resume', title: ACTIONS.resume });
   if (controls.stop) specs.push({ action: 'stop', arg: r.name, label: 'Stop', title: r.kind === 'CrewFitnessSuite' ? ACTIONS.stopSuite : ACTIONS.stopSingle });
-  // These need the Kubemoot dashboard's address; without it they are left out, since the results above come from the cluster itself.
+  return specs;
+}
+
+/** Where a finished run's results can be read: the report through the cluster's API, and the dashboard's own links when its address is set (left out without one, since the results above come from the cluster itself). */
+function resultButtons(v: FitnessView, r: FitnessRun): ButtonSpec[] {
+  const specs: ButtonSpec[] = [];
+  const suite = r.kind === 'CrewFitnessSuite';
+  if (suite && !isRunning(r) && (r.scenarios || r.artifact)) specs.push({ action: 'report', arg: r.name, label: 'Download Report', title: ACTIONS.report });
   if (r.artifact && v.xlsxUrl) specs.push({ action: 'xlsx', arg: r.name, label: 'Open XLSX', title: ACTIONS.xlsx });
-  if (r.kind === 'CrewFitnessSuite' && v.dashboardRunUrl) specs.push({ action: 'openDashboard', arg: r.name, label: 'Open in Kubemoot dashboard', title: ACTIONS.openRunInDashboard });
+  if (suite && v.dashboardRunUrl) specs.push({ action: 'openDashboard', arg: r.name, label: 'Open in Kubemoot dashboard', title: ACTIONS.openRunInDashboard });
   return specs;
 }
 
@@ -118,7 +129,7 @@ function suiteDetail(v: FitnessView, r: FitnessRun): string {
   const scores = new Map((r.judge?.scores ?? []).map((s) => [s.scenario, s]));
   const reasons = new Map((r.scenarios ?? []).map((s) => [s.name, s.failureReason]));
   const rows = withScoredOnly(results, scores).map((s) => scenarioRow(s, scores.get(s.scenario), s.failureReason ?? reasons.get(s.scenario)));
-  const where = live.length ? 'From the iterations in the cluster.' : statusNote(r);
+  const where = live.length ? 'From the iterations in the cluster.' : statusNote(v, r);
   const judge = `Judge: ${judgeText(r)}`;
   return `${heading('h3', 'Scenarios', HEADINGS.Scenarios)}${legend()}${table(['Scenario', 'Done', 'Gates passed', 'Gates failed', 'Errored', 'Mean duration', 'Judge score', 'Judge reason', 'Failure reason'], rows, 'No iterations yet.')}${note(where)}<p>${escape(judge)}</p>`;
 }
@@ -149,9 +160,12 @@ function legend(): string {
   return `<details class="legend"><summary title="${escape(label)}" aria-label="${escape(label)}">i</summary>${lines}</details>`;
 }
 
-function statusNote(r: FitnessRun): string {
+function statusNote(v: FitnessView, r: FitnessRun): string {
   if (isRunning(r)) return 'The suite has not finished an iteration yet.';
-  if (r.scenarios) return "From the suite's status. The transcripts stay in Kubemoot's object store; open the run in the Kubemoot dashboard to read them.";
+  if (r.scenarios) {
+    const dashboard = v.dashboardRunUrl ? ', or open the run in the Kubemoot dashboard' : '';
+    return `From the suite's status, which records the gates, the scores and the judge's reasons but not the answers. Download the report to read each answer${dashboard}.`;
+  }
   return "The cluster no longer holds the iterations, and the suite's status records no per-scenario results.";
 }
 

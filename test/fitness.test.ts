@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FitnessCommands } from '../src/fitness/commands';
-import { failureOf, gateCounts, hasFailedGates, isRunning, judgeOf, listRuns, scenarioResults, scenarioResultsFromStatus, runName, runReport, runsInProgress, runSummary, scenariosOf, startRun, toRun, type FitnessRun } from '../src/fitness/fitness';
+import { isJudging, failureOf, gateCounts, hasFailedGates, isRunning, judgeOf, listRuns, scenarioResults, scenarioResultsFromStatus, runName, runReport, runsInProgress, runSummary, scenariosOf, startRun, toRun, type FitnessRun } from '../src/fitness/fitness';
 import type { KubeClient } from '../src/k8s/request';
 import type { Deployment } from '../src/source/deployments';
 import type { CrewSource } from '../src/source/discover';
@@ -8,7 +8,7 @@ import { discoverKinds } from '../src/source/live';
 import type { Manifest } from '../src/source/manifests';
 import { SourceService, type SourceDeps } from '../src/source/service';
 import { SourceTreeProvider } from '../src/views/sourceTree';
-import { FakeCluster } from './fakeCluster';
+import { FakeCluster, mootFor } from './fakeCluster';
 import { recorded, resetFake } from './vscodeFake';
 
 function fitnessObj(kind: 'CrewFitness' | 'CrewFitnessSuite', name: string, namespace: string, crew: string, status: Record<string, unknown> = {}, created = '2026-09-27T10:00:00Z'): Manifest {
@@ -31,6 +31,18 @@ describe('runs', () => {
     expect(runSummary({ ...suite, phase: '', failed: undefined, errored: undefined })).toBe('Pending · 2 gates passed, 0 failed, 0 errored');
     expect(isRunning(fresh)).toBe(true);
     expect(isRunning(suite)).toBe(false);
+  });
+
+  it('follows the judge by the suite\'s status: judging while the judge is at work on a finished suite, never for a running, cancelled or single run', () => {
+    const run = (phase: string, judge?: { phase: string }, kind: 'CrewFitness' | 'CrewFitnessSuite' = 'CrewFitnessSuite') => toRun(kind, { ...fitnessObj(kind, 'r', 'ns', 'demo', { phase, ...(judge ? { judge: { ...judge, judged: 0, total: 1, scores: [] } } : {}) }) } as never);
+    expect(isJudging(run('Completed', { phase: 'Judging' }))).toBe(true);
+    expect(isJudging(run('Completed', { phase: 'Pending' }))).toBe(true);
+    expect(isJudging(run('Completed', { phase: 'Complete' }))).toBe(false);
+    expect(isJudging(run('Completed', { phase: 'Skipped' }))).toBe(false);
+    expect(isJudging(run('Completed'))).toBe(false);
+    expect(isJudging(run('Running', { phase: 'Pending' }))).toBe(false);
+    expect(isJudging(run('Cancelled', { phase: 'Pending' }))).toBe(false);
+    expect(isJudging(run('Completed', { phase: 'Judging' }, 'CrewFitness'))).toBe(false);
   });
 
   it('keeps a text creation time and drops any other kind', () => {
@@ -156,7 +168,8 @@ describe('fitness in the tree and commands', () => {
   });
 
   const connection = () => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient });
-  const commands = (service = new SourceService(deps())) => new FitnessCommands(service, () => started++, connection);
+  const memoryOpened: string[] = [];
+  const commands = (service = new SourceService(deps())) => new FitnessCommands(service, () => started++, connection, undefined, (crew) => void memoryOpened.push(crew.name));
   const fitnessNode = { kind: 'fitness' as const, entry, deployment };
 
   it('shows runs with icons by phase, or says there are none', async () => {
@@ -183,9 +196,9 @@ describe('fitness in the tree and commands', () => {
   it('runs a picked definition, warning first when another run is in progress', async () => {
     cluster.add(fitnessObj('CrewFitnessSuite', 'busy', 'far', 'x', { phase: 'Running' }));
     recorded.quickPicks.push((items: { label: string }[]) => items[0], (items: { label: string }[]) => items[0]);
-    recorded.warningAnswers.push(undefined, 'Start anyway');
+    recorded.warningAnswers.push('Run Fitness', undefined, 'Run Fitness', 'Start anyway');
     await commands().runFitness(fitnessNode);
-    expect(recorded.warnings[0]).toContain('far/busy');
+    expect(recorded.warnings[1]).toContain('far/busy');
     expect(cluster.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
     await commands().runFitness({ kind: 'deployment', entry, deployment });
     expect(cluster.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
@@ -195,8 +208,9 @@ describe('fitness in the tree and commands', () => {
 
   it('starts without asking on a quiet cluster, and explains when there is nothing to run', async () => {
     recorded.quickPicks.push((items: { label: string }[]) => items[0]);
+    recorded.warningAnswers.push('Run Fitness');
     await commands().runFitness(fitnessNode);
-    expect(recorded.warnings).toEqual([]);
+    expect(recorded.warnings).toHaveLength(1);
     expect(started).toBe(1);
     const empty = new SourceService({ ...deps(), exec: async (cmd) => ({ code: cmd === 'git' ? 128 : 0, stdout: cmd === 'git' ? '' : 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: demo\n', stderr: '' }) });
     await commands(empty).runFitness(fitnessNode);
@@ -211,14 +225,44 @@ describe('fitness in the tree and commands', () => {
     expect(started).toBe(1);
   });
 
+  it('confirms before any run, naming that it deletes the crew\'s memory before every trial, and starts nothing without a yes', async () => {
+    recorded.quickPicks.push((items: { label: string }[]) => items[0], (items: { label: string }[]) => items[0]);
+    recorded.warningAnswers.push(undefined);
+    expect(await commands().runFitness(fitnessNode)).toBeUndefined();
+    expect(recorded.warnings[0]).toBe('Run fitness on crew demo in Moot ns?');
+    expect(recorded.warningDetails[0]).toBe("This deletes all of crew demo's memory in Moot ns before every trial. It is not restored.");
+    expect(cluster.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    expect(started).toBe(0);
+    expect(memoryOpened).toEqual([]);
+  });
+
+  it('names the Moot by its own name, not its space, when a Moot owns the space', async () => {
+    cluster.add(mootFor('team', 'ns'));
+    recorded.quickPicks.push((items: { label: string }[]) => items[0]);
+    recorded.warningAnswers.push(undefined);
+    await commands().runFitness(fitnessNode);
+    expect(recorded.warnings[0]).toBe('Run fitness on crew demo in Moot team?');
+    expect(recorded.warningDetails[0]).toContain("crew demo's memory in Moot team before");
+  });
+
+  it('offers Export Memory First, which opens the memory page and starts nothing', async () => {
+    recorded.quickPicks.push((items: { label: string }[]) => items[0]);
+    recorded.warningAnswers.push('Export Memory First...');
+    expect(await commands().runFitness(fitnessNode)).toBeUndefined();
+    expect(memoryOpened).toEqual(['demo']);
+    expect(cluster.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    expect(started).toBe(0);
+  });
+
   it('reruns a remembered definition without asking, and asks when the source no longer has it', async () => {
+    recorded.warningAnswers.push('Run Fitness');
     expect(await commands().runFitness(fitnessNode, 'rendered-suite')).toBe('rendered-suite');
     expect(recorded.quickPicks).toEqual([]);
     expect(await commands().runFitness(fitnessNode, 'rendered-suite')).toBeUndefined();
     expect(recorded.info.at(-1)).toMatch(/^A fitness run of demo is in progress \(rendered-suite-\d{8}-\d{6}\)/);
     cluster.objects.at(-1)!.status = { phase: 'Completed' };
     recorded.quickPicks.push((items: { label: string }[]) => items[0]);
-    recorded.warningAnswers.push('Start anyway');
+    recorded.warningAnswers.push('Run Fitness');
     expect(await commands().runFitness(fitnessNode, 'gone')).toBe('rendered-suite');
     expect(started).toBe(2);
   });

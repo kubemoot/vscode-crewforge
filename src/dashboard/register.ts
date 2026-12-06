@@ -10,7 +10,8 @@ import { isGroup, type Group } from '../crew/groups';
 import { KubeTools } from '../deploy/deployer';
 import { liveDeployment, sourceForCrew } from '../deploy/liveCrew';
 import { ControlsReader, RunControls, type FitnessActivity } from '../fitness/controls';
-import { isRunning, listIterations, listRuns, type FitnessRun } from '../fitness/fitness';
+import { isJudging, isRunning, listIterations, listRuns, type FitnessRun } from '../fitness/fitness';
+import { readReport } from '../fitness/report';
 import { readDeployedScenarios } from '../fitness/deployed';
 import { KubeError, type KubeTransport } from '../k8s/request';
 import { listCrews, listCrewsEach, type CrewSummary } from '../k8s/crews';
@@ -326,6 +327,11 @@ export class Dashboards implements vscode.Disposable {
     const xlsxUrl = run.artifact ? `${base}/api/kubemoot/crewfitnesssuites/${namespace}/${encodeURIComponent(run.name)}/artifact` : undefined;
     // The dashboard's Fitness page takes no query: the person picks the run there.
     return { iterations, xlsxUrl, dashboardRunUrl: `${base}/fitness` };
+  }
+
+  /** The transport the fitness dashboard reads and downloads through. */
+  fitnessClient(): KubeTransport {
+    return this.parts.connect().client;
   }
 
   get fitnessControls(): RunControls {
@@ -682,7 +688,7 @@ class FitnessDashboard implements PageModel {
   }
 
   refreshMs(): number | undefined {
-    return this.view?.runs.some(isRunning) ? REFRESH.fitnessRunning : undefined;
+    return this.view?.runs.some((r) => isRunning(r) || isJudging(r)) ? REFRESH.fitnessRunning : undefined;
   }
 
   private runNamed(name?: string): FitnessRun | undefined {
@@ -703,12 +709,28 @@ class FitnessDashboard implements PageModel {
     xlsx: async () => {
       if (this.view?.xlsxUrl) await vscode.env.openExternal(vscode.Uri.parse(this.view.xlsxUrl));
     },
+    report: async (arg) => this.saveReport(arg),
     openDashboard: async () => {
       if (this.view?.dashboardRunUrl) await vscode.env.openExternal(vscode.Uri.parse(this.view.dashboardRunUrl));
     },
     refresh: async () => undefined,
     selectContext: () => selectContext(),
   };
+
+  /** Saves the workbook of a finished suite where the person picks, read through the reports API with the kubeconfig's own access. */
+  private async saveReport(name?: string): Promise<void> {
+    const found = this.runNamed(name);
+    if (found?.kind !== 'CrewFitnessSuite') return;
+    const read = await readReport(this.dashboards.fitnessClient(), found.namespace, found.name);
+    if ('problem' in read) {
+      void vscode.window.showErrorMessage(read.problem);
+      return;
+    }
+    const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(`${found.name}.xlsx`), filters: { Workbook: ['xlsx'] }, saveLabel: 'Save Report' });
+    if (!target) return;
+    await vscode.workspace.fs.writeFile(target, read.bytes);
+    said(`Saved the report of ${found.name} to ${target.fsPath}.`);
+  }
 
   private async control(name: string | undefined, act: (run: FitnessRun) => Promise<void>): Promise<void> {
     const found = this.runNamed(name);

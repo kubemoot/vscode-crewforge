@@ -8,7 +8,7 @@ import { WebSocketServer } from 'ws';
 import { KubeError } from '../src/k8s/request';
 import type { FakeCluster } from './fakeCluster';
 import { fixture } from './fakes';
-import { REQUESTS_ROUTE } from './fakeRoutes';
+import { JUDGE_DONE_ROUTE, REQUESTS_ROUTE } from './fakeRoutes';
 
 export interface FakeApi {
   url: string;
@@ -122,6 +122,15 @@ function portForwardServer(gatewayPort: () => number): WebSocketServer {
   return wss;
 }
 
+/** Finishes the judge of the suite `<namespace>/<name>`, as the operator does; false when the cluster has no such suite being judged. */
+function finishJudge(cluster: FakeCluster, id: string): boolean {
+  const [namespace, name] = id.split('/');
+  const suite = cluster.objects.find((o) => o.kind === 'CrewFitnessSuite' && o.metadata.name === name && o.metadata.namespace === namespace);
+  const judge = (suite?.status as { judge?: { phase?: string; judged?: number } } | undefined)?.judge;
+  if (judge) Object.assign(judge, { phase: 'Complete', judged: 1 });
+  return judge !== undefined;
+}
+
 /** The path the cluster answers for a request: a Kubemoot group path, or a ConfigMap list with its label selector; undefined for anything else. */
 function clusterPath(route: string, url: string): string | undefined {
   if (route.startsWith('/apis/kubemoot.ai/')) return route;
@@ -186,6 +195,11 @@ export async function startFakeApi(options: FakeApiOptions = {}): Promise<FakeAp
       if (url === REQUESTS_ROUTE) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(requests));
+        return;
+      }
+      if (url.startsWith(`${JUDGE_DONE_ROUTE}/`) && options.cluster) {
+        res.writeHead(finishJudge(options.cluster, url.slice(JUDGE_DONE_ROUTE.length + 1)) ? 200 : 404);
+        res.end();
         return;
       }
       requests.push(`${method} ${url}`);

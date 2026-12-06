@@ -168,11 +168,31 @@ describe('Available models under Models', () => {
     const server = { kind: 'ModelServer', name: 'vllm', reason: CATALOG_REASON, object: { metadata: { name: 'vllm' }, status: { models: [{ name: 'qwen3:8b', size: 'small', capabilities: ['tool-calling'], present: true }, { name: 'big', size: 'large', capabilities: [] }] } } };
     const rows = availableModels([server as never, { kind: 'Model', name: 'own', reason: 'declared for this crew' } as never]);
     expect(rows.map((r) => r.label)).toEqual(['qwen3:8b', 'big']);
-    expect(rows[0]).toMatchObject({ status: 'Available', icon: 'chip' });
+    // The server's own readiness decides: this one says nothing, so no model of it is called Available.
+    expect(rows[0]).toMatchObject({ status: 'No ready server has it', icon: 'chip' });
+    const ready = { ...server, object: { ...server.object, status: { ...server.object.status, ready: true } } };
+    const served = availableModels([ready as never]);
+    expect(served[0]).toMatchObject({ status: 'Available', icon: 'chip' });
+    expect(served[1].status).toBe('Available');
     expect(rows[0].description).toContain('small');
+    expect(served[0].tooltip).toContain('ready on vllm');
     const { leafKind } = await import('../src/views/crewDetailsTree');
     expect(leafKind(rows[0])).toBe('model');
     expect(availableModels([{ ...server, reason: 'a Model runs on it' } as never])).toEqual([]);
+  });
+
+  it('lists a model once however many servers serve it, and calls it Available only when a ready server has it downloaded', async () => {
+    const { availableModels } = await import('../src/views/crewDetailsTree');
+    const { CATALOG_REASON } = await import('../src/crew/related');
+    const on = (name: string, ready: boolean, present: boolean, model = 'qwen3:32b') => ({ kind: 'ModelServer', name, reason: CATALOG_REASON, object: { metadata: { name }, status: { ready, models: [{ name: model, size: 'large', present }] } } }) as never;
+    const twice = availableModels([on('ollama-laptop', true, true, 'qwen3:14b'), on('vllm-cpu', true, true, 'qwen3:14b')]);
+    expect(twice.map((r) => r.label)).toEqual(['qwen3:14b']);
+    expect(twice[0].status).toBe('Available');
+    const unready = availableModels([on('vllm-rig0', false, true), on('vllm-rig1', false, true)]);
+    expect(unready.map((r) => [r.label, r.status])).toEqual([['qwen3:32b', 'No ready server has it']]);
+    expect(unready[0].tooltip).toContain('none ready');
+    expect(availableModels([on('vllm-rig0', false, true), on('vllm-cpu', true, false)])[0].status).toBe('No ready server has it');
+    expect(availableModels([on('vllm-rig0', false, true), on('ollama-laptop', true, true)])[0].status).toBe('Available');
   });
 });
 

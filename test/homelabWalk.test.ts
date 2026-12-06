@@ -29,18 +29,21 @@ describe('a fitness run page', () => {
   });
 });
 
-describe('the Edit Moot anonymous access line', () => {
-  const now = { pattern: '', issuer: '', audience: '', hashKey: '' };
-  const reason = (origin?: 'git' | 'crewforge' | 'kmctl') => (editMootSpec('m', 'lab', now, { origin }).fields.find((f) => f.key === 'anonymous') as { reason: string }).reason;
+describe('Edit Moot saves only a change', () => {
+  it('asks the form to keep Save off until something changed', () => {
+    expect(editMootSpec('m', 'lab', { pattern: '', issuer: '', audience: '', hashKey: '' }).needsChange).toBe(true);
+  });
+});
 
-  it('says where anonymous access is set from where the Moot came from', () => {
-    expect(reason('git')).toContain('manifest in git');
-    expect(reason('crewforge')).toContain('CrewForge made this Moot');
-    expect(reason('crewforge')).not.toContain('in git');
-    expect(reason('kmctl')).toContain('applied with kmctl');
-    expect(reason('kmctl')).not.toContain('git');
-    expect(reason()).toContain('is not known');
-    expect(reason()).not.toContain('git');
+describe('the Edit Moot anonymous access box', () => {
+  const now = { pattern: '', issuer: '', audience: '', hashKey: '' };
+  const hint = (origin?: 'git' | 'crewforge' | 'kmctl') => (editMootSpec('m', 'lab', now, { origin }).fields.find((f) => f.key === 'anonymous') as { hint: string }).hint;
+
+  it('carries the try-out warning always, and the git note only for a Moot Flux applies', () => {
+    for (const origin of [undefined, 'crewforge', 'kmctl', 'git'] as const) expect(hint(origin)).toContain('Before anyone else can reach');
+    expect(hint('git')).toContain('Flux applies this Moot from git');
+    expect(hint('crewforge')).not.toContain('git');
+    expect(hint()).not.toContain('Flux');
   });
 
   it('reads the origin from who applied the Moot', () => {

@@ -9,11 +9,17 @@ export const MOOT_KIND = 'Moot';
 export interface MootDraft {
   /** The Moot's name: the project's. */
   name: string;
+  /** Lets anyone who can reach the door ask, as kmctl's scaffolded Moot does for a try-out; off writes no access rule at all. */
+  allowAnonymous?: boolean;
 }
+
+/** What a try-out Moot's anonymous access says to a person, the words kmctl's scaffold carries beside the same setting. */
+export const ANONYMOUS_LABEL = 'Let anyone who can reach the door ask (for a try-out)';
+export const ANONYMOUS_WARNING = 'For a try-out on your own cluster. It lets anyone who can reach the door ask, which a kubeconfig with no bearer token (a kind cluster, a client certificate) needs. Before anyone else can reach the Moot\'s space, turn it off and set an identity: a sign-in address, or Kubernetes tokens checked. See "Who Is Asking" in the Kubemoot docs.';
 
 /** The Moot a draft describes, as an object. */
 export function mootObject(draft: MootDraft): Manifest {
-  return { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, metadata: { name: draft.name }, spec: {} };
+  return { apiVersion: `${KUBEMOOT_GROUP}/v1alpha1`, kind: MOOT_KIND, metadata: { name: draft.name }, spec: draft.allowAnonymous ? { door: { access: { allowAnonymous: true } } } : {} };
 }
 
 const HEADER = '# A Moot: a project\'s door, who may ask, and what its crews share. It is cluster scoped and named for the project;\n# the operator sets it up. Crews narrow who may ask; they never widen it.\n';
@@ -84,6 +90,8 @@ export interface MootEdits {
   audience: string;
   /** The Secret that holds the key the door hashes tokens with; the CRD requires one with a sign-in. */
   hashKey: string;
+  /** Anyone who can reach the door may ask without signing in. */
+  anonymous?: boolean;
 }
 
 type OidcSpec = { issuerURL?: unknown; audience?: unknown };
@@ -93,7 +101,7 @@ export function editsOf(moot: MootObject): MootEdits {
   const spec = (moot.spec ?? {}) as { namespacePattern?: unknown; door?: { hashKeySecretRef?: { name?: unknown }; access?: { oidc?: OidcSpec } } };
   const text = (v: unknown): string => (typeof v === 'string' ? v : '');
   const oidc = spec.door?.access?.oidc;
-  return { pattern: text(spec.namespacePattern), issuer: text(oidc?.issuerURL), audience: text(oidc?.audience), hashKey: text(spec.door?.hashKeySecretRef?.name) };
+  return { pattern: text(spec.namespacePattern), issuer: text(oidc?.issuerURL), audience: text(oidc?.audience), hashKey: text(spec.door?.hashKeySecretRef?.name), anonymous: allowsAnonymous(moot) };
 }
 
 /** True when the Moot lets people ask without signing in. */
@@ -108,12 +116,19 @@ function setOrDrop(record: Record<string, unknown>, key: string, value: unknown)
   else record[key] = value;
 }
 
+/** The access rules with the form's anonymous choice and sign-in applied; the rest of the access kept. */
+function accessWith(door: { access?: Record<string, unknown> }, edits: MootEdits): Record<string, unknown> {
+  const access = { ...(door.access ?? {}) };
+  if (edits.anonymous !== undefined) setOrDrop(access, 'allowAnonymous', edits.anonymous ? true : undefined);
+  const issuer = edits.issuer.trim();
+  setOrDrop(access, 'oidc', issuer ? { ...((access.oidc ?? {}) as object), issuerURL: issuer, audience: edits.audience.trim() } : undefined);
+  return access;
+}
+
 /** The door with the form's sign-in applied: the sign-in, its secret, and the rest of the door kept. */
 function doorWith(spec: Record<string, unknown>, edits: MootEdits): Record<string, unknown> | undefined {
   const door = { ...((spec.door ?? {}) as { access?: Record<string, unknown>; hashKeySecretRef?: object }) };
-  const access = { ...(door.access ?? {}) };
-  const issuer = edits.issuer.trim();
-  setOrDrop(access, 'oidc', issuer ? { ...((access.oidc ?? {}) as object), issuerURL: issuer, audience: edits.audience.trim() } : undefined);
+  const access = accessWith(door, edits);
   const hashKey = edits.hashKey.trim();
   const next: Record<string, unknown> = { ...door };
   setOrDrop(next, 'hashKeySecretRef', hashKey ? { ...(door.hashKeySecretRef ?? {}), name: hashKey } : undefined);

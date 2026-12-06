@@ -77,8 +77,19 @@ describe('ChatPanel sign-in', () => {
     const panel = open();
     panel.webview.receive({ type: 'openTokenSetting' });
     panel.webview.receive({ type: 'openIdentityDocs' });
-    await vi.waitFor(() => expect(recorded.executed.some((e) => e.id === 'workbench.action.openSettings' && e.args[0] === 'crewforge.tokenServiceAccount')).toBe(true));
+    await vi.waitFor(() => expect(recorded.executed.some((e) => e.id === 'workbench.action.openSettings' && e.args[0] === '@id:crewforge.tokenServiceAccount')).toBe(true));
     expect(recorded.opened.at(-1)).toContain('who-is-asking');
+  });
+
+  it('opens Edit Moot for the Moot that owns the crew space, or says there is none', async () => {
+    withIdentity();
+    const panel = open();
+    transport.responses.push(JSON.stringify({ items: [] }));
+    panel.webview.receive({ type: 'editMoot' });
+    await vi.waitFor(() => expect(recorded.info.at(-1)).toContain('No Moot owns the space team-a'));
+    transport.responses.push(JSON.stringify({ items: [{ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'team' }, spec: {}, status: { namespace: 'team-a' } }] }));
+    panel.webview.receive({ type: 'editMoot' });
+    await vi.waitFor(() => expect(recorded.executed.some((e) => e.id === 'crewforge.editMoot' && JSON.stringify(e.args[0]).includes('"name":"team"'))).toBe(true));
   });
 
   it('signs in on the page message, then shows the person as signed in', async () => {
