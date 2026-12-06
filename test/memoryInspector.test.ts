@@ -49,9 +49,9 @@ describe('the fact helpers of the memory inspector', () => {
   it('accepts the protocol version it imports, and says what it imports when the version is another or missing', () => {
     expect(protocolProblem('0.6')).toBeUndefined();
     expect(protocolProblem('0.6.1')).toBeUndefined();
-    expect(protocolProblem('0.7')).toBe('The export is OMPI protocol 0.7; CrewForge imports protocol 0.6.');
-    expect(protocolProblem('1.0')).toMatch(/protocol 1.0/);
-    expect(protocolProblem('')).toMatch(/names no OMPI protocol version/);
+    expect(protocolProblem('0.7')).toBe('The export is in version 0.7 of the open memory interchange format; CrewForge imports version 0.6.');
+    expect(protocolProblem('1.0')).toMatch(/version 1.0 of the open memory/);
+    expect(protocolProblem('')).toMatch(/names no open memory interchange format version/);
   });
 
   it('summarizes an export by its facts and topics', () => {
@@ -330,7 +330,7 @@ describe('the memory inspector page', () => {
       recorded.warningAnswers.push('Import');
       await page().actions.importZip();
       expect(recorded.warnings).toEqual(['Import mem.zip into crew demo?']);
-      expect(recorded.warningDetails[0]).toContain('3 facts in t1 (2), t2 (1). OMPI protocol 0.6.');
+      expect(recorded.warningDetails[0]).toContain('3 facts in t1 (2), t2 (1). open memory interchange format version 0.6.');
       expect(changes).toHaveLength(1);
       expect(changes[0].scope).toBe('crew');
       expect(changes[0].change).toMatchObject({ kind: 'import', dryRun: false });
@@ -359,7 +359,7 @@ describe('the memory inspector page', () => {
       expect(recorded.errors).toEqual([]);
     });
 
-    it('refuses a zip that is not an OMPI export, an unsupported protocol version, a file that is not a zip, and one too large, sending nothing', async () => {
+    it('refuses a zip that is not a memory export, an unsupported protocol version, a file that is not a zip, and one too large, sending nothing', async () => {
       const p = page();
       pick(put('other.zip', buildZip({ 'readme.txt': 'hello' })));
       await p.actions.importZip();
@@ -370,9 +370,9 @@ describe('the memory inspector page', () => {
       pick(path.join(dir, 'missing.zip'));
       await p.actions.importZip();
       expect(recorded.errors).toEqual([
-        expect.stringMatching(/^CrewForge: other\.zip is not an OMPI memory export: .*manifest\.json/),
-        'CrewForge: new.zip: The export is OMPI protocol 0.7; CrewForge imports protocol 0.6.',
-        expect.stringMatching(/^CrewForge: plain\.zip is not an OMPI memory export: .*not a zip/),
+        expect.stringMatching(/^CrewForge: other\.zip is not a memory export in the open memory interchange format: .*manifest\.json/),
+        'CrewForge: new.zip: The export is in version 0.7 of the open memory interchange format; CrewForge imports version 0.6.',
+        expect.stringMatching(/^CrewForge: plain\.zip is not a memory export in the open memory interchange format: .*not a zip/),
         expect.stringMatching(/^CrewForge: missing\.zip could not be read/),
       ]);
       expect(changes).toEqual([]);

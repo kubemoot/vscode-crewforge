@@ -23,9 +23,15 @@ import { readTarget } from './target';
 import { said } from '../views/said';
 
 const CHANNEL_LABELS: Record<Channel, string> = {
-  helm: 'Helm: helm upgrade --install',
-  bundle: 'Bundle: kubectl apply --server-side',
-  flux: 'Flux: commit and push; Flux applies it',
+  helm: 'Helm chart',
+  bundle: 'Plain manifests',
+  flux: 'Flux',
+};
+
+const CHANNEL_CLI: Record<Channel, string> = {
+  helm: 'helm upgrade --install',
+  bundle: 'kubectl apply --server-side',
+  flux: 'commit and push',
 };
 
 /** Deploy, update, remove, and apply-one-resource, from the Crew Sources view. */
@@ -45,10 +51,10 @@ export class DeployCommands {
     if (!entry?.crewName) return;
     const connection = this.connectTo();
     const namespace = await chooseMoot(connection, `Deploy ${entry.crewName} from ${entry.source.label}`, entry.crewName);
-    if (!namespace || !(await confirmDeploy(connection, entry.crewName, namespace))) return;
+    if (!namespace) return;
     const target = await readTarget(connection.client, namespace);
     const channel = await pickChannel(channelOptions(entry.source, entry.crewName, target));
-    if (!channel) return;
+    if (!channel || !(await confirmDeploy(connection, entry.crewName, namespace, channel))) return;
     const identity = await identify(entry.source, this.deps.exec);
     if (!(await confirm(ownershipWarnings(identity, entry.crewName, target), 'Deploy anyway'))) return;
     await this.run(connection, { entry, identity, namespace, channel, release: releaseOf(target, entry.crewName) });
@@ -193,7 +199,7 @@ export class DeployCommands {
 /** The deployable channel the developer picks; undefined when cancelled, unavailable, or Flux. */
 export async function pickChannel(options: ChannelOption[]): Promise<DeployChannel | undefined> {
   const choice = await vscode.window.showQuickPick(
-    options.map((option) => ({ label: `${option.enabled ? '' : '$(circle-slash) '}${CHANNEL_LABELS[option.channel]}`, description: option.reason ?? CHANNEL_TIPS[option.channel], option })),
+    options.map((option) => ({ label: `${option.enabled ? '' : '$(circle-slash) '}${CHANNEL_LABELS[option.channel]}`, description: option.reason ?? `${CHANNEL_TIPS[option.channel]} (${CHANNEL_CLI[option.channel]})`, option })),
     { placeHolder: 'Deploy through which channel?' },
   );
   if (!choice) return undefined;

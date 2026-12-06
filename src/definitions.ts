@@ -262,8 +262,8 @@ export const ACTIONS = {
 
   openDiff: 'Compare live with source in the diff editor',
   refreshMemory: 'Read the crew memory again',
-  exportMemory: 'Save the OMPI export as a zip in a folder you pick',
-  importMemory: 'Add the facts of an OMPI export zip you pick to this memory, after showing what it holds and asking',
+  exportMemory: 'Save the memory export as a zip in a folder you pick',
+  importMemory: 'Add the facts of a memory export zip you pick to this memory, after showing what it holds and asking',
   addFact: 'Add one fact to this memory: its topic, key and text',
   clearMemory: 'Delete every fact of this memory, after you type its name; export it first to keep a copy',
   copyFact: "Copy the fact's text to the clipboard",

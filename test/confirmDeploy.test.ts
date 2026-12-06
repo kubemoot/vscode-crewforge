@@ -25,3 +25,15 @@ describe('the last question of a deploy', () => {
     expect(await confirmDeploy(connection(broken), 'demo', 'team-a')).toBe(false);
   });
 });
+
+describe('the one confirmation, asked after the Moot and the channel', () => {
+  it('names the way it goes in plain words and counts the steps, with the command only in the steps', async () => {
+    const cluster = new FakeCluster().add(mootFor('pilot', 'moot-pilot'));
+    recorded.warningAnswers.push('Deploy', 'Deploy');
+    await confirmDeploy(connection(cluster), 'demo', 'moot-pilot', 'helm');
+    await confirmDeploy(connection(cluster), 'demo', 'moot-pilot', 'bundle');
+    expect(recorded.warnings).toEqual(['Deploy demo to pilot (lab) as a Helm chart', 'Deploy demo to pilot (lab) as plain manifests']);
+    expect(recorded.warningDetails[0]).toMatch(/^3 steps:\n1\. .*\n2\. install or upgrade the chart \(helm upgrade --install\)/);
+    expect(recorded.warningDetails[1]).toContain('3 steps');
+  });
+});

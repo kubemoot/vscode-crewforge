@@ -27,7 +27,7 @@ const PHASE = /^[a-z][a-z0-9-]*$/;
 export const phaseProblem = (v: string): string | undefined => (PHASE.test(v.trim()) ? undefined : 'A phase is lowercase letters, digits, and hyphens, starting with a letter.');
 
 /** Why a preferFaster answer is not one, or undefined. */
-export const fasterProblem = (v: string): string | undefined => (/^\d{1,3}$/.test(v.trim()) && Number(v) <= 100 ? undefined : 'preferFaster is a whole number from 0 to 100; 0 turns it off.');
+export const fasterProblem = (v: string): string | undefined => (/^\d{1,3}$/.test(v.trim()) && Number(v) <= 100 ? undefined : 'Prefer faster models is a whole number from 0 to 100; 0 turns it off.');
 
 /** The needs a preset states, or why it cannot be taken. */
 export function presetNeeds(preset: NeedsPreset): NeedsAnswer | { problem: string } {
@@ -54,7 +54,7 @@ export function needsForm(policy: Manifest): FormSpec {
     submit: 'Save',
     fields: [
       { key: 'phase', type: 'pick', label: 'Phase', items: phases.map((p) => ({ value: p, label: p, says: describeNeeds(needsOf(ruleFor(policy, p))) })) },
-      { key: 'another', type: 'text', label: 'Another phase (optional)', hint: "A phase of the policy's archetype, such as synthesis; it replaces the choice above.", check: (v) => (v.trim() === '' ? undefined : phaseProblem(v)) },
+      { key: 'another', type: 'text', label: 'Another phase (optional)', hint: "A step of the way the crew's Moot runs (its archetype), such as synthesis; it replaces the choice above.", check: (v) => (v.trim() === '' ? undefined : phaseProblem(v)) },
       { key: 'capabilities', type: 'many', label: 'Required abilities', hint: 'Abilities every model for this phase must have; none ticked requires none.', items: offered.map((v) => ({ value: v, label: v, says: ABILITY_TIPS[v] })), values: now.capabilities },
       {
         key: 'size',
@@ -62,9 +62,9 @@ export function needsForm(policy: Manifest): FormSpec {
         label: 'Preferred size',
         hint: 'A preference, not a requirement: a cluster without that size still runs the crew.',
         value: now.size ?? '',
-        items: [{ value: '', label: 'No size preference', says: 'qualityBias leans by agent, when nothing else is preferred' + mark('') }, ...SIZES.map((x) => ({ value: x.size, label: x.size, says: x.covers + mark(x.size) }))],
+        items: [{ value: '', label: 'No size preference', says: 'The scheduler prefers quality for each agent, when nothing else is preferred' + mark('') }, ...SIZES.map((x) => ({ value: x.size, label: x.size, says: x.covers + mark(x.size) }))],
       },
-      { key: 'preferFaster', type: 'text', label: 'preferFaster', hint: 'Up to this many points, 0 to 100, for the model the cluster measured faster; 0 turns it off. A size or speed preference replaces qualityBias for this phase.', value: String(now.preferFaster), check: fasterProblem },
+      { key: 'preferFaster', type: 'text', label: 'Prefer faster models', hint: 'From 0 to 100: how strongly to favor the model the cluster measured faster; 0 turns it off. kmctl and the policy file call this preferFaster. A size or speed preference replaces the default preference for quality in this phase.', value: String(now.preferFaster), check: fasterProblem },
     ],
   };
 }

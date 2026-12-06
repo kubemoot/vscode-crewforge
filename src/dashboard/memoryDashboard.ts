@@ -257,13 +257,13 @@ export class MemoryDashboard implements PageModel {
   }
 
   /**
-   * Picks an OMPI export zip, shows what it holds (facts, topics, protocol version) and asks, naming whose memory it goes
+   * Picks a memory export zip, shows what it holds (facts, topics, protocol version) and asks, naming whose memory it goes
    * into, then sends it as `kmctl memory import` does and says what was added. Nothing is sent when the file is not an
    * OMPI export, names an unsupported protocol version, or the person declines.
    */
   private async importZip(): Promise<void> {
     if (this.readOnly) return;
-    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, canSelectFolders: false, openLabel: 'Choose Export', title: `Import memory into ${this.name()}`, filters: { 'OMPI memory export': ['zip'] } });
+    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, canSelectFolders: false, openLabel: 'Choose Export', title: `Import memory into ${this.name()}`, filters: { 'Memory export': ['zip'] } });
     const file = picked?.[0]?.fsPath;
     if (!file) return;
     const loaded = readExport(file);
@@ -271,7 +271,7 @@ export class MemoryDashboard implements PageModel {
       void showError(new Error(loaded));
       return;
     }
-    const detail = `${exportSummary(loaded.parsed)}. OMPI protocol ${loaded.parsed.manifest.protocolVersion}.\n\nA fact the memory holds under the same topic and key is merged or replaced; nothing else is deleted.`;
+    const detail = `${exportSummary(loaded.parsed)}. open memory interchange format version ${loaded.parsed.manifest.protocolVersion}.\n\nA fact the memory holds under the same topic and key is merged or replaced; nothing else is deleted.`;
     if (await confirmModal(`Import ${path.basename(file)} into ${this.owner()}?`, 'Import', detail)) await this.sendImport(loaded.zip);
   }
 
@@ -370,7 +370,7 @@ export function readExport(file: string): { zip: Buffer; parsed: ParsedExport } 
   try {
     parsed = parseExport(zip);
   } catch (err) {
-    return `${name} is not an OMPI memory export: ${errorText(err)}`;
+    return `${name} is not a memory export in the open memory interchange format: ${errorText(err)}`;
   }
   const problem = protocolProblem(parsed.manifest.protocolVersion);
   return problem ? `${name}: ${problem}` : { zip, parsed };
