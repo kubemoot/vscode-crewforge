@@ -5,7 +5,7 @@ import type { CrewVitals } from '../src/dashboard/crewVitals';
 import { parseCrewList, type CrewSummary } from '../src/k8s/crews';
 
 const full = {
-  context: { promptChars: 5200, toolChars: 14000 },
+  context: { promptChars: 5200, toolChars: 14000, reportingAgents: 2 },
   agents: [
     { name: 'coordinator', context: { promptChars: 3000, toolChars: 0, tools: 0, models: [{ name: 'qwen3-8b', lastPromptTokens: 910, avgPromptTokens: 880.5, samples: 12 }] } },
     { name: 'tooler', context: { promptChars: 2200, toolChars: 14000, tools: 21, models: [] } },
@@ -17,6 +17,7 @@ describe('contextOf', () => {
     expect(contextOf(full)).toEqual({
       promptChars: 5200,
       toolChars: 14000,
+      reportingAgents: 2,
       agents: [
         { agent: 'coordinator', promptChars: 3000, toolChars: 0, tools: 0, models: [{ name: 'qwen3-8b', lastPromptTokens: 910, avgPromptTokens: 880.5, samples: 12 }] },
         { agent: 'tooler', promptChars: 2200, toolChars: 14000, tools: 21, models: [] },
@@ -65,7 +66,7 @@ function vitals(crew: Partial<CrewSummary>): CrewVitals {
 describe('the Context cost section', () => {
   it('shows the totals, each agent, and each model with last and average tokens', () => {
     const html = renderCrewPage(vitals({ context: contextOf(full) }));
-    for (const text of ['Context cost', '5,200 chars', '14,000 chars', '2 of 3', 'coordinator', 'qwen3-8b', '910', '880.5 over 12 calls', '>21<', 'No report yet from quiet.']) expect(html).toContain(text);
+    for (const text of ['Context cost', '5,200 chars', '14,000 chars', '2 of 3 agents reporting', 'coordinator', 'qwen3-8b', '910', '880.5 over 12 calls', '>21<', 'No report yet from quiet.']) expect(html).toContain(text);
   });
 
   it('says "no report yet" for the figures a partial report leaves out', () => {
@@ -73,13 +74,18 @@ describe('the Context cost section', () => {
     expect(html).toContain('7 chars');
     expect(html).toContain('no report yet');
     expect(html).toContain('no model report yet');
-    expect(html).toContain('1 of 3');
     expect(html).not.toMatch(/\d calls/);
   });
 
-  it('names no sample count for an average the server did not report', () => {
-    const html = renderCrewPage(vitals({ context: contextOf({ agents: [{ name: 'a', context: { models: [{ name: 'm', lastPromptTokens: 5, samples: 2 }] } }] }) }));
-    expect(html).not.toContain('over 2 calls');
+  it('shows the average of a model with one call, equal to its last, with "over 1 call"', () => {
+    const html = renderCrewPage(vitals({ context: contextOf({ agents: [{ name: 'a', context: { models: [{ name: 'gpt-oss-20b', lastPromptTokens: 4300, avgPromptTokens: 4300, samples: 1 }] } }] }) }));
+    expect(html).toContain('4,300 over 1 call<');
+    expect(html).not.toContain('1 calls');
+  });
+
+  it('takes "N of M agents reporting" from the operator, and shows none without its count', () => {
+    expect(renderCrewPage(vitals({ context: contextOf({ context: { reportingAgents: 1 }, agents: [] }) }))).toContain('1 of 3 agents reporting');
+    expect(renderCrewPage(vitals({ context: contextOf({ context: { promptChars: 5 }, agents: [] }) }))).not.toContain('agents reporting');
   });
 
   it('says "No report yet." when no agent reported, and is absent for an undeployed crew', () => {

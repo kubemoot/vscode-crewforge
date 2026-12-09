@@ -21,6 +21,8 @@ export interface AgentContext {
 export interface CrewContext {
   promptChars?: number;
   toolChars?: number;
+  /** status.context.reportingAgents: how many agents the sums cover. */
+  reportingAgents?: number;
   agents: AgentContext[];
 }
 
@@ -50,8 +52,9 @@ export function contextOf(status: { context?: unknown; agents?: unknown } | unde
   const agents = Array.isArray(status?.agents) ? status.agents.map(toAgentContext).filter((a): a is AgentContext => a !== undefined) : [];
   const promptChars = count(total.promptChars);
   const toolChars = count(total.toolChars);
-  if (agents.length === 0 && promptChars === undefined && toolChars === undefined) return undefined;
-  return { promptChars, toolChars, agents };
+  const reportingAgents = count(total.reportingAgents);
+  if (agents.length === 0 && promptChars === undefined && toolChars === undefined && reportingAgents === undefined) return undefined;
+  return { promptChars, toolChars, reportingAgents, agents };
 }
 
 const NUMBER = new Intl.NumberFormat('en-US');
