@@ -692,3 +692,56 @@ describe('the tabbed page state', () => {
     expect(state.tab).toBe('overview');
   });
 });
+
+describe('the buttons added with the one action list per object', () => {
+  it('Moot page: Rename and Copy Name act on the Moot, and Refresh reads again', async () => {
+    cluster.add(mootFor('moot-demo', NS));
+    new Dashboards(parts).openMoot('moot-demo');
+    const [panel] = recorded.panels;
+    await body(panel);
+    await press(panel, 'renameMoot');
+    await press(panel, 'copyName');
+    await press(panel, 'refresh');
+    expect(recorded.executed.map((e) => e.id)).toEqual(['crewforge.renameMoot']);
+    expect(recorded.clipboard).toEqual(['moot-demo']);
+    expect(recorded.said.at(-1)).toBe('Copied moot-demo.');
+  });
+
+  it('crew page: Copy Crew Name and Copy Crew Source Name copy the names', async () => {
+    new Dashboards(parts).openCrew({ kind: 'source', entry });
+    const [panel] = recorded.panels;
+    await body(panel);
+    await press(panel, 'copyCrewName');
+    await press(panel, 'copySourceName');
+    expect(recorded.clipboard).toEqual(['demo', 'demo']);
+  });
+
+  it("object page: Copy Name copies the object's name", async () => {
+    const member = { kind: 'member', crew: liveCrew(), view: { label: 'demo-coordinator', status: 'Ready', description: 'coordinator', tooltip: 'Agent demo-coordinator', icon: 'x', ref: { kind: 'Agent', name: 'demo-coordinator', namespace: NS } } } as never;
+    new Dashboards(parts).openObject(member);
+    const [panel] = recorded.panels;
+    await body(panel);
+    await press(panel, 'copyName');
+    expect(recorded.clipboard).toEqual(['demo-coordinator']);
+  });
+
+  it("fitness page: Run Scenarios... opens the batch picker on the crew's Fitness group", async () => {
+    new Dashboards(parts).openFitness({ kind: 'fitness', entry, deployment: { namespace: NS, crew: liveCrew(), channel: 'helm', linked: true } });
+    const [panel] = recorded.panels;
+    const html = await body(panel);
+    expect(html).toContain('Run All Scenarios');
+    await press(panel, 'runScenarios');
+    expect(recorded.executed.at(-1)).toMatchObject({ id: 'crewforge.runScenarioBatch', args: [{ kind: 'section', section: 'fitness', crew: { name: 'demo' } }] });
+  });
+
+  it('a memory row runs its menu through the node it stands for', async () => {
+    const dashboards = new Dashboards(parts);
+    const crew = liveCrew();
+    const ran: string[] = [];
+    const panel = dashboards.openMemory({ kind: 'crew', crew });
+    for (const name of ['addFact', 'clearAll', 'refresh']) (panel as never as { model: { actions: Record<string, () => Promise<void>> } }).model.actions[name] = async () => void ran.push(name);
+    const row = { kind: 'message', text: 'Memory', context: 'memory-crew', target: { kind: 'crew', crew } } as never;
+    for (const action of ['addFact', 'clearAll', 'refresh'] as const) await dashboards.memoryAction(row, action);
+    expect(ran).toEqual(['addFact', 'clearAll', 'refresh']);
+  });
+});

@@ -216,9 +216,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       const key = `rename-moot:${old}`;
       PagePanel.show(context.extensionUri, key, new RenameMootPage(old, cluster, () => tree.knownMoots.map((m) => m.name), run, async () => PagePanel.find(key)?.close(), done));
     },
-    mootNames: () => tree.knownMoots.map((m) => m.name),
     select: (name) => {
-      void revealMoot(name);
+      void commands.revealMoot(name).then(() => dashboards.openMoot(name));
     },
     secrets: async (space, key) => hashKeySecrets(connect().client, space, key),
     openPage: (name) => {
@@ -228,13 +227,6 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       dashboards.openMemory({ kind: 'crew', crew });
     },
   });
-  /** Selects a Moot in the Moots view, once the view reads it, and opens its page. */
-  const revealMoot = async (name: string): Promise<void> => {
-    tree.refresh();
-    const node = await tree.mootNodeFor(name);
-    if (node) await view.reveal(node, { select: true, focus: false, expand: true });
-    dashboards.openMoot(name);
-  };
   const live = new LiveCrewActions({
     sources: async () => (sources.known.length ? sources.known : service.load()),
     deploy,
@@ -683,6 +675,13 @@ export class Commands {
       panel = ChatPanel.show(this.extensionUri, connection, crew, this.store, conversation, this.links);
     }
     if (!(await panel.reaskLast())) void vscode.window.showInformationMessage(`There is no earlier question for ${crew.name} to ask again. Ask it one in the chat.`);
+  }
+
+  /** Selects a Moot in the Moots view, reading the Moots again first; a Moot the view does not list is left unselected. */
+  async revealMoot(name: string): Promise<void> {
+    this.tree.refresh();
+    const node = await this.tree.mootNodeFor(name);
+    if (node) await this.view.reveal(node, { select: true, focus: false, expand: true });
   }
 
   /** Selects a live crew in the Moots view, reading the crews again first. */

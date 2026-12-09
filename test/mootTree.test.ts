@@ -243,3 +243,28 @@ describe('settling', () => {
   });
 });
 
+
+describe('finding a Moot node to select', () => {
+  it('reads the Moots again and returns the Moot by its name, or nothing when the view does not list it', async () => {
+    const cluster = new FakeCluster();
+    cluster.add(moot('team-a'));
+    const t = tree(cluster, true);
+    expect(await t.mootNodeFor('team-a')).toMatchObject({ kind: 'namespace', group: { namespace: 'team-a', moot: { name: 'team-a' } } });
+    expect(await t.mootNodeFor('team-z')).toBeUndefined();
+  });
+
+  it('gives the memory rows a menu of their own, aimed at the Moot or crew they stand for', async () => {
+    const cluster = new FakeCluster();
+    cluster.add(moot('team-a'), obj('Crew', 'ops', 'team-a'));
+    const t = tree(cluster, true);
+    const [root] = await t.getChildren();
+    const children = await t.getChildren(root);
+    const mootMemory = children.find((c) => c.kind === 'message') as CrewNode & { kind: 'message' };
+    expect(t.getTreeItem(mootMemory).contextValue).toBe('memory-moot');
+    expect(mootMemory.target).toMatchObject({ kind: 'namespace' });
+    const crew = children.find((c) => c.kind === 'crew') as CrewNode;
+    const crewMemory = (await t.getChildren(crew)).find((c) => c.kind === 'message') as CrewNode & { kind: 'message' };
+    expect(t.getTreeItem(crewMemory).contextValue).toBe('memory-crew');
+    expect(crewMemory.target).toMatchObject({ kind: 'crew' });
+  });
+});
