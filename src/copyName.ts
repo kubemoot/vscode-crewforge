@@ -1,3 +1,4 @@
+import { CREW_ACTIONS, MOOT_ACTIONS, SOURCE_ACTIONS } from './actionModel';
 import type { CrewNode } from './views/crewTree';
 import type { SourceNode } from './views/sourceTree';
 
@@ -43,9 +44,9 @@ const OTHER_KINDS = `(?!(${Object.keys(OBJECT_KINDS).join('|')})$)`;
 
 /** Every Copy Name command: kind-specific titles ("Copy Agent Name"), so the menu says what it copies. */
 export const COPY_NAMES: CopyName[] = [
-  { key: 'Moot', title: 'Copy Moot Name', crews: '^moot' },
-  { key: 'Crew', title: 'Copy Crew Name', crews: '^crew(-flux)?(-running)?$' },
-  { key: 'Source', title: 'Copy Crew Source Name', sources: '^source-(helm|bundle)' },
+  { key: 'Moot', title: 'Copy Moot Name', crews: MOOT_ACTIONS.rows },
+  { key: 'Crew', title: 'Copy Crew Name', crews: CREW_ACTIONS.rows },
+  { key: 'Source', title: 'Copy Crew Source Name', sources: SOURCE_ACTIONS.rows },
   ...Object.entries(OBJECT_KINDS).map(([kind, words]) => ({ key: kind, title: `Copy ${words} Name`, crews: `^liveObject(-shared|-missing)?:${kind}$`, sources: `^declared-object:${kind}$` })),
   { key: 'Object', title: 'Copy Object Name', crews: `^liveObject(-shared|-missing)?:${OTHER_KINDS}`, sources: `^(declared-object:${OTHER_KINDS}|resource-)` },
   { key: 'Tool', title: 'Copy Tool Name', crews: '^tool$' },
@@ -54,3 +55,9 @@ export const COPY_NAMES: CopyName[] = [
 ];
 
 export const copyNameId = (c: CopyName): string => `crewforge.copyName.${c.key}`;
+
+/** The Copy Name command of a leaf object's kind: its own when it has one, else Copy Object Name. */
+export function copyNameFor(kind: string): CopyName {
+  const own = kind in OBJECT_KINDS ? COPY_NAMES.find((c) => c.key === kind) : undefined;
+  return own ?? (COPY_NAMES.find((c) => c.key === 'Object') as CopyName);
+}

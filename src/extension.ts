@@ -49,6 +49,7 @@ import { SourceActions } from './source/sourceActions';
 import { SourceList } from './source/sourceList';
 import { SourceListCommands } from './source/listCommands';
 import { NewMootPage } from './moot/newMootPage';
+import { RenameMootPage } from './moot/renamePage';
 import { askForm } from './create/formPage';
 import { hashKeySecrets } from './k8s/moot';
 import { discoverKinds, listNames } from './source/live';
@@ -211,6 +212,14 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       PagePanel.show(context.extensionUri, key, new NewMootPage(cluster, create, async () => PagePanel.find(key)?.close()));
     },
     askForm: (key, spec) => askForm(context.extensionUri, key, spec),
+    openRename: (old, cluster, run, done) => {
+      const key = `rename-moot:${old}`;
+      PagePanel.show(context.extensionUri, key, new RenameMootPage(old, cluster, () => tree.knownMoots.map((m) => m.name), run, async () => PagePanel.find(key)?.close(), done));
+    },
+    mootNames: () => tree.knownMoots.map((m) => m.name),
+    select: (name) => {
+      void revealMoot(name);
+    },
     secrets: async (space, key) => hashKeySecrets(connect().client, space, key),
     openPage: (name) => {
       dashboards.openMoot(name);
@@ -219,6 +228,13 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       dashboards.openMemory({ kind: 'crew', crew });
     },
   });
+  /** Selects a Moot in the Moots view, once the view reads it, and opens its page. */
+  const revealMoot = async (name: string): Promise<void> => {
+    tree.refresh();
+    const node = await tree.mootNodeFor(name);
+    if (node) await view.reveal(node, { select: true, focus: false, expand: true });
+    dashboards.openMoot(name);
+  };
   const live = new LiveCrewActions({
     sources: async () => (sources.known.length ? sources.known : service.load()),
     deploy,
@@ -432,6 +448,17 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     ),
     vscode.commands.registerCommand('crewforge.exportMemory', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'exportZip'))),
     vscode.commands.registerCommand('crewforge.importMemory', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'importZip'))),
+    vscode.commands.registerCommand('crewforge.addMemoryFact', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'addFact'))),
+    vscode.commands.registerCommand('crewforge.clearMemory', (node?: SourceNode | CrewNode) => guard(() => dashboards.memoryAction(node, 'clearAll'))),
+    // Refresh reads the object again: a memory row opens its page and reads it; any other row reads both trees and every open page.
+    vscode.commands.registerCommand('crewforge.refreshObject', (node?: SourceNode | CrewNode) =>
+      guard(async () => {
+        if (node?.kind === 'message') return dashboards.memoryAction(node, 'refresh');
+        tree.refresh();
+        sources.refresh();
+        PagePanel.refreshAll();
+      }),
+    ),
     vscode.commands.registerCommand('crewforge.showConnectionInfo', () => guard(() => dashboards.showConnection())),
     ...registerScenarioCommands({ files: new ScenarioFiles((spec) => askForm(context.extensionUri, 'form:scenario', spec)), runScenario: (node) => (node.kind === 'member' ? liveFitness.runOne(node) : sourceFitness.runOne(node as SourceNode)), reload: () => sources.reload(), guard }),
     sourcesView,
@@ -453,6 +480,9 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       })),
     vscode.commands.registerCommand('crewforge.deleteMoot', (node?: MootTarget) => guard(async () => {
         await moots.delete(node);
+      })),
+    vscode.commands.registerCommand('crewforge.renameMoot', (node?: MootTarget) => guard(async () => {
+        await moots.rename(node);
       })),
     vscode.commands.registerCommand('crewforge.editMoot', (node?: MootTarget) => guard(async () => {
         await moots.edit(node);

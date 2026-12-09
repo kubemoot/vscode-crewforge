@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACTION_SETS, CREW_ACTIONS, MOOT_ACTIONS, SOURCE_ACTIONS, primaries, type ObjectActions } from '../src/actionModel';
+import { ACTION_SETS, COPY_NAME_OF_KIND, CREW_ACTIONS, MOOT_ACTIONS, SOURCE_ACTIONS, primaries, type ObjectActions } from '../src/actionModel';
 import { crewButtons, pageEnabled } from '../src/dashboard/crewPage';
 import { CrewTreeProvider } from '../src/views/crewTree';
 import { sourceContext } from '../src/views/sourceTree';
@@ -29,7 +29,7 @@ describe('one action set per object, in the menu and on the page', () => {
   for (const [kind, set] of Object.entries(ACTION_SETS)) {
     describe(kind, () => {
       it('lists every action of the set in the right-click menu of its rows, under the one name', () => {
-        for (const a of set.actions) {
+        for (const a of set.actions.filter((x) => x.command !== COPY_NAME_OF_KIND)) {
           const shown = entriesFor(set, a.command).filter((e) => e.group !== 'inline');
           expect(shown.length, `${a.command} has a right-click entry for ${kind}`).toBeGreaterThan(0);
           expect(command(a.command)?.title, a.command).toBe(a.label);
@@ -137,9 +137,9 @@ describe('the pages offer the same actions under the same names', () => {
     expect(renderFitnessPage(states[1] as never)).toContain('has nothing to run');
   });
 
-  it('shows no reason text for an action that can run', () => {
+  it('shows no reason text for an action that can run: a Moot with crews cannot be renamed, and says so', () => {
     const html = actionBar(mootButtons({ object: {} as never, crews: [{ namespace: 'a', name: 'b' }] as never, identity: { mode: 'oidc', issuerURL: 'https://idp.test', signedIn: false } }));
-    expect(html).not.toContain('class="reason"');
+    expect([...html.matchAll(/class="reason" id="why-[^"]+">([^<]+)</g)].map((m) => m[1])).toEqual(['Move or delete its crews first']);
   });
 });
 

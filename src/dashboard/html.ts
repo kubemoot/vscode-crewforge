@@ -1,4 +1,4 @@
-import { DEPLOY_TO_MOOT } from '../actionModel';
+import { DEPLOY_TO_MOOT, type ActionDef } from '../actionModel';
 import { ACTIONS, COLUMNS, FACTS, HEADINGS, lookup } from '../definitions';
 import type { CrewSummary } from '../k8s/crews';
 import { canAnswer, plainStatus } from '../k8s/crewState';
@@ -28,6 +28,16 @@ export interface ButtonSpec {
   /** Why the button cannot be used now; it is shown disabled with this as its tooltip. */
   disabled?: string;
   primary?: boolean;
+  /** The command the action is in menus and in the action model. */
+  command?: string;
+  /** The menu group of the action: More puts a separator where the group changes. */
+  group?: string;
+}
+
+/** The page button of an action of the model: the model's name, group and command, the tooltip of its page action, and why it is greyed when it is. */
+export function actionSpec(a: ActionDef, disabled?: string, label = a.label): ButtonSpec {
+  const titles: Record<string, string> = ACTIONS;
+  return { action: a.page ?? a.command, label, title: (a.page && titles[a.page]) || '', disabled, primary: a.primary, command: a.command, group: a.group };
 }
 
 /**
@@ -71,7 +81,8 @@ export function actionBar(specs: ButtonSpec[]): string {
   const main = specs.filter((b) => b.primary);
   const rest = specs.filter((b) => !b.primary);
   if (rest.length === 0) return buttons(main);
-  const menu = `<details class="menu"><summary class="btn" title="${escape(ACTIONS.moreActions)}">More</summary><div class="menu-list" role="menu">${rest.map((b) => button(b, true)).join('')}</div></details>`;
+  const items = rest.map((b, i) => (i > 0 && b.group !== undefined && rest[i - 1].group !== b.group ? '<hr class="menu-sep">' : '') + button(b, true)).join('');
+  const menu = `<details class="menu"><summary class="btn" title="${escape(ACTIONS.moreActions)}">More</summary><div class="menu-list" role="menu">${items}</div></details>`;
   return `<div class="actions">${main.map((b) => button(b)).join('')}${menu}</div>`;
 }
 

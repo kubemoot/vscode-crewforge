@@ -4,13 +4,13 @@ import { GROUPS } from '../crew/groups';
 import { CREW_ACTIONS, enabledOn, mergedActions, SOURCE_ACTIONS, type ActionDef, type ObjectActions } from '../actionModel';
 import { crewContext } from '../views/crewTree';
 import { sourceContext } from '../views/sourceTree';
-import { ACTIONS, HEADINGS, TERMS } from '../definitions';
+import { HEADINGS, TERMS } from '../definitions';
 import { chartVersionBanner } from '../source/normalize';
 import { META_SEPARATOR } from '../webview/render';
 import { tabBar, type CrewTab } from './crewTabs';
 import { charsText, tokensText, type AgentContext, type CrewContext, type ModelTokens } from '../crew/contextCost';
 import { agentsByRole, type CrewVitals } from './crewVitals';
-import { actionBar, badge, banner, crewPhaseBadge, escape, facts, heading, moment, note, section, SELECT_CONTEXT_BUTTON, table, readyTone, type ButtonSpec, type Shown } from './html';
+import { actionBar, actionSpec, badge, banner, crewPhaseBadge, escape, facts, heading, moment, note, section, SELECT_CONTEXT_BUTTON, table, readyTone, type ButtonSpec, type Shown } from './html';
 
 /** The crew dashboard's page body: the header, the buttons, the tabs, and the shown tab (the overview unless `body` is given). */
 export function renderCrewPage(v: CrewVitals, tab: CrewTab = 'overview', body?: string): string {
@@ -42,9 +42,6 @@ function reasons(v: CrewVitals): { noSource?: string; notDeployed?: string; flux
   };
 }
 
-/** The order a crew page lists its actions in, after the primary buttons: the names are those of the action model. */
-const MORE_ORDER = ['redeploy', 'revision', 'follow', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'lint', 'addAgent', 'rename', 'undeploy', 'removeFromList', 'deleteFiles'];
-
 /**
  * Whether the table lets an action run on this crew: the Crew Sources set is judged on the context value the
  * source row would have, the deployed crew's set on the context value its row would have, so a page and the
@@ -72,6 +69,8 @@ function whyNot(r: ReturnType<typeof reasons>, page: string): string {
     memory: [r.notDeployed],
     exportMemory: [r.notDeployed],
     importMemory: [r.notDeployed],
+    copyCrewName: [r.notDeployed],
+    copySourceName: [r.noSource],
     lint: [r.noSource],
     addAgent: [r.noSource],
     rename: [r.noSource],
@@ -89,21 +88,14 @@ function whyNot(r: ReturnType<typeof reasons>, page: string): string {
  */
 export function crewButtons(v: CrewVitals): ButtonSpec[] {
   const r = reasons(v);
-  const actions = mergedActions(SOURCE_ACTIONS, CREW_ACTIONS);
+  // The deployed crew's actions in their menu order, then the ones only the source has; a shared action keeps the crew's place.
+  const merged = mergedActions(CREW_ACTIONS, SOURCE_ACTIONS);
+  const primary = mergedActions(SOURCE_ACTIONS, CREW_ACTIONS).filter((a) => a.primary);
+  const rest = merged.filter((a) => !a.primary).sort((a, b) => a.group.localeCompare(b.group));
   // Follow Rollout is about Flux: for a crew Flux does not manage it is left out, not greyed.
-  const ordered = [...actions.filter((a) => a.primary), ...MORE_ORDER.map((id) => actions.find((a) => a.page === id)).filter((a): a is ActionDef => a !== undefined)].filter((a) => a.page !== 'follow' || r.notFlux === undefined);
+  const ordered = [...primary, ...rest].filter((a) => a.page !== 'follow' || r.notFlux === undefined);
   const disabled = (a: ActionDef) => (a.page && !pageEnabled(v, a.page) ? whyNot(r, a.page) : undefined);
-  return [
-    ...ordered.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: pageTitle(a.page), disabled: disabled(a), primary: a.primary })),
-    { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage },
-    ...(v.deploymentError ? [SELECT_CONTEXT_BUTTON] : []),
-  ];
-}
-
-/** The tooltip of a page action, from the definitions. */
-function pageTitle(page?: string): string {
-  const titles: Record<string, string> = ACTIONS;
-  return (page && titles[page]) || '';
+  return [...ordered.map((a) => actionSpec(a, disabled(a))), ...(v.deploymentError ? [SELECT_CONTEXT_BUTTON] : [])];
 }
 
 function sourceSection(v: CrewVitals): string {

@@ -333,19 +333,18 @@ describe('the context menus are grouped', () => {
   const menus = (manifest.contributes.menus['view/item/context'] as { command: string; group?: string }[]).filter((m) => m.group && !m.group.startsWith('inline'));
 
   it('uses ordered groups, with the destructive commands last and Copy Name with the leaf actions', () => {
-    for (const m of menus) expect(m.group, m.command).toMatch(/^[1-9]_(actions|deploy|run|open|edit|identity|copy|danger)@\d+$/);
+    for (const m of menus) expect(m.group, m.command).toMatch(/^[1-9]_(actions|deploy|run|open|edit|identity|copy|refresh|danger)@\d+$/);
     for (const m of menus.filter((x) => /delete|remove/i.test(x.command))) expect(m.group, m.command).toMatch(/^9_danger/);
     expect(menus.filter((m) => m.command.startsWith('crewforge.copyName.')).every((m) => m.group === '4_copy@0')).toBe(true);
     expect(menus.some((m) => m.command === 'crewforge.openObjectPage' && m.group === '2_open@0')).toBe(true);
   });
 
-  it('puts Lint first on a crew source, with Deploy and Redeploy together after them, and the destructive commands last', () => {
+  it('puts Deploy first on a crew source (the one primary button of its page), with Redeploy beside it, then Lint, and the destructive commands last', () => {
     const rows = manifest.contributes.menus['view/item/context'] as { command: string; when: string; group?: string }[];
     const on = (c: string) => rows.find((m) => m.command === c && m.when.startsWith('view == crewforge.sources && viewItem =~ /^source-(helm|bundle)') && !m.group?.startsWith('inline'))?.group ?? '';
     const [lint, deploy, redeploy, remove, del] = ['lintCrew', 'deployToNamespace', 'redeploy', 'removeFromList', 'deleteSource'].map((c) => on(`crewforge.${c}`));
-    expect(lint).toMatch(/^1_/);
     expect(deploy.split('@')[0]).toBe(redeploy.split('@')[0]);
-    expect(deploy.split('@')[0] > lint.split('@')[0]).toBe(true);
+    expect(deploy.split('@')[0] < lint.split('@')[0]).toBe(true);
     const inline = rows.filter((m) => m.group === 'inline' && m.when.includes('crewforge.sources') && /source-/.test(m.when));
     expect(inline.map((m) => m.command)).toEqual(['crewforge.deployToNamespace']);
     expect(remove).toMatch(/^9_danger/);

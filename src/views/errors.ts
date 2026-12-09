@@ -49,6 +49,10 @@ export interface MessageNode {
   /** The file and line the message points at, which a click opens. */
   at?: SourceLocation;
   command?: { command: string; title: string; arguments?: unknown[] };
+  /** The context value that picks the row's right-click menu, for a message row that has one (a memory row). */
+  context?: string;
+  /** The node the row stands for, which its menu commands act on. */
+  target?: { kind: string };
 }
 
 /**

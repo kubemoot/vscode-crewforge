@@ -359,8 +359,8 @@ describe("a Moot's page", () => {
 
   it('greys what cannot run, with the reason', () => {
     const none = mootButtons({ object: undefined, crews: [] });
-    expect(none.filter((b) => b.disabled).map((b) => b.label)).toEqual(['Ask', 'Edit...', 'Memory', 'Export Memory...', 'Import Memory...', 'Sign In to a Crew Identity Provider...', 'Delete...']);
-    expect(mootButtons({ object: object as never, crews: [crew] as never, identity: { mode: 'oidc', issuerURL: 'https://idp.test', signedIn: false } }).filter((b) => b.disabled)).toEqual([]);
+    expect(none.filter((b) => b.disabled).map((b) => b.label)).toEqual(['Ask', 'Edit...', 'Rename...', 'Memory', 'Export Memory...', 'Import Memory...', 'Sign In to a Crew Identity Provider...', 'Delete...']);
+    expect(mootButtons({ object: object as never, crews: [crew] as never, identity: { mode: 'oidc', issuerURL: 'https://idp.test', signedIn: false } }).filter((b) => b.disabled).map((b) => [b.label, b.disabled])).toEqual([['Rename...', 'Move or delete its crews first']]);
   });
 
   it('shows the manifest on the Live tab in the chosen format, or says there is none', () => {

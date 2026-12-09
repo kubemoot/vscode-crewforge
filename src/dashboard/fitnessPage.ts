@@ -2,7 +2,8 @@ import { runControls, shownPhase, type SuiteControls } from '../fitness/controls
 import { META_SEPARATOR } from '../webview/render';
 import { failureOf, gateCounts, hasFailedGates, isRunning, runSummary, scenarioResults, scenarioResultsFromStatus, type FitnessRun, type JudgeScore, type ScenarioResult, type SuiteJudge } from '../fitness/fitness';
 import { ACTIONS, GATES_LEGEND, HEADINGS, TERMS } from '../definitions';
-import { badge, between, buttons, heading, duration, escape, facts, moment, note, section, SELECT_CONTEXT_BUTTON, table, type ButtonSpec, type Shown } from './html';
+import { FITNESS_ACTIONS, pageOrder } from '../actionModel';
+import { actionBar, actionSpec, badge, between, buttons, heading, duration, escape, facts, moment, note, section, SELECT_CONTEXT_BUTTON, table, type ButtonSpec, type Shown } from './html';
 
 /** What the fitness dashboard reads for one deployment. */
 export interface FitnessView {
@@ -28,17 +29,23 @@ export interface FitnessView {
 
 const TONE: Record<string, 'good' | 'warn' | 'bad'> = { Passed: 'good', Completed: 'good', Failed: 'bad', Error: 'bad', Timeout: 'bad', Cancelled: 'warn', Paused: 'warn', Pausing: 'warn', Stopping: 'warn' };
 
+/** The buttons of the page: the fitness action set, then what a failed read calls for. */
+export function fitnessButtons(v: Pick<FitnessView, 'cannotRun' | 'error'>, busy = false): ButtonSpec[] {
+  const why = busy ? 'A fitness run for this crew is in progress.' : v.cannotRun;
+  const specs = pageOrder(FITNESS_ACTIONS.actions).map((a) => {
+    const spec = actionSpec(a, a.page === 'refresh' ? undefined : why);
+    return a.page === 'refresh' ? { ...spec, title: ACTIONS.refreshRuns } : spec;
+  });
+  return [...specs, ...(v.error ? [SELECT_CONTEXT_BUTTON] : [])];
+}
+
 export function renderFitnessPage(v: FitnessView): string {
   const busy = v.runs.some(isRunning);
-  const top: ButtonSpec[] = [
-    { action: 'run', label: 'Run Fitness', title: ACTIONS.runFitness, disabled: busy ? 'A fitness run for this crew is in progress.' : v.cannotRun, primary: true },
-    { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshRuns },
-    ...(v.error ? [SELECT_CONTEXT_BUTTON] : []),
-  ];
+  const top = fitnessButtons(v, busy);
   const error = v.error ? `<p class="error">${escape(v.error)}</p>` : '';
   const where = v.title === v.crew ? v.namespace : `${v.crew} · ${v.namespace}`;
   const title = heading('h1', `Fitness: ${escape(v.title)}`, TERMS.fitness);
-  return `${title}<p class="muted">${escape(where)}</p>${error}${buttons(top)}${runsSection(v)}${v.selected ? runSection(v, v.selected) : ''}`;
+  return `${title}<p class="muted">${escape(where)}</p>${error}${actionBar(top)}${runsSection(v)}${v.selected ? runSection(v, v.selected) : ''}`;
 }
 
 function runsSection(v: FitnessView): string {

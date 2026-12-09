@@ -156,6 +156,11 @@ export class Dashboards implements vscode.Disposable {
     }
   }
 
+  /** A crew's Fitness group as the node the fitness commands take, reading the crew's details. */
+  async fitnessSection(crew: CrewSummary): Promise<CrewNode> {
+    return { kind: 'section', crew, section: 'fitness', details: await this.parts.details(crew) };
+  }
+
   /** The client the Runtime tabs read through. */
   get client(): KubeTransport {
     return this.parts.connect().client;
@@ -199,7 +204,8 @@ export class Dashboards implements vscode.Disposable {
   }
 
   /** Opens the memory page of the row and runs one of its buttons, as the right-click Export Memory and Import Memory do. */
-  async memoryAction(node: SourceNode | CrewNode | undefined, action: 'exportZip' | 'importZip'): Promise<void> {
+  async memoryAction(row: AnyRow, action: MemoryAction): Promise<void> {
+    const node = (row?.kind === 'message' && row.target ? row.target : row) as SourceNode | CrewNode | undefined;
     const panel = node?.kind === 'namespace' ? await this.openMootMemory(node) : this.openMemory(node);
     await panel?.model.actions[action]();
   }
@@ -423,6 +429,8 @@ class CrewDashboard implements PageModel {
     memory: async () => this.dashboards.openMemory(this.crewNode),
     exportMemory: () => run('crewforge.exportMemory', this.crewNode),
     importMemory: () => run('crewforge.importMemory', this.crewNode),
+    copyCrewName: () => copyName(this.vitals?.deployment?.crew.name),
+    copySourceName: () => copyName(this.target.entry?.crewName),
     lint: () => run('crewforge.lintCrew', this.sourceNode),
     addAgent: () => run('crewforge.addAgent', this.sourceNode),
     rename: () => run('crewforge.renameCrew', this.sourceNode),
@@ -458,6 +466,19 @@ async function selectContext(): Promise<void> {
 /** The Logs buttons of a Runtime tab: opens the container's log as a read-only document. */
 async function openLogs(arg?: string): Promise<void> {
   if (arg) await vscode.commands.executeCommand('crewforge.openPodLogs', arg);
+}
+
+/** A row of either view, or none. */
+type AnyRow = SourceNode | CrewNode | undefined;
+
+/** The buttons of the memory page that a row's menu runs. */
+type MemoryAction = 'exportZip' | 'importZip' | 'addFact' | 'clearAll' | 'refresh';
+
+/** Copies a name for the Copy Name actions of the pages, and says so as the tree's does not need to. */
+async function copyName(name: string | undefined): Promise<void> {
+  if (!name) return;
+  await vscode.env.clipboard.writeText(name);
+  said(`Copied ${name}.`);
 }
 
 async function runCommand(c: vscode.Command): Promise<void> {
@@ -513,6 +534,7 @@ class ObjectDashboard implements PageModel {
       if (at?.file) await runCommand(openAt(at.file, at.line));
     },
     removeFromSource: () => run('crewforge.removeFromSource', this.sourceNode),
+    copyName: () => copyName(this.at.target.name),
     openAt: async (index) => {
       const at = this.view?.located?.[Number(index)];
       if (at?.file) await runCommand(openAt(at.file, at.line));
@@ -586,6 +608,8 @@ class MootDashboard implements PageModel {
         said('Copied the door address.');
       }
     },
+    renameMoot: () => run('crewforge.renameMoot', this.node),
+    copyName: () => copyName(this.view?.name ?? this.name),
     delete: () => run('crewforge.deleteMoot', this.node),
     ...this.state.actions,
     logs: openLogs,
@@ -704,7 +728,9 @@ class FitnessDashboard implements PageModel {
 
   readonly actions: PageModel['actions'] = {
     select: async (arg) => this.select(arg),
+    // Run All Scenarios falls back, as the crew's Run Fitness does, to the fitness the source defines when the crew carries no scenarios.
     run: () => run('crewforge.runFitness', this.node),
+    runScenarios: async () => run('crewforge.runScenarioBatch', await this.dashboards.fitnessSection(this.at.deployment.crew)),
     pause: async (arg) => this.control(arg, (r) => this.dashboards.fitnessControls.pause(r)),
     resume: async (arg) => this.control(arg, (r) => this.dashboards.fitnessControls.resume(r)),
     stop: async (arg) => this.control(arg, (r) => this.dashboards.fitnessControls.stop(r)),
