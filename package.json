@@ -1295,7 +1295,7 @@
         },
         {
           "command": "crewforge.openObjectPage",
-          "when": "view == crewforge.sources && viewItem =~ /^declared-object:/",
+          "when": "view == crewforge.sources && viewItem =~ /^declared-object(:|$)/",
           "group": "2_open@0"
         },
         {
