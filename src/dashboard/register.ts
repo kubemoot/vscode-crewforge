@@ -476,9 +476,10 @@ type MemoryAction = 'exportZip' | 'importZip' | 'addFact' | 'clearAll' | 'refres
 
 /** Copies a name for the Copy Name actions of the pages, and says so as the tree's does not need to. */
 async function copyName(name: string | undefined): Promise<void> {
-  if (!name) return;
-  await vscode.env.clipboard.writeText(name);
-  said(`Copied ${name}.`);
+  if (name) {
+    await vscode.env.clipboard.writeText(name);
+    said(`Copied ${name}.`);
+  }
 }
 
 async function runCommand(c: vscode.Command): Promise<void> {

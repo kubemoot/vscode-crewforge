@@ -146,6 +146,33 @@ describe('Rename Moot', () => {
     expect(copy.spec).not.toBe(spec);
   });
 
+  it('reads an error that is not an Error, a failed wait, and a Moot that is stuck, as words', async () => {
+    c.failCreate = 'plain text' as never;
+    expect(((await renameMoot('old', 'fresh', c.deps())) as { problem: string }).problem).toContain('plain text');
+    c.failCreate = undefined;
+    let looks = 0;
+    const flaky = c.deps({ read: async (n) => { looks++; if (looks > 3 && n === 'fresh') throw new Error('api down'); return c.moots.get(n); } });
+    const waiting = await renameMoot('old', 'fresh', flaky);
+    expect(waiting).toMatchObject({ ok: false, step: 'ready', oldKept: true });
+    c.moots.delete('fresh');
+    c.neverReady = true;
+    c.moots.set('stuck', empty('stuck'));
+    const stuck = c.deps();
+    const result = await renameMoot('stuck', 'again', stuck);
+    expect((result as { problem: string }).problem).toMatch(/again was created but is not Ready \(it is Starting\)/);
+  });
+
+  it('keeps going to the end when the old Moot cannot be read while it is deleted', async () => {
+    const reads = c.deps();
+    let deleted = false;
+    const result = await renameMoot('old', 'fresh', { ...reads, remove: async (n) => { deleted = true; await reads.remove(n); }, read: async (n) => { if (deleted && n === 'old') throw new Error('api down'); return reads.read(n); } });
+    expect(result).toMatchObject({ ok: false, step: 'gone', oldKept: false });
+  });
+
+  it('copies a Moot that has no spec as an empty spec', () => {
+    expect(renamedManifest({ metadata: { name: 'old' } }, 'fresh').spec).toEqual({});
+  });
+
   it('explains why Rename is greyed', () => {
     expect(renameBlocked(1)).toBe('Move or delete its crews first');
     expect(renameBlocked(0)).toBeUndefined();
@@ -191,6 +218,7 @@ describe('the Rename Moot form', () => {
     type('fresh');
     await page.actions.make();
     expect(page.steps).toEqual(['Creating', 'Waiting']);
+    expect(await page.render()).toContain('<li>Creating</li><li>Waiting</li>');
     expect(state.done).toEqual(['fresh']);
     expect(state.closed).toBe(1);
   });
@@ -204,6 +232,27 @@ describe('the Rename Moot form', () => {
     expect(await page.render()).toContain('old was kept');
     expect(state.closed).toBe(0);
     expect(state.done).toEqual([]);
+  });
+
+  it('ignores typing while it runs, and a field it does not have, and closes on Cancel', async () => {
+    const { page, state, type } = make();
+    await page.actions.field('not json');
+    page.field(JSON.stringify({ field: 'other', value: 'x' }));
+    expect(page.name).toBe('old');
+    page.busy = true;
+    type('fresh');
+    expect(page.name).toBe('old');
+    page.busy = false;
+    expect(page.refreshMs()).toBeUndefined();
+    page.busy = true;
+    expect(page.refreshMs()).toBe(500);
+    page.busy = false;
+    await page.actions.cancel();
+    expect(state.closed).toBe(1);
+    await page.actions.learnNames();
+    expect(recorded.opened.at(-1)).toContain('kubernetes.io');
+    type('   ');
+    expect(page.blocked).toBe('Enter a name.');
   });
 
   it('turns an exception into a message and does not start twice', async () => {
@@ -258,6 +307,22 @@ describe('MootCommands.rename', () => {
     expect(recorded.info.at(-1)).toBe('team-a cannot be renamed: Move or delete its crews first.');
   });
 
+  it('opens nothing for a Moot the operator is deleting', async () => {
+    api.answers[ONE] = JSON.stringify({ ...JSON.parse(withoutCrews()), metadata: { name: 'team-a', deletionTimestamp: 'now' } });
+    expect(await commands.rename({ kind: 'moot', moot: { name: 'team-a' } })).toBe(false);
+    expect(recorded.info.at(-1)).toContain('deleting');
+  });
+
+  it('tells the caller the new name once the rename is done', async () => {
+    api.answers[ONE] = withoutCrews();
+    const selected: string[] = [];
+    commands = new MootCommands({ ...deps, select: (n) => void selected.push(n) });
+    commands = new MootCommands({ ...deps, select: (n) => void selected.push(n), openRename: (old, context, run, done) => void opened.push({ old, context, run, done }) });
+    await commands.rename({ kind: 'moot', moot: { name: 'team-a' } });
+    opened[0].done('fresh');
+    expect(selected).toEqual(['fresh']);
+  });
+
   it('opens nothing for a Moot that is not on the cluster', async () => {
     expect(await commands.rename({ kind: 'moot', moot: { name: 'team-a' } })).toBe(false);
     expect(recorded.info.at(-1)).toContain('There is no Moot named team-a');
@@ -284,6 +349,22 @@ describe('MootCommands.rename', () => {
     expect(steps.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('waits for the new Moot to report Ready, looking again until it does', async () => {
+    api.answers[ONE] = withoutCrews();
+    const FRESH = '/apis/kubemoot.ai/v1alpha1/moots/fresh';
+    const fresh = (ready: boolean) => JSON.stringify({ metadata: { name: 'fresh' }, spec: {}, status: { namespace: 'fresh', crews: [], conditions: ready ? READY : [] } });
+    let looks = 0;
+    const read = api.request.bind(api);
+    api.request = async (method: string, path: string) => {
+      if (method === 'GET' && path === FRESH && api.answers[FRESH] !== undefined) api.answers[FRESH] = fresh(++looks >= 3);
+      return read(method, path);
+    };
+    commands = new MootCommands({ ...deps, pollMs: 1, exec: async () => ((api.answers[FRESH] = fresh(false)), { code: 0, stdout: '', stderr: '' }), openRename: (old, context, run, done) => void opened.push({ old, context, run, done }) });
+    await commands.rename({ kind: 'moot', moot: { name: 'team-a' } });
+    expect(await opened[0].run('fresh', () => undefined)).toEqual({ ok: true, name: 'fresh' });
+    expect(looks).toBeGreaterThanOrEqual(3);
+  });
+
   it('keeps the old Moot when kubectl cannot create the new one', async () => {
     api.answers[ONE] = withoutCrews();
     commands = new MootCommands({ ...deps, exec: async () => ({ code: 1, stdout: '', stderr: 'denied' }), openRename: (old, context, run, done) => void opened.push({ old, context, run, done }) });
@@ -298,5 +379,16 @@ describe('MootCommands.rename', () => {
   it('refuses a refused read in plain words', async () => {
     api.answers[ONE] = new KubeError('forbidden', 403);
     await expect(commands.rename({ kind: 'moot', moot: { name: 'team-a' } })).rejects.toThrow('may not read the Moot team-a');
+  });
+});
+
+describe('MootCommands.rename without a Moot picked', () => {
+  it('asks which Moot, and does nothing when none is picked', async () => {
+    resetFake();
+    const api = new PathTransport({ '/apis/reports.kubemoot.ai/v1alpha1/moots': JSON.stringify({ items: [] }) });
+    const connection = { source: '/k', context: 'lab', client: api, namespace: 'team-a' } as unknown as Connection;
+    const commands = new MootCommands({ connection: () => connection, exec: async () => ({ code: 0, stdout: '', stderr: '' }), yamlFormat: () => 'yaml', refresh: () => undefined });
+    expect(await commands.rename()).toBe(false);
+    expect(recorded.info.at(-1)).toBe('No Moots found that you may view on this cluster.');
   });
 });

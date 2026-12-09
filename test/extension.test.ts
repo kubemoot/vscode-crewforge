@@ -471,6 +471,27 @@ describe('the inner loop in the extension', () => {
     expect(recorded.errors).toEqual([]);
   });
 
+  it('opens the Rename Moot form for a Moot with no crews, and routes the memory row and Refresh commands', async () => {
+    const cluster = new FakeCluster();
+    cluster.add({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: 'solo' }, spec: {}, status: { namespace: 'solo', crews: [] } } as never);
+    const live = await startFakeApi({ cluster });
+    try {
+      recorded.settings.set('crewforge.kubeconfig', live.kubeconfig);
+      await run('crewforge.renameMoot', { kind: 'moot', moot: { name: 'solo' } });
+      expect(exported.pages().some((p) => p.key === 'rename-moot:solo')).toBe(true);
+      await exported.press('rename-moot:solo', 'cancel');
+      expect(exported.pages().some((p) => p.key === 'rename-moot:solo')).toBe(false);
+    } finally {
+      await live.close();
+    }
+    const spy = vi.spyOn(PagePanel, 'refreshAll');
+    await run('crewforge.refreshObject', { kind: 'moot' });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    for (const id of ['crewforge.refreshObject', 'crewforge.addMemoryFact', 'crewforge.clearMemory']) await run(id, { kind: 'message', text: 'Memory' });
+    expect(recorded.errors).toEqual([]);
+  });
+
   it('refreshes the open pages after Rename Crew ends', async () => {
     const spy = vi.spyOn(PagePanel, 'refreshAll');
     await run('crewforge.renameCrew');
@@ -724,6 +745,15 @@ describe('Commands', () => {
     expect(recorded.revealed).toMatchObject([{ view: 'crewforge.crews', node: { kind: 'crew', crew: { name: 'lab-ops' } }, options: { select: true, expand: true } }]);
     await commands.revealLive({ name: 'lab-ops', namespace: 'elsewhere', ready: true, phase: 'Ready' });
     expect(recorded.info.at(-1)).toContain('does not list elsewhere');
+  });
+
+  it('selects a Moot in the Moots view once it is listed, and leaves the view alone for one it does not list', async () => {
+    const found = { kind: 'namespace', group: { namespace: 'solo' } };
+    const tree = { refresh: () => undefined, mootNodeFor: async (name: string) => (name === 'solo' ? found : undefined) };
+    const commands = new Commands(Uri.file('/ext') as never, tree as never, view() as never, new ConversationStore(path.join(storage, 'c')));
+    await commands.revealMoot('solo');
+    await commands.revealMoot('elsewhere');
+    expect(recorded.revealed).toMatchObject([{ view: 'crewforge.crews', node: found, options: { select: true, expand: true } }]);
   });
 
   it('asks the last question again from the newest saved conversation, or says there is none', async () => {

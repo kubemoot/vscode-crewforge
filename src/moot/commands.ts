@@ -51,8 +51,6 @@ export interface MootCommandDeps {
   openMemory?: (crew: CrewSummary) => void;
   /** Opens the Rename form; `run` is what Rename runs, and `done` is told the new Moot's name once it is Ready and the old one is gone. */
   openRename?: (old: string, context: string, run: (name: string, progress: (message: string) => void) => Promise<RenameResult>, done: (name: string) => void) => void;
-  /** The names of the Moots the Moots view lists, so the form can say a name is taken. */
-  mootNames?: () => string[];
   /** Selects a Moot in the Moots view and opens its page. */
   select?: (name: string) => void;
 }
