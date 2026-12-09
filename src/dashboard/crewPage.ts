@@ -8,12 +8,13 @@ import { ACTIONS, HEADINGS, TERMS } from '../definitions';
 import { chartVersionBanner } from '../source/normalize';
 import { META_SEPARATOR } from '../webview/render';
 import { tabBar, type CrewTab } from './crewTabs';
+import { charsText, tokensText, type AgentContext, type CrewContext, type ModelTokens } from '../crew/contextCost';
 import { agentsByRole, type CrewVitals } from './crewVitals';
 import { actionBar, badge, banner, crewPhaseBadge, escape, facts, heading, moment, note, section, SELECT_CONTEXT_BUTTON, table, readyTone, type ButtonSpec, type Shown } from './html';
 
 /** The crew dashboard's page body: the header, the buttons, the tabs, and the shown tab (the overview unless `body` is given). */
 export function renderCrewPage(v: CrewVitals, tab: CrewTab = 'overview', body?: string): string {
-  const shown = body ?? [sourceSection(v), deploymentSection(v), contentsSection(v), agentsSection(v), statusSection(v), conversationsSection(v)].join('');
+  const shown = body ?? [sourceSection(v), deploymentSection(v), contentsSection(v), agentsSection(v), contextSection(v), statusSection(v), conversationsSection(v)].join('');
   return [header(v), actionBar(crewButtons(v)), tabBar(tab), shown].join('');
 }
 
@@ -215,6 +216,41 @@ function contentsSection(v: CrewVitals): string {
     return `<button type="button" class="link" data-action="group" data-arg="${group}" title="Show the ${escape(label)} group in the tree">${escape(shown)}</button>`;
   });
   return section('Contents', `<p title="${escape(from)}; a group opens it in the tree">${links.join(META_SEPARATOR)}</p>`);
+}
+
+/** What each agent's prompt and tool definitions cost, from the Crew status; CrewForge computes nothing. */
+function contextSection(v: CrewVitals): string {
+  if (!v.deployment) return '';
+  const context = v.deployment.crew.context;
+  const intro = note('Reported by the agents in the Crew status. Characters measure the text sent with every call; tokens are what the model server counted.');
+  if (!context) return section('Context cost', intro + note('No report yet.'));
+  const rows = context.agents.flatMap(contextRows);
+  const total = facts([
+    ['Prompt size', charsText(context.promptChars)],
+    ['Tool definitions size', charsText(context.toolChars)],
+    ['Agents reporting', `${context.agents.length} of ${v.deployment.crew.agents ?? v.agents.length}`],
+  ]);
+  return section('Context cost', intro + total + table(['Agent', 'Prompt', 'Tool definitions', 'Tools', 'Model', 'Last prompt tokens', 'Average prompt tokens'], rows, 'No agent has reported yet.') + silentAgents(v, context));
+}
+
+/** One row per model of an agent, the agent's sizes on the first; an agent with no model data keeps one row. */
+function contextRows(a: AgentContext): string[][] {
+  const sizes = [a.agent, charsText(a.promptChars), charsText(a.toolChars), a.tools === undefined ? 'no report yet' : String(a.tools)];
+  const models = a.models.length > 0 ? a.models : [undefined];
+  return models.map((m, i) => [...(i === 0 ? sizes : ['', '', '', '']), ...modelCells(m)].map(escape));
+}
+
+function modelCells(m: ModelTokens | undefined): string[] {
+  if (!m) return ['no model report yet', tokensText(undefined), tokensText(undefined)];
+  const calls = m.samples === undefined || m.avgPromptTokens === undefined ? '' : ` over ${m.samples} calls`;
+  return [m.name, tokensText(m.lastPromptTokens), tokensText(m.avgPromptTokens) + calls];
+}
+
+/** The agents of the crew that sent no report, named so that their absence is not read as zero. */
+function silentAgents(v: CrewVitals, context: CrewContext): string {
+  const reported = new Set(context.agents.map((a) => a.agent));
+  const silent = v.agents.filter((a) => !reported.has(a.name)).map((a) => a.name);
+  return silent.length > 0 ? note(`No report yet from ${silent.join(', ')}.`) : '';
 }
 
 function statusSection(v: CrewVitals): string {

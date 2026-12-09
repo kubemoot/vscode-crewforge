@@ -1,3 +1,4 @@
+import { contextOf, type CrewContext } from '../crew/contextCost';
 import { CREWS_PATH, namespacedCrewsPath } from './paths';
 import type { KubeTransport } from './request';
 
@@ -34,6 +35,8 @@ export interface CrewSummary {
   observedGeneration?: number;
   /** The operator's last retention cleanup, from status.retention. */
   retention?: CrewRetentionStatus;
+  /** What the agents' context costs, from status.context and status.agents[].context; absent until an agent reports. */
+  context?: CrewContext;
 }
 
 /** status.retention: the crew's last cleanup run. */
@@ -64,6 +67,8 @@ interface CrewObject {
     revisions?: CrewRevision[];
     observedGeneration?: number;
     retention?: CrewRetentionStatus;
+    context?: unknown;
+    agents?: unknown;
   };
 }
 
@@ -92,6 +97,7 @@ function toSummary(c: CrewObject): CrewSummary {
     generation: c.metadata?.generation,
     observedGeneration: status.observedGeneration,
     retention: status.retention,
+    context: contextOf(status),
   };
 }
 
