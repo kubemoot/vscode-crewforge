@@ -293,6 +293,16 @@ export const ACTIONS = {
   createCrewHere: 'Make a new crew source and deploy it to this Moot',
   deploySourceHere: 'Deploy one of the crew sources to this Moot',
   editMoot: "Open this Moot's live manifest to change and apply",
+  renameMoot: 'Make a new Moot with the same settings under another name, wait until it is Ready, then delete this one. Only a Moot with no crews can be renamed',
+  copyName: "Copy this object's name to the clipboard",
+  copyCrewName: "Copy the crew's name to the clipboard",
+  copySourceName: "Copy the crew source's name to the clipboard",
+  refresh: 'Read this again',
+  runScenarios: 'Pick which of the deployed scenarios to run, and how many iterations, then run them as one suite',
+  run: 'Run every deployed scenario of the crew as one suite',
+  exportZip: 'Save the memory export as a zip in a folder you pick',
+  importZip: 'Add the facts of a memory export zip you pick to this memory, after showing what it holds and asking',
+  clearAll: 'Delete every fact of this memory, after you type its name; importing an export does not bring them back',
   deleteMoot: 'Delete this Moot, its crews and its data, after a confirmation that names them',
 } as const;
 

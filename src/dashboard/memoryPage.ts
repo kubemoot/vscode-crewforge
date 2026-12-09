@@ -1,5 +1,6 @@
 import { ACTIONS, MEMORY_TOPIC, TERMS } from '../definitions';
-import { actionBar, banner, formBar, heading, escape, moment, note, section, SELECT_CONTEXT_BUTTON, table, type ButtonSpec } from './html';
+import { MEMORY_ACTIONS, pageOrder } from '../actionModel';
+import { actionBar, actionSpec, banner, formBar, heading, escape, moment, note, section, SELECT_CONTEXT_BUTTON, table, type ButtonSpec } from './html';
 import { leftOutByReason, type MemoryFact, type ParsedExport, type SelectionReport } from '../memory/ompi';
 import { factArg, filterChoices, filterFacts, unchangeable, type FactFilter } from '../memory/inspect';
 import type { MemoryScope } from '../memory/relay';
@@ -102,24 +103,34 @@ const TOKEN_BUTTONS: ButtonSpec[] = [
   { action: 'openTokenSetting', label: 'Open Setting', title: ACTIONS.openTokenSetting, primary: true },
 ];
 
-/** What Refresh does, for the memory it is on. */
+/** What Refresh says it does, for the memory it is on. */
 function refreshTip(scope?: MemoryScope): string {
   return scope === 'moot' ? 'Read the Moot memory again' : ACTIONS.refreshMemory;
 }
 
-/** The buttons of the page: what moves the memory out and in, and what the failure of a read calls for. */
-function pageActions(view: MemoryView): string {
+/** Why a memory action is greyed now, or undefined: the memory was not read, the account may not change it, or there is nothing to clear. */
+function greyed(view: MemoryView, page: string): string | undefined {
   const facts = view.parsed?.facts.length ?? 0;
-  const noFacts = facts === 0 ? 'There are no facts to clear' : undefined;
-  return actionBar([
-    { action: 'exportZip', label: 'Export...', title: ACTIONS.exportMemory, disabled: view.parsed ? undefined : 'Nothing was read to export', primary: true },
-    { action: 'refresh', label: 'Refresh', title: refreshTip(view.scope), primary: true },
-    { action: 'addFact', label: 'Add Fact...', title: ACTIONS.addFact, disabled: view.readOnly ?? (view.parsed ? undefined : 'Nothing was read yet') },
-    { action: 'importZip', label: 'Import...', title: ACTIONS.importMemory, disabled: view.readOnly },
-    { action: 'clearAll', label: 'Clear All...', title: ACTIONS.clearMemory, disabled: view.readOnly ?? noFacts },
-    ...(view.contextProblem ? [{ ...SELECT_CONTEXT_BUTTON, primary: true }] : []),
-    ...(view.needsToken ? TOKEN_BUTTONS : []),
-  ]);
+  const byPage: Record<string, string | undefined> = {
+    exportZip: view.parsed ? undefined : 'Nothing was read to export',
+    addFact: view.readOnly ?? (view.parsed ? undefined : 'Nothing was read yet'),
+    importZip: view.readOnly,
+    clearAll: view.readOnly ?? (facts === 0 ? 'There are no facts to clear' : undefined),
+  };
+  return byPage[page];
+}
+
+/** The buttons of the page: the memory's one action set, then what the failure of a read calls for. */
+export function memoryButtons(view: MemoryView): ButtonSpec[] {
+  const specs = pageOrder(MEMORY_ACTIONS.actions).map((a) => {
+    const spec = actionSpec(a, greyed(view, a.page ?? ''));
+    return a.page === 'refresh' ? { ...spec, title: refreshTip(view.scope) } : spec;
+  });
+  return [...specs, ...(view.contextProblem ? [{ ...SELECT_CONTEXT_BUTTON, primary: true }] : []), ...(view.needsToken ? TOKEN_BUTTONS : [])];
+}
+
+function pageActions(view: MemoryView): string {
+  return actionBar(memoryButtons(view));
 }
 
 /** The confirmation Clear All asks for on the page: the name to type, and Clear (off until it matches) and Cancel. */

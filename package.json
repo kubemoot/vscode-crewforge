@@ -254,6 +254,13 @@
         "enablement": "viewItem =~ /^moot(-empty)?$/"
       },
       {
+        "command": "crewforge.renameMoot",
+        "title": "Rename...",
+        "category": "CrewForge",
+        "icon": "$(edit)",
+        "enablement": "viewItem =~ /^moot-empty$/"
+      },
+      {
         "command": "crewforge.newCrewHere",
         "title": "New Kubemoot Crew Here",
         "category": "CrewForge",
@@ -377,6 +384,21 @@
       {
         "command": "crewforge.importMemory",
         "title": "Import Memory...",
+        "category": "CrewForge"
+      },
+      {
+        "command": "crewforge.addMemoryFact",
+        "title": "Add Fact...",
+        "category": "CrewForge"
+      },
+      {
+        "command": "crewforge.clearMemory",
+        "title": "Clear All Facts...",
+        "category": "CrewForge"
+      },
+      {
+        "command": "crewforge.refreshObject",
+        "title": "Refresh",
         "category": "CrewForge"
       },
       {
@@ -882,18 +904,8 @@
           "group": "inline"
         },
         {
-          "command": "crewforge.runDeployedFitness",
-          "when": "view == crewforge.crews && viewItem == crewSection-fitness",
-          "group": "1_actions@11"
-        },
-        {
           "command": "crewforge.showDeployedScenario",
           "when": "view == crewforge.crews && viewItem == liveScenario",
-          "group": "1_actions@12"
-        },
-        {
-          "command": "crewforge.runScenarioBatch",
-          "when": "view == crewforge.crews && viewItem == crewSection-fitness",
           "group": "1_actions@12"
         },
         {
@@ -917,44 +929,64 @@
           "group": "1_actions@0"
         },
         {
-          "command": "crewforge.askCrew",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
-          "group": "inline"
-        },
-        {
           "command": "crewforge.createCrewHere",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "crewforge.deploySourceHere",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "crewforge.editMoot",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-empty)?$/",
           "group": "1_actions@3"
+        },
+        {
+          "command": "crewforge.renameMoot",
+          "when": "view == crewforge.crews && viewItem =~ /^moot-empty$/",
+          "group": "1_actions@4"
         },
         {
           "command": "crewforge.openCrewMemory",
           "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
-          "group": "1_actions@4"
+          "group": "1_actions@5"
         },
         {
           "command": "crewforge.exportMemory",
           "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
-          "group": "1_actions@5"
+          "group": "1_actions@6"
         },
         {
           "command": "crewforge.importMemory",
           "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
-          "group": "1_actions@6"
+          "group": "1_actions@7"
+        },
+        {
+          "command": "crewforge.copyName.Moot",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
+          "group": "4_copy@0"
+        },
+        {
+          "command": "crewforge.signIn",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
+          "group": "5_identity@0"
+        },
+        {
+          "command": "crewforge.signOut",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
+          "group": "5_identity@1"
+        },
+        {
+          "command": "crewforge.refreshObject",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
+          "group": "6_refresh@0"
         },
         {
           "command": "crewforge.deleteMoot",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
-          "group": "9_danger@5"
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-empty)?$/",
+          "group": "9_danger@0"
         },
         {
           "command": "crewforge.askCrew",
@@ -962,28 +994,23 @@
           "group": "1_actions@0"
         },
         {
-          "command": "crewforge.askCrew",
-          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
-          "group": "inline"
-        },
-        {
           "command": "crewforge.updateDeployment",
-          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-running)?$/",
           "group": "1_actions@1"
         },
         {
           "command": "crewforge.deployRevision",
-          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-running)?$/",
           "group": "1_actions@2"
         },
         {
           "command": "crewforge.followRollout",
-          "when": "view == crewforge.crews && viewItem =~ /^crew-flux(-running)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^crew-flux/",
           "group": "1_actions@3"
         },
         {
           "command": "crewforge.runFitness",
-          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?$/",
           "group": "1_actions@4"
         },
         {
@@ -1007,9 +1034,19 @@
           "group": "1_actions@8"
         },
         {
-          "command": "crewforge.removeDeployment",
+          "command": "crewforge.copyName.Crew",
           "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
-          "group": "9_danger@7"
+          "group": "4_copy@0"
+        },
+        {
+          "command": "crewforge.refreshObject",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "group": "6_refresh@0"
+        },
+        {
+          "command": "crewforge.removeDeployment",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-running)?$/",
+          "group": "9_danger@0"
         },
         {
           "command": "crewforge.deployToNamespace",
@@ -1017,24 +1054,19 @@
           "group": "2_deploy@0"
         },
         {
-          "command": "crewforge.deployToNamespace",
-          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
-          "group": "inline"
-        },
-        {
           "command": "crewforge.redeploy",
-          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
+          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)-deployed/",
           "group": "2_deploy@1"
         },
         {
           "command": "crewforge.runFitness",
-          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
-          "group": "3_run@0"
+          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)-deployed(-changed)?$/",
+          "group": "2_run@0"
         },
         {
           "command": "crewforge.lintCrew",
           "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
-          "group": "1_actions@1"
+          "group": "2_run@1"
         },
         {
           "command": "crewforge.addAgent",
@@ -1047,14 +1079,24 @@
           "group": "3_edit@1"
         },
         {
+          "command": "crewforge.copyName.Source",
+          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
+          "group": "4_copy@0"
+        },
+        {
+          "command": "crewforge.refreshObject",
+          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
+          "group": "6_refresh@0"
+        },
+        {
           "command": "crewforge.removeFromList",
           "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
-          "group": "9_danger@6"
+          "group": "9_danger@0"
         },
         {
           "command": "crewforge.deleteSource",
           "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
-          "group": "9_danger@7"
+          "group": "9_danger@1"
         },
         {
           "command": "crewforge.editSource",
@@ -1062,9 +1104,74 @@
           "group": "3_edit@0"
         },
         {
+          "command": "crewforge.refreshObject",
+          "when": "view == crewforge.sources && viewItem =~ /^declared-object(:|$)/",
+          "group": "6_refresh@0"
+        },
+        {
           "command": "crewforge.removeFromSource",
           "when": "view == crewforge.sources && viewItem =~ /^declared-object(:|$)/",
-          "group": "9_danger@1"
+          "group": "9_danger@0"
+        },
+        {
+          "command": "crewforge.refreshObject",
+          "when": "view == crewforge.crews && viewItem =~ /^liveObject(-shared|-missing)?:/",
+          "group": "6_refresh@0"
+        },
+        {
+          "command": "crewforge.exportMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^memory-(moot|crew)$/",
+          "group": "1_actions@0"
+        },
+        {
+          "command": "crewforge.refreshObject",
+          "when": "view == crewforge.crews && viewItem =~ /^memory-(moot|crew)$/",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "crewforge.addMemoryFact",
+          "when": "view == crewforge.crews && viewItem =~ /^memory-(moot|crew)$/",
+          "group": "1_actions@2"
+        },
+        {
+          "command": "crewforge.importMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^memory-(moot|crew)$/",
+          "group": "1_actions@3"
+        },
+        {
+          "command": "crewforge.clearMemory",
+          "when": "view == crewforge.crews && viewItem =~ /^memory-(moot|crew)$/",
+          "group": "9_danger@0"
+        },
+        {
+          "command": "crewforge.runDeployedFitness",
+          "when": "view == crewforge.crews && viewItem =~ /^crewSection-fitness$/",
+          "group": "1_actions@0"
+        },
+        {
+          "command": "crewforge.runScenarioBatch",
+          "when": "view == crewforge.crews && viewItem =~ /^crewSection-fitness$/",
+          "group": "1_actions@1"
+        },
+        {
+          "command": "crewforge.refreshObject",
+          "when": "view == crewforge.crews && viewItem =~ /^crewSection-fitness$/",
+          "group": "6_refresh@0"
+        },
+        {
+          "command": "crewforge.askCrew",
+          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?$/",
+          "group": "inline"
+        },
+        {
+          "command": "crewforge.askCrew",
+          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
+          "group": "inline"
+        },
+        {
+          "command": "crewforge.deployToNamespace",
+          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
+          "group": "inline"
         },
         {
           "command": "crewforge.pauseRun",
@@ -1192,21 +1299,6 @@
           "group": "2_open@0"
         },
         {
-          "command": "crewforge.copyName.Moot",
-          "when": "view == crewforge.crews && viewItem =~ /^moot/",
-          "group": "4_copy@0"
-        },
-        {
-          "command": "crewforge.copyName.Crew",
-          "when": "view == crewforge.crews && viewItem =~ /^crew(-flux)?(-running)?$/",
-          "group": "4_copy@0"
-        },
-        {
-          "command": "crewforge.copyName.Source",
-          "when": "view == crewforge.sources && viewItem =~ /^source-(helm|bundle)/",
-          "group": "4_copy@0"
-        },
-        {
           "command": "crewforge.copyName.Agent",
           "when": "view == crewforge.crews && viewItem =~ /^liveObject(-shared|-missing)?:Agent$/",
           "group": "4_copy@0"
@@ -1330,16 +1422,6 @@
           "command": "crewforge.copyName.Run",
           "when": "view == crewforge.sources && viewItem =~ /^run$/",
           "group": "4_copy@0"
-        },
-        {
-          "command": "crewforge.signIn",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
-          "group": "5_identity@0"
-        },
-        {
-          "command": "crewforge.signOut",
-          "when": "view == crewforge.crews && viewItem =~ /^moot(-none)?(-empty)?(-deleting)?$/",
-          "group": "5_identity@1"
         }
       ],
       "editor/context": [
@@ -1468,6 +1550,22 @@
         },
         {
           "command": "crewforge.importMemory",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.addMemoryFact",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.clearMemory",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.refreshObject",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.renameMoot",
           "when": "false"
         },
         {

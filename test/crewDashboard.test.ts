@@ -187,7 +187,7 @@ describe('renderCrewPage', () => {
     for (const text of ['crew-demo in lab', 'Chart version differs: source 0.2.2, deployed 0.46.0-rc.0', '/w/demo', 'Helm chart', 'datetime="2026-09-29T10:00:00Z"', 'me@example.com', '1 coordinator, 1 tooler', 'AgentsReady', 'Which nodes?', 'Agent k8s failed', 'qwen-8b (qwen3:8b), bare']) {
       expect(html).toContain(text);
     }
-    expect(enabled(v)).toEqual(['deploy', 'ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'lint', 'addAgent', 'rename', 'undeploy', 'removeFromList', 'deleteFiles', 'refresh']);
+    expect(enabled(v)).toEqual(['deploy', 'ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'lint', 'addAgent', 'rename', 'copyCrewName', 'copySourceName', 'refresh', 'undeploy', 'removeFromList', 'deleteFiles']);
   });
 
   it('offers Deploy for an undeployed source, and names why the other buttons are off', async () => {
@@ -196,7 +196,7 @@ describe('renderCrewPage', () => {
     expect(html).toContain('not deployed in lab');
     expect(html).toContain('Declared in the source; not deployed.');
     expect(html).not.toContain('Live status');
-    expect(enabled(v)).toEqual(['deploy', 'lint', 'addAgent', 'rename', 'removeFromList', 'deleteFiles', 'refresh']);
+    expect(enabled(v)).toEqual(['deploy', 'lint', 'addAgent', 'rename', 'copySourceName', 'refresh', 'removeFromList', 'deleteFiles']);
     expect(crewButtons(v).find((b) => b.action === 'ask')?.disabled).toBe('demo is not deployed in lab.');
     // A greyed action keeps its reason as visible text, not only a title.
     expect(html).toContain('<span class="reason" id="why-ask">demo is not deployed in lab.</span>');
@@ -247,7 +247,7 @@ describe('renderCrewPage', () => {
     expect(html).toContain('No failed turns or agent failures saved.');
     expect(html).toContain('badge warn');
     // The tree cannot know whether a live crew has a source, so its menu offers Redeploy and Run Fitness, and so does the page; the command says what is missing.
-    expect(enabled(v)).toEqual(['ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'undeploy', 'refresh']);
+    expect(enabled(v)).toEqual(['ask', 'redeploy', 'revision', 'fitness', 'fitnessDashboard', 'memory', 'exportMemory', 'importMemory', 'copyCrewName', 'refresh', 'undeploy']);
   });
 
   it('says when it cannot tell where the crew is deployed, and when the source failed to render', async () => {

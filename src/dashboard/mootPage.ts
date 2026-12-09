@@ -1,12 +1,11 @@
-import { enabledOn, MOOT_ACTIONS, mootContext, type ActionDef } from '../actionModel';
-import { ACTIONS } from '../definitions';
+import { enabledOn, MOOT_ACTIONS, mootContext, pageOrder, type ActionDef } from '../actionModel';
 import type { CrewSummary } from '../k8s/crews';
 import { plainStatus } from '../k8s/crewState';
 import { mootState, type MootObject, type MootSummary } from '../k8s/moot';
 import { titleOf } from '../crew/displayName';
 import type { Manifest, ShownFormat } from '../source/manifests';
 import { renderConditions, renderEvents, renderRelated, type EventRow } from './describe';
-import { Html, actionBar, badge, escape, facts, heading, moment, note, section, table, readyTone, type ButtonSpec } from './html';
+import { Html, actionBar, actionSpec, badge, escape, facts, heading, moment, note, section, table, readyTone, type ButtonSpec } from './html';
 import { renderLiveTab, tabBar, type CrewTab } from './crewTabs';
 import { renderRuntime, runtimeOrError, type RuntimeTarget } from './runtime';
 import type { KubeTransport } from '../k8s/request';
@@ -35,11 +34,15 @@ export interface MootView {
   gone?: boolean;
 }
 
+/** Why Rename is greyed: a Moot with crews cannot be copied under another name. */
+const RENAME_WHY = 'Move or delete its crews first';
+
 /** Why a Moot action is not available: the Moot object or its crews are missing. */
 function mootWhy(v: Pick<MootView, 'object' | 'crews'>, page: string): string {
   const noObject = 'The operator has not made this Moot yet, so there is no manifest to change or delete.';
   const noCrews = 'This Moot has no crews yet.';
   if (v.object?.metadata?.deletionTimestamp) return 'The operator is deleting this Moot, its crews and its data.';
+  if (page === 'renameMoot') return v.object ? RENAME_WHY : noObject;
   if (page === 'edit' || page === 'delete') return v.object ? noCrews : noObject;
   return noCrews;
 }
@@ -61,9 +64,7 @@ function signInWhy(identity?: IdentityView): string {
 /** The Moot's page buttons: its action set, Ask as the primary one, an action the table does not enable here greyed with its reason as text. */
 export function mootButtons(v: Pick<MootView, 'object' | 'crews' | 'identity'>): ButtonSpec[] {
   const context = mootContext(v.object !== undefined, v.crews.length, v.object?.metadata?.deletionTimestamp !== undefined);
-  const titles: Record<string, string> = ACTIONS;
-  const specs = MOOT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: disabledReason(v, a, context), primary: a.primary }));
-  return [...specs, { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage }];
+  return pageOrder(MOOT_ACTIONS.actions).map((a) => actionSpec(a, disabledReason(v, a, context)));
 }
 
 function stateBadge(v: MootView): string {

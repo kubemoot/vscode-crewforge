@@ -1,11 +1,12 @@
-import { enabledOn, SOURCE_OBJECT_ACTIONS } from '../actionModel';
-import { ACTIONS, kindTerm } from '../definitions';
+import { enabledOn, pageOrder, SOURCE_OBJECT_ACTIONS, withCopyName } from '../actionModel';
+import { copyNameFor, copyNameId } from '../copyName';
+import { kindTerm } from '../definitions';
 import { compare } from '../source/drift';
 import type { Located } from '../source/locate';
 import type { Manifest, ShownFormat } from '../source/manifests';
 import type { KubeTransport } from '../k8s/request';
 import { renderDiffTab, renderLiveTab, renderSourceTab, tabBar, type CrewTab, type Missing } from './crewTabs';
-import { actionBar, badge, escape, facts, heading, note, section, type ButtonSpec } from './html';
+import { actionBar, actionSpec, badge, escape, facts, heading, note, section, type ButtonSpec } from './html';
 import { renderRuntime, runtimeOrError, type RuntimeTarget } from './runtime';
 
 /** What a leaf object's page is about: the object's kind and name, and what its tree row left to the page. */
@@ -50,10 +51,10 @@ const RUN_KINDS = new Set(['CrewFitness', 'CrewFitnessSuite']);
 export function objectButtons(v: ObjectView): ButtonSpec[] {
   const hasFile = (v.located ?? []).some((l) => l.file);
   const context = hasFile ? 'declared-object:' : 'declared';
-  const titles: Record<string, string> = ACTIONS;
   const why = v.noSource ?? (RUN_KINDS.has(v.target.kind) ? 'A fitness run is made when Run Fitness starts it, so no source file holds it. The scenario it ran is in the fitness folder of the crew source.' : 'No source file declares this object.');
-  const specs = SOURCE_OBJECT_ACTIONS.actions.map((a): ButtonSpec => ({ action: a.page ?? a.command, label: a.label, title: (a.page && titles[a.page]) || '', disabled: enabledOn(a, context) ? undefined : why, primary: a.page === 'editSource' }));
-  return [...specs, { action: 'refresh', label: 'Refresh', title: ACTIONS.refreshPage }];
+  const copy = copyNameFor(v.target.kind);
+  const actions = withCopyName(SOURCE_OBJECT_ACTIONS, { id: copyNameId(copy), title: copy.title });
+  return pageOrder(actions).map((a) => actionSpec(a, enabledOn(a, context) ? undefined : why));
 }
 
 /** The Overview: what the object is, its status and its account. */

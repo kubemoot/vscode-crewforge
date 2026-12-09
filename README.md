@@ -140,7 +140,8 @@ in `src/definitions.ts`, and a test fails when a command, tree item, or page con
 ### Crew memory
 
 Every crew and every Moot has a **Memory** row in the Moots view (right-click a deployed crew or a Moot
-for **Memory**, **Export Memory...** and **Import Memory...**). The page is an inspector of the facts:
+for **Memory**, **Export Memory...** and **Import Memory...**; right-click the Memory row itself for **Export Memory...**, **Refresh**,
+**Add Fact...**, **Import Memory...** and **Clear All Facts...**, the same actions the page offers). The page is an inspector of the facts:
 a count, a search over topic, key, text and agent, filters by topic and by the agent that added a fact,
 the facts grouped by topic with their text, the agent and when (hover the time for the Moot thread it was
 learned in), and **Copy**, **Edit** and **Delete** on each. Entries the export left out (a fact that holds
@@ -189,9 +190,17 @@ owns and removes it, with the crews and data in it, when the Moot is deleted.
 
 **New Moot...** asks for a name (the project's, a valid Kubernetes name) and whether anyone who can reach the door may ask (a try-out; a kubeconfig with a client certificate has no token to check), applies the Moot, and
 opens its page. When Ask says the door has no token to check, **Edit Moot** there opens the same box. The pattern for the Moot's space in the cluster (`spec.namespacePattern`; one `*` stands for the name) and
-whether the door signs people in at an OpenID Connect provider are set afterwards: **Edit...** opens the live Moot's spec in a file of its own and applies it when you save (its name, like any Kubernetes name, cannot change, so there is no rename; the Moot's page links the rules for names), and **Delete...** names the Moot's crews and says its crews and data go with it, and offers to open each
+whether the door signs people in at an OpenID Connect provider are set afterwards: **Edit...** opens the live Moot's spec in a file of its own and applies it when you save (a Kubernetes name cannot change in place, so **Rename...** makes a copy: see below), and **Delete...** names the Moot's crews and says its crews and data go with it, and offers to open each
 crew's memory page first so you can export it; it then deletes only the Moot resource, and the operator
 removes the rest. Deleting needs `delete` on that Moot.
+
+**Rename...** is offered on a Moot with no crews, in the right-click menu and on the Moot's page. Kubernetes cannot rename an
+object, so it opens a form with the current name selected, checks the new name as you type (the same Kubernetes naming rules,
+with a link to them, and whether the name is free), then makes a new Moot with the same spec (its door, access and every other
+setting), waits until the new Moot reports Ready, deletes the old one and waits until it is gone, and selects the new Moot in the
+tree. The wait follows what the cluster reports, with the steps shown. If any step fails it stops and says what happened in
+plain words; the old Moot is deleted only after the new one is Ready. For a Moot with crews the page greys **Rename...** with
+"Move or delete its crews first", and the tree hides it. A Moot that Flux applies from git is refused too: rename its manifest in git.
 
 ### Asking a crew that knows who is asking
 
@@ -227,9 +236,15 @@ conversation is not yours (404).
 
 A Moot is a first-class kind in CrewForge. **Moots** lists each Moot by name with how it stands; click it
 for its page: its door, where people sign in, its crews, conditions and events, its manifest on the Live
-tab, and the pods it runs on the Runtime tab. A Moot, a crew and a crew source each offer one set of actions,
-under one name each, in the right-click menu and on the page (primary buttons, then **More**). An action that
-does not apply stays listed and greyed, and the page says why in text beside it. **Deploy to Moot...** asks which
+tab, and the pods it runs on the Runtime tab. Every kind that has both a row in a view and a page (a Moot, a crew, a crew
+source, an agent and the other objects of a crew, the memory of a Moot or a crew, and a crew's fitness) offers one list of actions:
+the right-click menu of its row and the page's buttons plus **More** hold the same actions, under the same names, in the same
+order and groups (**More** draws a separator where the menu does). The primary actions are the page's buttons. An action that does
+not apply is greyed on the page, with the reason as text beside it, and hidden from the right-click menu, which cannot show a
+reason. A test compares the menus in `package.json` with each page's list, so the two cannot drift apart. For a Moot the list is
+Ask, Create Crew Here..., Deploy a Crew Source Here..., Edit..., Rename..., Memory, Export Memory..., Import Memory..., Copy Moot
+Name, Sign In and Sign Out, Refresh and Delete...; for a memory, Export Memory..., Refresh, Add Fact..., Import Memory... and
+Clear All Facts.... **Deploy to Moot...** asks which
 Moot, from a pick of the cluster's Moots. CrewForge creates no other object: a Moot is made by **New Moot...**,
 and the operator makes the space it owns. The YAML language server checks a Moot against the schema the
 cluster serves, so a misspelled field is an error. A crew chart never renders a Moot: a Moot is cluster scoped and
