@@ -92,6 +92,7 @@ export const HEADINGS: Record<string, string> = {
   Deployment: TERMS.deployment,
   Contents: "Every group of objects the crew is made of, with how many each holds. A group's name opens it in the tree.",
   Agents: TERMS.agent,
+  'Context cost': "What each agent's prompt and tool definitions weigh, as the agents report it in the Crew status. CrewForge reads the figures and computes none.",
   'Live status': "The operator's current report on the crew: its phase, whether it can answer, and its conditions.",
   Conversations: TERMS.conversation,
   "Conversations (CrewForge's, on this computer)": "The conversations CrewForge saved on this computer with this crew, and the problems in recent turns. The crew's own copy is separate.",
@@ -110,6 +111,11 @@ export const MEMORY_TOPIC = 'A topic is a subject the crew files what it learned
 
 /** What each column header in a table means. */
 export const COLUMNS: Record<string, string> = {
+  Prompt: "The agent's system prompt as rendered, in characters.",
+  'Tool definitions': 'The tool names, descriptions and schemas sent with every call, in characters.',
+  Tools: 'How many tools the agent sends definitions for.',
+  'Last prompt tokens': 'The prompt tokens the model server counted on the most recent call.',
+  'Average prompt tokens': 'The average prompt tokens the model server counted over recent calls.',
   Agent: TERMS.agent,
   Role: "The agent's part in the moot, such as coordinator or specialist.",
   Capabilities: 'What the agent asks the scheduler for in a model, such as tool-calling or reasoning.',
@@ -172,6 +178,9 @@ export const COLUMNS: Record<string, string> = {
 
 /** What each label in a facts list means. */
 export const FACTS: Record<string, string> = {
+  'Prompt size': "The agents' system prompts as rendered, summed over the agents that reported, in characters.",
+  'Tool definitions size': 'The MCP tool names, descriptions and schemas sent with every call, summed over the agents that reported, in characters.',
+  'Agents reporting': 'How many agents have reported their context size, of the agents the operator counts.',
   Path: 'The folder of the source in your workspace.',
   Kind: 'Whether the source is a Helm chart or a bundle of manifests.',
   Chart: 'The name of the Helm chart.',

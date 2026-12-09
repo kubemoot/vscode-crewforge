@@ -77,6 +77,12 @@ CrewForge says so and names the command.
    when it is reconciled, in phase `Ready`, and its `CapacityAvailable` condition is True
    (on a Kubemoot without that condition, when it is reconciled and `Ready`). The dashboard's
    Live status also shows the last retention cleanup and any invalid retention.
+   The dashboard's **Context cost** section shows what each agent's context costs, read
+   from the Crew status (`status.context` and `status.agents[].context`) and never computed
+   by CrewForge: the crew's total prompt and tool-definition characters, and per agent its
+   prompt characters, tool-definition characters and tool count, and per model the last and
+   average prompt tokens the model server counted. An agent that has not reported shows
+   "no report yet", never zero.
 4. Right-click a folder in the Explorer and choose **New Kubemoot Crew Here** to scaffold
    kmctl's starter crew with `kmctl create --chart`: a small, working crew that reads its
    own Moot, with 1 to 5 specialists. It ships no models and names no model server:
