@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CREW_ACTIONS, FITNESS_ACTIONS, MEMORY_ACTIONS, MOOT_ACTIONS, SOURCE_ACTIONS, SOURCE_OBJECT_ACTIONS, inGroups, mootContext, pageOrder, withCopyName, type ActionDef, type ObjectActions } from '../src/actionModel';
+import { CREW_ACTIONS, FITNESS_ACTIONS, MEMORY_ACTIONS, MOOT_ACTIONS, RUN_ACTIONS, SOURCE_ACTIONS, SOURCE_OBJECT_ACTIONS, inGroups, mootContext, pageOrder, withCopyName, type ActionDef, type ObjectActions } from '../src/actionModel';
 import { copyNameFor, copyNameId } from '../src/copyName';
 import { crewButtons } from '../src/dashboard/crewPage';
 import { fitnessButtons } from '../src/dashboard/fitnessPage';
@@ -188,6 +188,24 @@ describe('one action list per object kind, in the tree menu and on the page', ()
 
     it('puts no separator in a menu of one group', () => {
       expect(actionBar([{ action: 'a', label: 'A', title: 'a', primary: true, group: '1' }, { action: 'b', label: 'B', title: 'b', group: '1' }, { action: 'c', label: 'C', title: 'c', group: '1' }])).not.toContain('menu-sep');
+    });
+  });
+
+  describe('deployment rows and fitness runs', () => {
+    it('a deployment row opens the crew page, and its menu is the crew page list in the same order with the same titles', () => {
+      const v = { source: { source: { kind: 'helm', root: '/w', label: 'w' }, crewName: 'lab' }, deployment: { namespace: 'team-a', channel: 'flux', crew: { name: 'lab', namespace: 'team-a', ready: true, phase: 'Ready', labels: { 'helm.toolkit.fluxcd.io/name': 'lab' } } }, fitnessRunning: false, title: 'lab', context: 'ctx', drift: [] } as never;
+      const page = crewButtons(v).map((b) => b.label);
+      const menu = menuOf(SOURCES, 'deployment-flux').map((m) => m.title as string);
+      expect(menu.length).toBeGreaterThan(3);
+      const ranks = menu.map((t) => page.indexOf(t));
+      expect(ranks.every((r) => r >= 0)).toBe(true);
+      expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    });
+
+    it('a fitness run row offers Pause, Resume and Stop under the names and in the order of the run buttons on the fitness page', () => {
+      const menu = menuOf(CREWS, 'liveObject-run-pause-resume-stop').map((m) => m.title).filter((t) => ['Pause', 'Resume', 'Stop'].includes(t as string));
+      expect(menu).toEqual(['Pause', 'Resume', 'Stop']);
+      expect(RUN_ACTIONS.actions.map((a) => a.label)).toEqual(menu);
     });
   });
 });
