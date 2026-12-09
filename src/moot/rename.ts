@@ -9,31 +9,13 @@ export function renameBlocked(crews: number, deleting = false): string | undefin
 }
 
 /** The steps Rename reports as it goes. */
-export type RenameStep = 'check' | 'create' | 'ready' | 'memory' | 'recheck' | 'delete' | 'gone' | 'done';
+export type RenameStep = 'check' | 'create' | 'ready' | 'recheck' | 'delete' | 'gone' | 'done';
 
 /**
  * What Rename did: the new Moot's name, or what stopped it in plain words, whether the old Moot is still there, and whether
  * the copy (the new Moot) was left behind, so the caller can offer to delete it.
  */
 export type RenameResult = { ok: true; name: string } | { ok: false; problem: string; step: RenameStep; oldKept: boolean; newLeft?: boolean };
-
-/** The memory of a Moot as it was read for carrying over: the export and how many facts it holds. */
-export interface MootMemory {
-  zip: Buffer;
-  facts: number;
-}
-
-/** Carries the Moot memory over, through the same export and import the memory page uses. */
-export interface MemoryCarry {
-  /** Reads the old Moot's memory; undefined when it cannot be read (the memory is read through a crew of the Moot, and a Moot with no crew has none). */
-  read: (old: MootObject) => Promise<MootMemory | undefined>;
-  /** Imports the export into the new Moot. */
-  import: (moot: MootObject, memory: MootMemory) => Promise<void>;
-  /** How many facts the new Moot's memory holds now. */
-  count: (moot: MootObject) => Promise<number>;
-  /** Asks whether to go on when the memory cannot be read, so cannot be carried over. */
-  acceptUnreadable: (old: string) => Promise<boolean>;
-}
 
 /** What Rename needs from the cluster; each is one request or one look, so the steps are driven by state. */
 export interface RenameDeps {
@@ -46,7 +28,6 @@ export interface RenameDeps {
   progress: (message: string) => void;
   /** Waits between two looks. */
   pause: () => Promise<void>;
-  memory?: MemoryCarry;
   /** The most looks at one wait before it ends with "still waiting". */
   maxLooks?: number;
 }
@@ -125,45 +106,14 @@ function stateOf(moot: MootObject | undefined): string {
 
 const readyNow = (m: MootObject | undefined): boolean => m !== undefined && isReady(m.status?.conditions ?? []);
 
-/** Reads the old Moot's memory before anything is created; a read that fails stops the rename, and one that cannot be made asks first. */
-async function memoryOf(old: MootObject, name: string, deps: RenameDeps): Promise<{ memory?: MootMemory; stop?: RenameResult }> {
-  if (!deps.memory) return {};
-  let memory: MootMemory | undefined;
-  try {
-    memory = await deps.memory.read(old);
-  } catch (err) {
-    return { stop: fail(`Could not read the memory of ${name}, so it cannot be carried over: ${said(err)} Nothing was changed.`, 'check') };
-  }
-  if (memory || (await deps.memory.acceptUnreadable(name))) return { memory };
-  return { stop: fail(`${name} was not renamed: its memory cannot be read to carry it over. Nothing was changed.`, 'check') };
-}
-
-/** Carries the memory into the new Moot and checks the fact count matches before anything is deleted. */
-async function carryMemory(old: string, fresh: MootObject, memory: MootMemory | undefined, deps: RenameDeps): Promise<RenameResult | undefined> {
-  if (!memory || !deps.memory || memory.facts === 0) return undefined;
-  const name = fresh.metadata?.name ?? '';
-  deps.progress(`Carrying the memory of ${old} over to ${name}`);
-  try {
-    await deps.memory.import(fresh, memory);
-    const now = await deps.memory.count(fresh);
-    if (now === memory.facts) return undefined;
-    return fail(`The memory of ${old} has ${memory.facts} facts and ${name} holds ${now} after the import. ${old} was kept.`, 'memory', { newLeft: true });
-  } catch (err) {
-    return fail(`Could not carry the memory of ${old} over to ${name}: ${said(err)} ${old} was kept.`, 'memory', { newLeft: true });
-  }
-}
-
 /**
- * Renames a Moot by copying it: creates the new Moot with the same spec, waits until it is Ready, carries its memory over and
- * checks the count, re-checks the old Moot, deletes it and waits until it is gone. The old Moot is never deleted unless the new
- * one is Ready and holds its memory. Each step is driven by what the cluster reports.
+ * Renames a Moot by copying it: creates the new Moot with the same spec, waits until it is Ready, re-checks the old Moot, deletes it and waits until it is gone. The old Moot is never deleted unless the new
+ * one is Ready. Its memory is not carried over: it is deleted with it, as Delete does. Each step is driven by what the cluster reports.
  */
 export async function renameMoot(old: string, wanted: string, deps: RenameDeps): Promise<RenameResult> {
   const name = wanted.trim();
   const checked = await renameProblem(old, wanted, deps).catch((err: unknown) => ({ problem: `Could not check the names: ${said(err)}`, moot: undefined }));
   if (checked.problem || !checked.moot) return fail(checked.problem ?? 'The Moot could not be read.', 'check');
-  const carried = await memoryOf(checked.moot, old, deps);
-  if (carried.stop) return carried.stop;
   deps.progress(`Creating the Moot ${name} with the settings of ${old}`);
   try {
     await deps.create(renamedManifest(checked.moot, name));
@@ -176,8 +126,7 @@ export async function renameMoot(old: string, wanted: string, deps: RenameDeps):
     const why = ready.error ? ` (it could not be read: ${ready.error})` : stateOf(ready.moot);
     return fail(`${name} was created but is not Ready${why}. ${old} was kept.`, 'ready', { newLeft: true });
   }
-  const stopped = await carryMemory(old, ready.moot as MootObject, carried.memory, deps);
-  return stopped ?? removeOld(old, name, deps);
+  return removeOld(old, name, deps);
 }
 
 /** The last steps: the old Moot is read and checked again, deleted, and waited for. */

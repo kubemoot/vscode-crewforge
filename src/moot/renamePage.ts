@@ -20,6 +20,8 @@ export class RenameMootPage implements PageModel {
   name: string;
   error?: string;
   busy = false;
+  /** Whether the person ticked that the old Moot's memory is deleted with it. */
+  understood = false;
   /** The steps reached so far, in words. */
   steps: string[] = [];
 
@@ -55,7 +57,8 @@ export class RenameMootPage implements PageModel {
   get blocked(): string | undefined {
     if (this.name.trim() === '') return 'Enter a name.';
     if (this.name.trim() === this.old) return 'Type a new name.';
-    return this.problem ? 'Fix the name above.' : undefined;
+    if (this.problem) return 'Fix the name above.';
+    return this.understood ? undefined : 'Tick the box to confirm the memory is deleted.';
   }
 
   async render(): Promise<string> {
@@ -65,12 +68,13 @@ export class RenameMootPage implements PageModel {
     const rules = RULES;
     const field = `<div class="field"><label for="f-name">New name</label><input type="text" id="f-name" data-field="name" value="${escape(this.name)}" aria-describedby="f-name-rules" autocomplete="off" spellcheck="false" data-autofocus data-select${invalid}${this.busy ? ' disabled' : ''}>${shown}<p class="muted" id="f-name-rules">${rules}</p></div>`;
     const old = escape(this.old);
-    const intro = `<p>Kubernetes cannot rename an object, so Rename makes a new Moot with the same settings, waits until it is Ready, carries its memory over, then deletes ${old}. ${old} is deleted only when the new Moot is Ready and holds the same number of facts.</p>`;
+    const intro = `<p>Kubernetes cannot rename an object, so Rename makes a new Moot with the same settings, waits until it is Ready, then deletes ${old}. ${old} is deleted only when the new Moot is Ready. Moot memory is not carried over; it is deleted with the old Moot, as Delete does.</p>`;
+    const confirm = `<div class="field"><label class="choice"><input type="checkbox" id="f-understood" data-field="understood"${this.understood ? ' checked' : ''}${this.busy ? ' disabled' : ''}> I understand the old Moot's memory is deleted</label></div>`;
     const steps = this.steps.length ? `<ol class="steps" aria-live="polite">${this.steps.map(step).join('')}</ol>` : '';
     const error = this.error ? `<p class="error" role="alert">${escape(this.error)}</p>` : '';
     const bar = formBar({ action: 'make', label: 'Rename', title: '', disabled: this.busy ? 'Renaming...' : this.blocked });
     const title = heading('h1', escape('Rename the Moot ' + this.old + ' on ' + this.context), undefined);
-    return `<div class="form">${title}${intro}${field}${steps}${error}${bar}</div>`;
+    return `<div class="form">${title}${intro}${field}${confirm}${steps}${error}${bar}</div>`;
   }
 
   readonly actions: PageModel['actions'] = {
@@ -88,6 +92,7 @@ export class RenameMootPage implements PageModel {
     if (this.busy) return;
     try {
       const { field, value } = JSON.parse(arg ?? '') as { field?: unknown; value?: unknown };
+      if (field === 'understood' && (value === 'true' || value === 'false')) this.understood = value === 'true';
       if (field === 'name' && typeof value === 'string') {
         this.name = value;
         this.error = undefined;

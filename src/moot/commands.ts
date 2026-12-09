@@ -9,8 +9,7 @@ import { askMootName } from './choose';
 import { crewCount, listMoots, mootsServed, originOf, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
 import { deleteMoot, patternProblem } from './newMoot';
-import { LOOK_PAUSE_MS, renameBlocked, renameMoot, type MemoryCarry, type RenameResult } from './rename';
-import type { MemoryRelay } from '../memory/relay';
+import { LOOK_PAUSE_MS, renameBlocked, renameMoot, type RenameResult } from './rename';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
@@ -50,8 +49,6 @@ export interface MootCommandDeps {
   secrets?: (space: string | undefined, key: string | undefined) => Promise<string[]>;
   /** Opens a crew's memory page, where it can be exported. */
   openMemory?: (crew: CrewSummary) => void;
-  /** The relay the Moot memory is exported and imported through when a Moot is renamed. */
-  memoryRelay?: () => MemoryRelay;
   /** Opens the Rename form; `run` is what Rename runs, and `done` is told the new Moot's name once it is Ready and the old one is gone. */
   openRename?: (old: string, context: string, run: (name: string, progress: (message: string) => void) => Promise<RenameResult>, done: (name: string) => void) => void;
   /** Selects a Moot in the Moots view and opens its page. */
@@ -361,7 +358,6 @@ export class MootCommands {
         this.deps.refresh();
       },
       pause: () => new Promise((r) => setTimeout(r, this.deps.pollMs ?? LOOK_PAUSE_MS)),
-      memory: this.memoryCarry(),
     });
     return !result.ok && result.newLeft ? this.offerCleanup(result, wanted, connection) : result;
   }
@@ -377,39 +373,6 @@ export class MootCommands {
     } catch (err) {
       return { ...result, problem: `${result.problem} The copy ${name} could not be deleted: ${err instanceof Error ? err.message : String(err)}` };
     }
-  }
-
-  /** Carries the Moot memory through the report relay, which reads and changes it through a crew of the Moot; none without a relay. */
-  private memoryCarry(): MemoryCarry | undefined {
-    const relay = this.deps.memoryRelay;
-    if (!relay) return undefined;
-    const through = (moot: MootObject): { namespace: string; name: string } | undefined => {
-      const space = moot.status?.namespace;
-      const crew = space ? (this.deps.crewsIn?.(space) ?? [])[0] : undefined;
-      return crew && { namespace: crew.namespace, name: crew.name };
-    };
-    const need = (moot: MootObject) => through(moot) ?? Promise.reject(new Error('the Moot has no crew to read its memory through'));
-    return {
-      read: async (old) => {
-        const crew = through(old);
-        if (!crew) return undefined;
-        const read = await relay().read(crew.namespace, crew.name, 'moot');
-        return { zip: read.zip, facts: read.parsed.facts.length };
-      },
-      import: async (fresh, memory) => {
-        const crew = await need(fresh);
-        await relay().change(crew.namespace, crew.name, 'moot', { kind: 'import', zip: memory.zip, dryRun: false });
-      },
-      count: async (fresh) => {
-        const crew = await need(fresh);
-        return (await relay().read(crew.namespace, crew.name, 'moot')).parsed.facts.length;
-      },
-      acceptUnreadable: async (name) => {
-        const go = 'Rename Without Memory';
-        const detail = `The memory of ${name} is read through a crew of the Moot, and it has none, so CrewForge cannot check whether it holds facts or carry them over. If it holds facts they are deleted with ${name}. Export them first if you may have any.`;
-        return (await showWarningText(`Rename ${name} without carrying its memory over?`, { modal: true, detail }, go)) === go;
-      },
-    };
   }
 
   /** Creates a Moot and nothing else: a name that exists is refused by the cluster, never merged into; a failure throws. */
