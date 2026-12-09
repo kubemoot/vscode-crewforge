@@ -228,7 +228,7 @@ function contextSection(v: CrewVitals): string {
   const total = facts([
     ['Prompt size', charsText(context.promptChars)],
     ['Tool definitions size', charsText(context.toolChars)],
-    ['Agents reporting', `${context.agents.length} of ${v.deployment.crew.agents ?? v.agents.length}`],
+    ['Agents reporting', reportingText(context.reportingAgents, v.deployment.crew.agents)],
   ]);
   return section('Context cost', intro + total + table(['Agent', 'Prompt', 'Tool definitions', 'Tools', 'Model', 'Last prompt tokens', 'Average prompt tokens'], rows, 'No agent has reported yet.') + silentAgents(v, context));
 }
@@ -240,9 +240,16 @@ function contextRows(a: AgentContext): string[][] {
   return models.map((m, i) => [...(i === 0 ? sizes : ['', '', '', '']), ...modelCells(m)].map(escape));
 }
 
+/** "2 of 3 agents reporting" from the operator's count; nothing when the operator sent none. */
+function reportingText(reporting: number | undefined, agents: number | undefined): string | undefined {
+  if (reporting === undefined) return undefined;
+  return agents === undefined ? `${reporting} agents reporting` : `${reporting} of ${agents} agents reporting`;
+}
+
 function modelCells(m: ModelTokens | undefined): string[] {
   if (!m) return ['no model report yet', tokensText(undefined), tokensText(undefined)];
-  const calls = m.samples === undefined || m.avgPromptTokens === undefined ? '' : ` over ${m.samples} calls`;
+  const unit = m.samples === 1 ? 'call' : 'calls';
+  const calls = m.samples === undefined ? '' : ` over ${m.samples} ${unit}`;
   return [m.name, tokensText(m.lastPromptTokens), tokensText(m.avgPromptTokens) + calls];
 }
 
