@@ -197,13 +197,12 @@ removes the rest. Deleting needs `delete` on that Moot.
 **Rename...** is offered on a Moot with no crews, in the right-click menu and on the Moot's page. Kubernetes cannot rename an
 object, so it opens a form with the current name selected, checks the new name as you type (the same Kubernetes naming rules,
 with a link to them, and whether the name is free), then makes a new Moot with the same spec (its door, access and every other
-setting) and the same labels and annotations, waits until the new Moot reports Ready, carries the Moot memory over (an export from
-the old Moot, an import into the new one, and a check that both hold the same number of facts), reads the old Moot once more, deletes it
-and waits until it is gone, and selects the new Moot in the tree. The new Moot is created, never merged into: a name that appears
-while the rename runs is refused. The wait follows what the cluster reports, with the steps shown. If any step fails it stops and says
-what happened in plain words; the old Moot is deleted only after the new one is Ready and holds its memory, and only if it still has
-no crews. A new Moot left behind by a failed rename can be deleted from the message. A Moot with no crew has no way to read its memory,
-so CrewForge asks before renaming it without. For a Moot with crews the page greys **Rename...** with
+setting) and the same labels and annotations, waits until the new Moot reports Ready, reads the old Moot once more, deletes it and
+waits until it is gone, and selects the new Moot in the tree. Moot memory is not carried over; it is deleted with the old Moot, as
+Delete does, and Rename stays off until you tick "I understand the old Moot's memory is deleted". The new Moot is created, never
+merged into: a name that appears while the rename runs is refused. The wait follows what the cluster reports, with the steps shown.
+If any step fails it stops and says what happened in plain words; the old Moot is deleted only after the new one is Ready, and only
+if it still has no crews. A new Moot left behind by a failed rename can be deleted from the message. For a Moot with crews the page greys **Rename...** with
 "Move or delete its crews first", and the tree hides it. A Moot that Flux applies from git is refused too: rename its manifest in git.
 
 ### Asking a crew that knows who is asking

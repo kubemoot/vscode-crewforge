@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { MootObject } from '../src/k8s/moot';
-import { renameBlocked, renamedManifest, renameMoot, renameProblem, type MemoryCarry, type MootMemory, type RenameDeps } from '../src/moot/rename';
+import { renameBlocked, renamedManifest, renameMoot, renameProblem, type RenameDeps } from '../src/moot/rename';
 import { RenameMootPage } from '../src/moot/renamePage';
 import { MootCommands, type MootCommandDeps } from '../src/moot/commands';
 import { KubeError } from '../src/k8s/request';
@@ -209,65 +209,15 @@ describe('Rename Moot', () => {
   });
 });
 
-describe('Rename Moot carries the Moot memory over', () => {
-  const memory: MootMemory = { zip: Buffer.from('zip'), facts: 3 };
-  let c: Cluster;
-  let imported: string[];
-  const carry = (over: Partial<MemoryCarry> = {}): MemoryCarry => ({ read: async () => memory, import: async (m) => void imported.push(m.metadata?.name ?? ''), count: async () => 3, acceptUnreadable: async () => true, ...over });
-  beforeEach(() => {
-    c = new Cluster();
-    c.moots.set('old', empty('old'));
-    imported = [];
-  });
-
-  it('exports from the old Moot, imports into the new one once it is Ready, checks the count, then deletes the old one', async () => {
-    expect(await renameMoot('old', 'fresh', c.deps({ memory: carry() }))).toEqual({ ok: true, name: 'fresh' });
-    expect(imported).toEqual(['fresh']);
-    expect(c.log.filter((l) => /^(create|delete)/.test(l))).toEqual(['create fresh', 'delete old']);
-  });
-
-  it('keeps the old Moot and says so when the fact count does not match', async () => {
-    const result = await renameMoot('old', 'fresh', c.deps({ memory: carry({ count: async () => 2 }) }));
-    expect(result).toMatchObject({ ok: false, step: 'memory', oldKept: true, newLeft: true });
-    expect((result as { problem: string }).problem).toContain('has 3 facts and fresh holds 2');
-    expect(c.log).not.toContain('delete old');
-  });
-
-  it('keeps the old Moot when the import fails', async () => {
-    const result = await renameMoot('old', 'fresh', c.deps({ memory: carry({ import: async () => { throw new Error('refused'); } }) }));
-    expect(result).toMatchObject({ ok: false, step: 'memory', oldKept: true });
-    expect((result as { problem: string }).problem).toContain('Could not carry the memory of old over to fresh: refused');
-    expect(c.log).not.toContain('delete old');
-  });
-
-  it('changes nothing when the export fails', async () => {
-    const result = await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => { throw new Error('no access'); } }) }));
-    expect(result).toMatchObject({ ok: false, step: 'check' });
-    expect(c.log).toEqual([]);
-  });
-
-  it('asks before renaming a Moot whose memory cannot be read, and changes nothing when the answer is no', async () => {
-    const no = await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => undefined, acceptUnreadable: async () => false }) }));
-    expect(no).toMatchObject({ ok: false, step: 'check' });
-    expect(c.log).toEqual([]);
-    const yes = await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => undefined }) }));
-    expect(yes).toEqual({ ok: true, name: 'fresh' });
-    expect(imported).toEqual([]);
-  });
-
-  it('imports nothing when the memory holds no facts', async () => {
-    expect(await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => ({ zip: Buffer.alloc(0), facts: 0 }) }) }))).toMatchObject({ ok: true });
-    expect(imported).toEqual([]);
-  });
-});
-
 describe('the Rename Moot form', () => {
-  const make = (run: ConstructorParameters<typeof RenameMootPage>[3] = async (name) => ({ ok: true, name }), known: string[] = ['old', 'taken']) => {
+  const make = (run: ConstructorParameters<typeof RenameMootPage>[3] = async (name) => ({ ok: true, name }), known: string[] = ['old', 'taken'], ticked = true) => {
     resetFake();
     const state = { closed: 0, done: [] as string[] };
     const page = new RenameMootPage('old', 'lab', () => known, run, async () => void state.closed++, (n) => state.done.push(n));
+    page.understood = ticked;
     const type = (value: string) => page.field(JSON.stringify({ field: 'name', value }));
-    return { page, state, type };
+    const tick = (on = true) => page.field(JSON.stringify({ field: 'understood', value: String(on) }));
+    return { page, state, type, tick };
   };
 
   it('opens with the current name prefilled and selected, the rules link, and Rename off until the name changes', async () => {
@@ -291,7 +241,28 @@ describe('the Rename Moot form', () => {
     expect(page.problem).toBe('taken already exists on lab.');
     type('fresh');
     expect(page.problem).toBeUndefined();
+    page.understood = false;
+    expect(page.blocked).toBe('Tick the box to confirm the memory is deleted.');
+  });
+
+  it('keeps Rename off until the box about the memory is ticked, says the memory is deleted, and does not run unticked', async () => {
+    let runs = 0;
+    const { page, type, tick } = make(async (name) => (runs++, { ok: true, name }), ['old', 'taken'], false);
+    type('fresh');
+    const html = await page.render();
+    expect(html).toContain("I understand the old Moot's memory is deleted");
+    expect(html).toContain('Moot memory is not carried over; it is deleted with the old Moot, as Delete does.');
+    expect(html).toMatch(/data-action="make"[^>]*disabled/);
+    await page.actions.make();
+    expect(runs).toBe(0);
+    tick();
     expect(page.blocked).toBeUndefined();
+    expect(await page.render()).not.toMatch(/data-action="make"[^>]*disabled/);
+    tick(false);
+    expect(page.blocked).toBe('Tick the box to confirm the memory is deleted.');
+    tick();
+    await page.actions.make();
+    expect(runs).toBe(1);
   });
 
   it('runs the rename, shows its steps, closes, and tells the caller the new name', async () => {
@@ -458,35 +429,6 @@ describe('MootCommands.rename', () => {
     expect(result.oldKept).toBe(true);
     expect(result.problem).toContain('denied');
     expect(api.calls.some((c) => c.startsWith('DELETE'))).toBe(false);
-  });
-
-  it('asks before renaming a Moot whose memory it cannot read because the Moot has no crew', async () => {
-    api.answers[ONE] = withoutCrews();
-    const relay = { read: async () => { throw new Error('not reached'); } };
-    commands = new MootCommands({ ...deps, memoryRelay: () => relay as never, openRename: (old, context, run, done) => void opened.push({ old, context, run, done }) });
-    await commands.rename({ kind: 'moot', moot: { name: 'team-a' } });
-    await opened.at(-1)!.run('fresh', () => undefined);
-    expect(recorded.warnings.some((w) => w.includes('Rename team-a without carrying its memory over?'))).toBe(true);
-    expect(recorded.warningDetails.some((d) => d.includes('has none'))).toBe(true);
-    expect(api.calls.some((c) => c.startsWith('DELETE'))).toBe(false);
-  });
-
-  it('reads, imports and counts the Moot memory through a crew of the Moot, with the Moot scope', async () => {
-    const calls: string[] = [];
-    const relay = { read: async (ns: string, crew: string, scope: string) => (calls.push(`read ${ns}/${crew} ${scope}`), { zip: Buffer.from('z'), parsed: { facts: [{}, {}] } }), change: async (ns: string, crew: string, scope: string, change: { kind: string; dryRun: boolean }) => (calls.push(`${change.kind} ${ns}/${crew} ${scope} dryRun=${change.dryRun}`), '') };
-    const lab = { name: 'lab', namespace: 'team-a', ready: true, phase: 'Ready' };
-    const carrying = new MootCommands({ ...deps, memoryRelay: () => relay as never, crewsIn: () => [lab] });
-    const carry = carrying['memoryCarry']() as MemoryCarry;
-    const old = { status: { namespace: 'team-a' } };
-    const memory = await carry.read(old);
-    expect(memory?.facts).toBe(2);
-    await carry.import(old, memory as MootMemory);
-    expect(await carry.count(old)).toBe(2);
-    expect(calls).toEqual(['read team-a/lab moot', 'import team-a/lab moot dryRun=false', 'read team-a/lab moot']);
-    const none = new MootCommands({ ...deps, memoryRelay: () => relay as never })['memoryCarry']() as MemoryCarry;
-    expect(await none.read(old)).toBeUndefined();
-    await expect(none.import(old, memory as MootMemory)).rejects.toThrow('no crew');
-    expect(new MootCommands(deps)['memoryCarry']()).toBeUndefined();
   });
 
   it('offers to delete the copy that was left behind when it does not become Ready, and deletes it when asked', async () => {
