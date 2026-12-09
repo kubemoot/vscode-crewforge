@@ -23,6 +23,8 @@ export interface ActionDef {
   enabledOn?: string;
   /** The name the page reports when the button is pressed. */
   page?: string;
+  /** Only in the right-click menu: the page is what it opens, so listing it there would point at itself. */
+  menuOnly?: boolean;
 }
 
 /** What an object kind offers: where it shows, which tree rows are it, and its actions in menu order. */
@@ -134,6 +136,7 @@ export const SOURCE_OBJECT_ACTIONS: ObjectActions = {
   rows: '^declared-object(:|$)',
   also: [{ view: 'crewforge.crews', rows: '^liveObject(-shared|-missing)?:' }],
   actions: [
+    { command: 'crewforge.openObjectPage', label: 'Open', group: '2_open', menuOnly: true },
     { command: 'crewforge.editSource', label: 'Edit Source', group: GROUP_EDIT, primary: true, enabledOn: '^declared-object(:|$)', page: 'editSource' },
     { command: COPY_NAME_OF_KIND, label: 'Copy Object Name', group: GROUP_COPY, page: 'copyName' },
     refresh(),
@@ -210,7 +213,8 @@ export const MEMORY_CONTEXT = { moot: 'memory-moot', crew: 'memory-crew' } as co
 
 /** The actions in the order the page lists them: the primary buttons first, then the rest, which More separates by group. */
 export function pageOrder(actions: ActionDef[]): ActionDef[] {
-  return [...actions.filter((a) => a.primary), ...actions.filter((a) => !a.primary)];
+  const onPage = actions.filter((a) => !a.menuOnly);
+  return [...onPage.filter((a) => a.primary), ...onPage.filter((a) => !a.primary)];
 }
 
 /** The groups a menu or More shows, in order, with the actions of each; used to place the separators. */

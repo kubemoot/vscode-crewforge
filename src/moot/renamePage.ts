@@ -65,7 +65,7 @@ export class RenameMootPage implements PageModel {
     const rules = RULES;
     const field = `<div class="field"><label for="f-name">New name</label><input type="text" id="f-name" data-field="name" value="${escape(this.name)}" aria-describedby="f-name-rules" autocomplete="off" spellcheck="false" data-autofocus data-select${invalid}${this.busy ? ' disabled' : ''}>${shown}<p class="muted" id="f-name-rules">${rules}</p></div>`;
     const old = escape(this.old);
-    const intro = `<p>Kubernetes cannot rename an object, so Rename makes a new Moot with the same settings, waits until it is Ready, then deletes ${old}. ${old} is deleted only when the new Moot is Ready.</p>`;
+    const intro = `<p>Kubernetes cannot rename an object, so Rename makes a new Moot with the same settings, waits until it is Ready, carries its memory over, then deletes ${old}. ${old} is deleted only when the new Moot is Ready and holds the same number of facts.</p>`;
     const steps = this.steps.length ? `<ol class="steps" aria-live="polite">${this.steps.map(step).join('')}</ol>` : '';
     const error = this.error ? `<p class="error" role="alert">${escape(this.error)}</p>` : '';
     const bar = formBar({ action: 'make', label: 'Rename', title: '', disabled: this.busy ? 'Renaming...' : this.blocked });

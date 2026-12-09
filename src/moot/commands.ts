@@ -6,10 +6,11 @@ import type { Connection } from '../connection';
 import { KubeError } from '../k8s/request';
 import { mootNameProblem } from '../k8s/paths';
 import { askMootName } from './choose';
-import { listMoots, mootsServed, originOf, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
+import { crewCount, listMoots, mootsServed, originOf, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
 import { deleteMoot, patternProblem } from './newMoot';
-import { renameBlocked, renameMoot, type RenameResult } from './rename';
+import { LOOK_PAUSE_MS, renameBlocked, renameMoot, type MemoryCarry, type RenameResult } from './rename';
+import type { MemoryRelay } from '../memory/relay';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
@@ -49,6 +50,8 @@ export interface MootCommandDeps {
   secrets?: (space: string | undefined, key: string | undefined) => Promise<string[]>;
   /** Opens a crew's memory page, where it can be exported. */
   openMemory?: (crew: CrewSummary) => void;
+  /** The relay the Moot memory is exported and imported through when a Moot is renamed. */
+  memoryRelay?: () => MemoryRelay;
   /** Opens the Rename form; `run` is what Rename runs, and `done` is told the new Moot's name once it is Ready and the old one is gone. */
   openRename?: (old: string, context: string, run: (name: string, progress: (message: string) => void) => Promise<RenameResult>, done: (name: string) => void) => void;
   /** Selects a Moot in the Moots view and opens its page. */
@@ -341,29 +344,80 @@ export class MootCommands {
   private async renameBlock(name: string, connection: Connection): Promise<string | undefined> {
     const moot = await this.readOrExplain(name, connection);
     if (!moot) return `There is no Moot named ${name} on this cluster.`;
-    const why = renameBlocked(this.crewCount(moot), moot.metadata?.deletionTimestamp !== undefined);
+    const why = renameBlocked(crewCount(moot, (space) => (this.deps.crewsIn?.(space) ?? []).length), moot.metadata?.deletionTimestamp !== undefined);
     return why ? `${name} cannot be renamed: ${why}.` : undefined;
   }
 
-  /** The crews a Moot has: what it reports, and what the Moots view lists for its space. */
-  private crewCount(moot: MootObject): number {
-    const space = moot.status?.namespace;
-    return Math.max(moot.status?.crews?.length ?? 0, space ? (this.deps.crewsIn?.(space) ?? []).length : 0);
-  }
-
   /** Runs the rename on one cluster; each step reads the cluster's state, and the pause between two reads is only the wait. */
-  private renameRun(old: string, wanted: string, connection: Connection, progress: (message: string) => void): Promise<RenameResult> {
-    return renameMoot(old, wanted, {
+  private async renameRun(old: string, wanted: string, connection: Connection, progress: (message: string) => void): Promise<RenameResult> {
+    const crewsOf = (namespace: string) => (this.deps.crewsIn?.(namespace) ?? []).length;
+    const result = await renameMoot(old, wanted, {
       read: (n) => readMootByName(connection.client, n),
-      create: (moot) => this.applyMoot(moot, connection),
+      create: (moot) => this.createOnly(moot, connection),
       remove: (n) => deleteMoot(connection.client, n),
-      crewsOf: (namespace) => (this.deps.crewsIn?.(namespace) ?? []).length,
+      crewsOf,
       progress: (message) => {
         progress(message);
         this.deps.refresh();
       },
-      pause: () => new Promise((r) => setTimeout(r, this.deps.pollMs ?? 2000)),
+      pause: () => new Promise((r) => setTimeout(r, this.deps.pollMs ?? LOOK_PAUSE_MS)),
+      memory: this.memoryCarry(),
     });
+    return !result.ok && result.newLeft ? this.offerCleanup(result, wanted, connection) : result;
+  }
+
+  /** The copy a failed rename left behind: offers to delete it, and says in the result what was done. */
+  private async offerCleanup(result: Extract<RenameResult, { ok: false }>, name: string, connection: Connection): Promise<RenameResult> {
+    const remove = `Delete ${name}`;
+    if ((await showWarningText(`${name} was made but the rename stopped. Delete the copy ${name}?`, { detail: result.problem }, remove)) !== remove) return result;
+    try {
+      await deleteMoot(connection.client, name);
+      this.deps.refresh();
+      return { ...result, problem: `${result.problem} The copy ${name} was deleted.` };
+    } catch (err) {
+      return { ...result, problem: `${result.problem} The copy ${name} could not be deleted: ${err instanceof Error ? err.message : String(err)}` };
+    }
+  }
+
+  /** Carries the Moot memory through the report relay, which reads and changes it through a crew of the Moot; none without a relay. */
+  private memoryCarry(): MemoryCarry | undefined {
+    const relay = this.deps.memoryRelay;
+    if (!relay) return undefined;
+    const through = (moot: MootObject): { namespace: string; name: string } | undefined => {
+      const space = moot.status?.namespace;
+      const crew = space ? (this.deps.crewsIn?.(space) ?? [])[0] : undefined;
+      return crew && { namespace: crew.namespace, name: crew.name };
+    };
+    const need = (moot: MootObject) => through(moot) ?? Promise.reject(new Error('the Moot has no crew to read its memory through'));
+    return {
+      read: async (old) => {
+        const crew = through(old);
+        if (!crew) return undefined;
+        const read = await relay().read(crew.namespace, crew.name, 'moot');
+        return { zip: read.zip, facts: read.parsed.facts.length };
+      },
+      import: async (fresh, memory) => {
+        const crew = await need(fresh);
+        await relay().change(crew.namespace, crew.name, 'moot', { kind: 'import', zip: memory.zip, dryRun: false });
+      },
+      count: async (fresh) => {
+        const crew = await need(fresh);
+        return (await relay().read(crew.namespace, crew.name, 'moot')).parsed.facts.length;
+      },
+      acceptUnreadable: async (name) => {
+        const go = 'Rename Without Memory';
+        const detail = `The memory of ${name} is read through a crew of the Moot, and it has none, so CrewForge cannot check whether it holds facts or carry them over. If it holds facts they are deleted with ${name}. Export them first if you may have any.`;
+        return (await showWarningText(`Rename ${name} without carrying its memory over?`, { modal: true, detail }, go)) === go;
+      },
+    };
+  }
+
+  /** Creates a Moot and nothing else: a name that exists is refused by the cluster, never merged into; a failure throws. */
+  private async createOnly(moot: Manifest, connection: Connection): Promise<void> {
+    const tools = new KubeTools(this.deps.exec, connection.source, connection.context);
+    const result = await tools.kubectl(['create', '--field-manager=crewforge', '-f', '-'], toDocuments([moot]));
+    if (result.code !== 0) throw new Error(`kubectl create failed: ${failureText(result)}`);
+    this.deps.refresh();
   }
 
   /** Shows "Deleting" with progress until the cluster no longer holds the Moot (the operator removes its crews and data first), then says it is gone. */
@@ -371,7 +425,7 @@ export class MootCommands {
     const gone = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Deleting the Moot ${name}: the operator is removing its crews and its data` }, async () => {
       for (let i = 0; i < GONE_POLLS; i++) {
         if (!(await readMootByName(connection.client, name).catch(() => ({})))) return true;
-        await new Promise((r) => setTimeout(r, this.deps.pollMs ?? 2000));
+        await new Promise((r) => setTimeout(r, this.deps.pollMs ?? LOOK_PAUSE_MS));
       }
       return false;
     });

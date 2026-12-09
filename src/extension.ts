@@ -49,6 +49,7 @@ import { SourceActions } from './source/sourceActions';
 import { SourceList } from './source/sourceList';
 import { SourceListCommands } from './source/listCommands';
 import { NewMootPage } from './moot/newMootPage';
+import { memoryConnection } from './memory/connect';
 import { RenameMootPage } from './moot/renamePage';
 import { askForm } from './create/formPage';
 import { hashKeySecrets } from './k8s/moot';
@@ -212,6 +213,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       PagePanel.show(context.extensionUri, key, new NewMootPage(cluster, create, async () => PagePanel.find(key)?.close()));
     },
     askForm: (key, spec) => askForm(context.extensionUri, key, spec),
+    memoryRelay: () => memoryConnection().relay,
     openRename: (old, cluster, run, done) => {
       const key = `rename-moot:${old}`;
       PagePanel.show(context.extensionUri, key, new RenameMootPage(old, cluster, () => tree.knownMoots.map((m) => m.name), run, async () => PagePanel.find(key)?.close(), done));

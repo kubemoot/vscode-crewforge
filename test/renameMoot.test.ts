@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { MootObject } from '../src/k8s/moot';
-import { renameBlocked, renamedManifest, renameMoot, renameProblem, type RenameDeps } from '../src/moot/rename';
+import { renameBlocked, renamedManifest, renameMoot, renameProblem, type MemoryCarry, type MootMemory, type RenameDeps } from '../src/moot/rename';
 import { RenameMootPage } from '../src/moot/renamePage';
 import { MootCommands, type MootCommandDeps } from '../src/moot/commands';
 import { KubeError } from '../src/k8s/request';
@@ -126,18 +126,47 @@ describe('Rename Moot', () => {
   it('refuses the name it already has, a Moot with crews, a Moot that is gone, and one Flux applies from git', async () => {
     expect((await renameProblem('old', 'old', c.deps())).problem).toBe('The name is already old.');
     c.moots.set('busy', { ...empty('busy'), status: { namespace: 'busy', crews: [{ name: 'lab' }] } });
-    expect((await renameProblem('busy', 'other', c.deps())).problem).toBe('busy has crews. Move or delete its crews first.');
+    expect((await renameProblem('busy', 'other', c.deps())).problem).toBe('busy cannot be renamed: Move or delete its crews first.');
     expect((await renameProblem('missing', 'other', c.deps())).problem).toContain('no Moot named missing');
     c.moots.set('flux', { ...empty('flux'), metadata: { name: 'flux', managedFields: [{ manager: 'kustomize-controller' }] } });
     expect((await renameProblem('flux', 'other', c.deps())).problem).toContain('Rename the manifest in git');
     c.moots.set('listed', empty('listed'));
-    expect((await renameProblem('listed', 'other', c.deps({ crewsOf: () => 2 }))).problem).toContain('has crews');
+    expect((await renameProblem('listed', 'other', c.deps({ crewsOf: () => 2 }))).problem).toContain('Move or delete its crews');
   });
 
   it('reads a failed check as a problem, not an exception', async () => {
     const result = await renameMoot('old', 'fresh', c.deps({ read: async () => { throw new Error('boom'); } }));
     expect(result).toMatchObject({ ok: false, step: 'check' });
     expect((result as { problem: string }).problem).toContain('boom');
+  });
+
+  it("copies the user's labels and annotations, and drops what the cluster, kubectl, Flux and Helm set", () => {
+    const old = { metadata: { name: 'old', labels: { team: 'a', 'kustomize.toolkit.fluxcd.io/name': 'x', 'app.kubernetes.io/managed-by': 'Helm' }, annotations: { note: 'n', 'kubectl.kubernetes.io/last-applied-configuration': '{}', 'meta.helm.sh/release-name': 'r' } }, spec };
+    expect(renamedManifest(old, 'fresh').metadata).toEqual({ name: 'fresh', labels: { team: 'a' }, annotations: { note: 'n' } });
+  });
+
+  it('aborts before deleting when the old Moot gained crews, or came under Flux, while the new one was made', async () => {
+    const deps = c.deps();
+    const grown = await renameMoot('old', 'fresh', { ...deps, create: async (m) => { await deps.create(m); c.moots.set('old', { ...empty('old'), status: { namespace: 'old', crews: [{ name: 'lab' }] } }); } });
+    expect(grown).toMatchObject({ ok: false, step: 'recheck', oldKept: true, newLeft: true });
+    expect((grown as { problem: string }).problem).toContain('Nothing was deleted; both Moots exist');
+    expect(c.log).not.toContain('delete old');
+  });
+
+  it('says when the old Moot cannot be read for the last check', async () => {
+    const deps = c.deps();
+    let reads = 0;
+    const result = await renameMoot('old', 'fresh', { ...deps, read: async (n) => { if (n === 'old' && ++reads > 1) throw new Error('api down'); return deps.read(n); } });
+    expect(result).toMatchObject({ ok: false, step: 'recheck' });
+    expect(c.log).not.toContain('delete old');
+  });
+
+  it('says plainly that nothing was lost when a read fails while waiting for the old Moot to go', async () => {
+    const deps = c.deps();
+    let deleted = false;
+    const result = await renameMoot('old', 'fresh', { ...deps, remove: async (n) => { deleted = true; await deps.remove(n); }, read: async (n) => { if (deleted && n === 'old') throw new Error('api down'); return deps.read(n); } });
+    expect((result as { problem: string }).problem).toContain('Nothing was lost');
+    expect(result).toMatchObject({ step: 'gone' });
   });
 
   it('copies only the spec: no status, no namespace, no cluster-set fields', () => {
@@ -177,6 +206,58 @@ describe('Rename Moot', () => {
     expect(renameBlocked(1)).toBe('Move or delete its crews first');
     expect(renameBlocked(0)).toBeUndefined();
     expect(renameBlocked(0, true)).toContain('deleting');
+  });
+});
+
+describe('Rename Moot carries the Moot memory over', () => {
+  const memory: MootMemory = { zip: Buffer.from('zip'), facts: 3 };
+  let c: Cluster;
+  let imported: string[];
+  const carry = (over: Partial<MemoryCarry> = {}): MemoryCarry => ({ read: async () => memory, import: async (m) => void imported.push(m.metadata?.name ?? ''), count: async () => 3, acceptUnreadable: async () => true, ...over });
+  beforeEach(() => {
+    c = new Cluster();
+    c.moots.set('old', empty('old'));
+    imported = [];
+  });
+
+  it('exports from the old Moot, imports into the new one once it is Ready, checks the count, then deletes the old one', async () => {
+    expect(await renameMoot('old', 'fresh', c.deps({ memory: carry() }))).toEqual({ ok: true, name: 'fresh' });
+    expect(imported).toEqual(['fresh']);
+    expect(c.log.filter((l) => /^(create|delete)/.test(l))).toEqual(['create fresh', 'delete old']);
+  });
+
+  it('keeps the old Moot and says so when the fact count does not match', async () => {
+    const result = await renameMoot('old', 'fresh', c.deps({ memory: carry({ count: async () => 2 }) }));
+    expect(result).toMatchObject({ ok: false, step: 'memory', oldKept: true, newLeft: true });
+    expect((result as { problem: string }).problem).toContain('has 3 facts and fresh holds 2');
+    expect(c.log).not.toContain('delete old');
+  });
+
+  it('keeps the old Moot when the import fails', async () => {
+    const result = await renameMoot('old', 'fresh', c.deps({ memory: carry({ import: async () => { throw new Error('refused'); } }) }));
+    expect(result).toMatchObject({ ok: false, step: 'memory', oldKept: true });
+    expect((result as { problem: string }).problem).toContain('Could not carry the memory of old over to fresh: refused');
+    expect(c.log).not.toContain('delete old');
+  });
+
+  it('changes nothing when the export fails', async () => {
+    const result = await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => { throw new Error('no access'); } }) }));
+    expect(result).toMatchObject({ ok: false, step: 'check' });
+    expect(c.log).toEqual([]);
+  });
+
+  it('asks before renaming a Moot whose memory cannot be read, and changes nothing when the answer is no', async () => {
+    const no = await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => undefined, acceptUnreadable: async () => false }) }));
+    expect(no).toMatchObject({ ok: false, step: 'check' });
+    expect(c.log).toEqual([]);
+    const yes = await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => undefined }) }));
+    expect(yes).toEqual({ ok: true, name: 'fresh' });
+    expect(imported).toEqual([]);
+  });
+
+  it('imports nothing when the memory holds no facts', async () => {
+    expect(await renameMoot('old', 'fresh', c.deps({ memory: carry({ read: async () => ({ zip: Buffer.alloc(0), facts: 0 }) }) }))).toMatchObject({ ok: true });
+    expect(imported).toEqual([]);
   });
 });
 
@@ -331,9 +412,11 @@ describe('MootCommands.rename', () => {
   it('runs the whole rename through kubectl apply and the delete of the Moot resource only', async () => {
     api.answers[ONE] = withoutCrews();
     const applied: string[] = [];
+    const argsSeen: string[][] = [];
     commands = new MootCommands({
       ...deps,
-      exec: async (_c, _a, o) => {
+      exec: async (_c, a, o) => {
+        argsSeen.push(a);
         applied.push(o?.input ?? '');
         api.answers['/apis/kubemoot.ai/v1alpha1/moots/fresh'] = JSON.stringify({ ...liveMoot('http://d'), metadata: { name: 'fresh' }, status: { namespace: 'fresh', conditions: READY, crews: [] } });
         return { code: 0, stdout: '', stderr: '' };
@@ -345,6 +428,7 @@ describe('MootCommands.rename', () => {
     const result = await opened[0].run('fresh', (m) => steps.push(m));
     expect(result).toEqual({ ok: true, name: 'fresh' });
     expect(applied[0]).toContain('name: fresh');
+    expect(argsSeen[0].slice(2)).toEqual(['create', '--field-manager=crewforge', '-f', '-']);
     expect(api.calls.filter((c) => c.startsWith('DELETE'))).toEqual([`DELETE ${ONE}`]);
     expect(steps.length).toBeGreaterThanOrEqual(3);
   });
@@ -373,6 +457,58 @@ describe('MootCommands.rename', () => {
     expect(result.ok).toBe(false);
     expect(result.oldKept).toBe(true);
     expect(result.problem).toContain('denied');
+    expect(api.calls.some((c) => c.startsWith('DELETE'))).toBe(false);
+  });
+
+  it('asks before renaming a Moot whose memory it cannot read because the Moot has no crew', async () => {
+    api.answers[ONE] = withoutCrews();
+    const relay = { read: async () => { throw new Error('not reached'); } };
+    commands = new MootCommands({ ...deps, memoryRelay: () => relay as never, openRename: (old, context, run, done) => void opened.push({ old, context, run, done }) });
+    await commands.rename({ kind: 'moot', moot: { name: 'team-a' } });
+    await opened.at(-1)!.run('fresh', () => undefined);
+    expect(recorded.warnings.some((w) => w.includes('Rename team-a without carrying its memory over?'))).toBe(true);
+    expect(recorded.warningDetails.some((d) => d.includes('has none'))).toBe(true);
+    expect(api.calls.some((c) => c.startsWith('DELETE'))).toBe(false);
+  });
+
+  it('reads, imports and counts the Moot memory through a crew of the Moot, with the Moot scope', async () => {
+    const calls: string[] = [];
+    const relay = { read: async (ns: string, crew: string, scope: string) => (calls.push(`read ${ns}/${crew} ${scope}`), { zip: Buffer.from('z'), parsed: { facts: [{}, {}] } }), change: async (ns: string, crew: string, scope: string, change: { kind: string; dryRun: boolean }) => (calls.push(`${change.kind} ${ns}/${crew} ${scope} dryRun=${change.dryRun}`), '') };
+    const lab = { name: 'lab', namespace: 'team-a', ready: true, phase: 'Ready' };
+    const carrying = new MootCommands({ ...deps, memoryRelay: () => relay as never, crewsIn: () => [lab] });
+    const carry = carrying['memoryCarry']() as MemoryCarry;
+    const old = { status: { namespace: 'team-a' } };
+    const memory = await carry.read(old);
+    expect(memory?.facts).toBe(2);
+    await carry.import(old, memory as MootMemory);
+    expect(await carry.count(old)).toBe(2);
+    expect(calls).toEqual(['read team-a/lab moot', 'import team-a/lab moot dryRun=false', 'read team-a/lab moot']);
+    const none = new MootCommands({ ...deps, memoryRelay: () => relay as never })['memoryCarry']() as MemoryCarry;
+    expect(await none.read(old)).toBeUndefined();
+    await expect(none.import(old, memory as MootMemory)).rejects.toThrow('no crew');
+    expect(new MootCommands(deps)['memoryCarry']()).toBeUndefined();
+  });
+
+  it('offers to delete the copy that was left behind when it does not become Ready, and deletes it when asked', async () => {
+    api.answers[ONE] = withoutCrews();
+    const FRESH = '/apis/kubemoot.ai/v1alpha1/moots/fresh';
+    commands = new MootCommands({ ...deps, pollMs: 0, exec: async () => ((api.answers[FRESH] = JSON.stringify({ metadata: { name: 'fresh' }, status: { namespace: 'fresh', conditions: [] } })), { code: 0, stdout: '', stderr: '' }), openRename: (old, context, run, done) => void opened.push({ old, context, run, done }) });
+    await commands.rename({ kind: 'moot', moot: { name: 'team-a' } });
+    recorded.warningAnswers.push('Delete fresh');
+    const result = (await opened[0].run('fresh', () => undefined)) as { problem: string; step: string };
+    expect(result.step).toBe('ready');
+    expect(result.problem).toContain('The copy fresh was deleted.');
+    expect(api.calls).toContain(`DELETE ${FRESH}`);
+    expect(api.calls).not.toContain(`DELETE ${ONE}`);
+  });
+
+  it('leaves the copy when the offer is declined', async () => {
+    api.answers[ONE] = withoutCrews();
+    const FRESH = '/apis/kubemoot.ai/v1alpha1/moots/fresh';
+    commands = new MootCommands({ ...deps, pollMs: 0, exec: async () => ((api.answers[FRESH] = JSON.stringify({ metadata: { name: 'fresh' }, status: { namespace: 'fresh', conditions: [] } })), { code: 0, stdout: '', stderr: '' }), openRename: (old, context, run, done) => void opened.push({ old, context, run, done }) });
+    await commands.rename({ kind: 'moot', moot: { name: 'team-a' } });
+    const result = (await opened[0].run('fresh', () => undefined)) as { problem: string };
+    expect(result.problem).not.toContain('was deleted');
     expect(api.calls.some((c) => c.startsWith('DELETE'))).toBe(false);
   });
 

@@ -4,7 +4,7 @@ import { KubeError, type KubeTransport } from './request';
 
 /** The parts of a Moot CrewForge reads: where its door is, how it signs people in, and how it stands. */
 export interface MootObject {
-  metadata?: { name?: string; namespace?: string; creationTimestamp?: string; deletionTimestamp?: string; generation?: number; labels?: Record<string, string>; managedFields?: { manager?: string }[] };
+  metadata?: { name?: string; namespace?: string; creationTimestamp?: string; deletionTimestamp?: string; generation?: number; labels?: Record<string, string>; annotations?: Record<string, string>; managedFields?: { manager?: string }[] };
   spec?: { namespacePattern?: string; door?: { hashKeySecretRef?: { name?: string; key?: string }; access?: { oidc?: Record<string, unknown>; allowAnonymous?: boolean } } };
   status?: { namespace?: string; doorAddress?: string; observedGeneration?: number; conditions?: MootCondition[]; crews?: { name?: string; lifetime?: string }[] };
 }
@@ -77,6 +77,12 @@ export async function readMootByName(api: KubeTransport, name: string): Promise<
     if (err instanceof KubeError && err.status === 404) return undefined;
     throw err;
   }
+}
+
+/** The crews a Moot has: the most of what it reports and of what the Moots view lists for its namespace; the one count every check of "has crews" uses. */
+export function crewCount(moot: MootObject, listed: (namespace: string) => number): number {
+  const space = moot.status?.namespace;
+  return Math.max(moot.status?.crews?.length ?? 0, space ? listed(space) : 0);
 }
 
 /** What a person is told when the namespace's Moot is not there yet: nothing was sent anywhere. */
@@ -168,7 +174,7 @@ function summariesOf(items: MootObject[]): MootSummary[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const isReady = (conditions: MootCondition[]): boolean => conditions.some((c) => c.type === 'Ready' && c.status === 'True');
+export const isReady = (conditions: MootCondition[]): boolean => conditions.some((c) => c.type === 'Ready' && c.status === 'True');
 
 /** The issuer people sign in at, when the Moot names one. */
 function issuerOf(m: MootObject): string | undefined {
@@ -182,12 +188,12 @@ function identityOf(m: MootObject): Pick<MootSummary, 'name' | 'namespace' | 'cr
 }
 
 /** What the operator reports of a Moot: its door, how it stands and its crews. */
-function statusOf(m: MootObject): Pick<MootSummary, 'ready' | 'doorAddress' | 'conditions' | 'crews'> {
+export function statusOf(m: MootObject): Pick<MootSummary, 'ready' | 'doorAddress' | 'conditions' | 'crews'> {
   const conditions = m.status?.conditions ?? [];
   return { ready: isReady(conditions), doorAddress: m.status?.doorAddress || undefined, conditions, crews: m.status?.crews?.length ?? 0 };
 }
 
-function summaryOf(m: MootObject): MootSummary {
+export function summaryOf(m: MootObject): MootSummary {
   const issuer = issuerOf(m);
   return { ...identityOf(m), ...statusOf(m), ...(issuer ? { issuer } : {}), ...(inUse(m) ? {} : { deleting: true }) };
 }
