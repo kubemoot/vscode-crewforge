@@ -14,6 +14,7 @@ import { referrersOf, removalPlan } from './removeObject';
 import { setPhaseNeeds } from './schedulingNeeds';
 import type { SourceEntry, SourceService } from './service';
 import { labelsHelperIn, type Answers, type SourceStyle } from './templates';
+import { showErrorText, showWarningText } from '../views/notify';
 
 export interface DefineDeps {
   service: Pick<SourceService, 'located'>;
@@ -97,7 +98,7 @@ export class SourceDefinitions {
   /** A kind the source cannot take: a second policy edits the one the crew has (Edit Scheduling Needs); anything else says why. */
   private refused(kind: string, refusal: string, node: SourceNode | undefined, preset?: Answers): Promise<string | undefined> {
     if (kind === 'CrewSchedulingPolicy' && !preset) return this.editNeeds(node, undefined, false);
-    void vscode.window.showErrorMessage(`CrewForge: ${refusal}`);
+    void showErrorText(`CrewForge: ${refusal}`);
     return Promise.resolve(undefined);
   }
 
@@ -151,11 +152,11 @@ export class SourceDefinitions {
     const { entry, file, kind, name } = target;
     const plan = removalPlan(await fs.readFile(file, 'utf8'), kind, name);
     if ('refuse' in plan) {
-      void vscode.window.showErrorMessage(`CrewForge: cannot remove it here: ${plan.refuse}`);
+      void showErrorText(`CrewForge: cannot remove it here: ${plan.refuse}`);
       return;
     }
     const detail = removeDetail(file, plan.trash, referrersOf((await locatedOf(this.deps, entry)).map((l) => l.manifest), kind, name));
-    if ((await vscode.window.showWarningMessage(`Remove ${kind} ${name} from the source?`, { modal: true, detail }, 'Remove')) !== 'Remove') return;
+    if ((await showWarningText(`Remove ${kind} ${name} from the source?`, { modal: true, detail }, 'Remove')) !== 'Remove') return;
     if (plan.trash) await vscode.workspace.fs.delete(vscode.Uri.file(file), { useTrash: true });
     else await fs.writeFile(file, plan.text, 'utf8');
     await this.afterChange(entry);
@@ -185,7 +186,7 @@ export function removeDetail(file: string, trash: boolean, referrers: string[]):
 
 /** Says why the scheduling needs were not edited; undefined, for the command to return. */
 function needsError(message: string): undefined {
-  void vscode.window.showErrorMessage(`CrewForge: ${message}`);
+  void showErrorText(`CrewForge: ${message}`);
   return undefined;
 }
 
@@ -206,7 +207,7 @@ async function answersFor(definition: KindDefinition, context: DefineContext, fo
 
 /** Whether the person goes on with an advanced action after reading its warning. */
 async function confirmAdvanced(advanced: NonNullable<KindDefinition['advanced']>): Promise<boolean> {
-  return (await vscode.window.showWarningMessage(advanced.title, { modal: true, detail: advanced.detail }, advanced.action)) === advanced.action;
+  return (await showWarningText(advanced.title, { modal: true, detail: advanced.detail }, advanced.action)) === advanced.action;
 }
 
 /** Preset answers when every text answer passes its question's check; else undefined, after saying which failed. */
@@ -214,7 +215,7 @@ export function checked(questions: Question[], preset: Answers, context: DefineC
   for (const q of questions) {
     const problem = presetProblem(q, preset[q.key], context);
     if (problem) {
-      void vscode.window.showErrorMessage(`CrewForge: ${q.title}: ${problem}`);
+      void showErrorText(`CrewForge: ${q.title}: ${problem}`);
       return undefined;
     }
   }
@@ -244,7 +245,7 @@ async function writeNew(file: string, text: string, what: string): Promise<boole
     return true;
   } catch (err) {
     const why = (err as NodeJS.ErrnoException).code === 'EEXIST' ? `${file} already exists` : String(err);
-    void vscode.window.showErrorMessage(`CrewForge: cannot add ${what}: ${why}.`);
+    void showErrorText(`CrewForge: cannot add ${what}: ${why}.`);
     return false;
   }
 }

@@ -65,7 +65,7 @@ import { ReferenceIndex } from './language/referenceIndex';
 import { registerReferenceLanguage } from './language/register';
 import { SourceTreeProvider, type SourceNode } from './views/sourceTree';
 import { YamlCommands, type YamlTarget } from './views/yamlCommands';
-import { showError, useErrorOutput } from './views/notify';
+import { showError, useErrorOutput, writeLine } from './views/notify';
 
 const REFRESH_MS = 30_000;
 /** How often a view with something not Ready yet reads again. */
@@ -158,7 +158,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
   const documents = new ManifestDocuments();
   const output = vscode.window.createOutputChannel('CrewForge');
   useErrorOutput(output);
-  PagePanel.useHost({ log: (line) => output.appendLine(line), readingFrom: () => (tree.connection ?? connect()).context });
+  PagePanel.useHost({ log: (line) => writeLine(output, line), readingFrom: () => (tree.connection ?? connect()).context });
   const schemas = new SchemaProvider(() => currentConnection(tree)?.client);
   void schemas.register();
   const deploy = new DeployCommands(sources, { exec: execProgram, readYamlFiles }, output, () => {

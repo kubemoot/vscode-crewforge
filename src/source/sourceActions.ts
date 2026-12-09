@@ -11,6 +11,7 @@ import { setChartDisplayName, setCrewDisplayName } from './displayNameEdit';
 import { renameCrewFiles } from './rename';
 import { fitnessFolders, sourceTitle, type SourceEntry } from './service';
 import { said } from '../views/said';
+import { showErrorText, showWarningText } from '../views/notify';
 
 export interface SourceActionDeps {
   sources: Pick<SourceTreeProvider, 'loadDeployments' | 'reload' | 'known'>;
@@ -59,14 +60,14 @@ export class SourceActions {
     if (!entry) return;
     const refusal = this.deleteRefusal(entry);
     if (refusal) {
-      void vscode.window.showErrorMessage(`CrewForge: ${refusal}`);
+      void showErrorText(`CrewForge: ${refusal}`);
       return;
     }
     if (!(await this.offerUndeploy(entry, deletePrompt, UNDEPLOY_FIRST, KEEP_DEPLOYED))) return;
     const kept = await existing(outsideFitness(entry));
     const beside = kept.length ? ` The fitness folder beside it, ${kept.join(', ')}, stays.` : '';
     const detail = `The folder ${entry.source.root} and everything in it move to the trash.${beside} Nothing in the cluster changes.`;
-    const answer = await vscode.window.showWarningMessage(`Delete the files of ${entry.source.label} in ${entry.source.root}?`, { modal: true, detail }, MOVE_TO_TRASH);
+    const answer = await showWarningText(`Delete the files of ${entry.source.label} in ${entry.source.root}?`, { modal: true, detail }, MOVE_TO_TRASH);
     if (answer !== MOVE_TO_TRASH) return;
     const done = await removeFolder(entry.source.root);
     if (done) await this.deps.forget?.(entry.source.root);
@@ -126,7 +127,7 @@ export class SourceActions {
   private async renameDisplay(entry: SourceEntry, crewName: string, value: string): Promise<void> {
     const crewFile = entry.rendered?.find((r) => r.manifest.kind === 'Crew' && r.manifest.metadata.name === crewName)?.file;
     if (!crewFile) {
-      void vscode.window.showErrorMessage(`CrewForge cannot tell which file holds the Crew ${crewName}; add the annotation ${DISPLAY_NAME_ANNOTATION} to it by hand.`);
+      void showErrorText(`CrewForge cannot tell which file holds the Crew ${crewName}; add the annotation ${DISPLAY_NAME_ANNOTATION} to it by hand.`);
       return;
     }
     const files = [crewFile, ...chartFileOf(entry)];
@@ -136,7 +137,7 @@ export class SourceActions {
       const live = await this.annotateDeployed(entry, crewName, value);
       said(`Changed the display name of ${crewName} to "${value}" in ${changed.map((f) => path.basename(f)).join(' and ')}.${live}`);
     } catch (err) {
-      void vscode.window.showErrorMessage(`CrewForge: changing the display name of ${crewName} failed: ${errorText(err)}`);
+      void showErrorText(`CrewForge: changing the display name of ${crewName} failed: ${errorText(err)}`);
     } finally {
       await this.deps.sources.reload();
     }
@@ -178,7 +179,7 @@ export class SourceActions {
       const folder = moved ? ` and its folder to ${moved}` : '';
       void vscode.window.showInformationMessage(`Renamed crew ${from} to ${to} in ${files(new Set(changed).size)}${folder}. Redeploy to deploy it as ${to}.`);
     } catch (err) {
-      void vscode.window.showErrorMessage(`CrewForge: renaming ${from} stopped after changing ${files(new Set(changed).size)}: ${errorText(err)}. git checkout restores them.`);
+      void showErrorText(`CrewForge: renaming ${from} stopped after changing ${files(new Set(changed).size)}: ${errorText(err)}. git checkout restores them.`);
     } finally {
       await this.deps.sources.reload();
     }
@@ -207,7 +208,7 @@ export class SourceActions {
     const deployments = await this.deploymentsOf(entry);
     if (deployments.length === 0) return true;
     const { message, detail } = prompt(namespacesOf(deployments));
-    const choice = await vscode.window.showWarningMessage(message, { modal: true, detail }, undeploy, keep);
+    const choice = await showWarningText(message, { modal: true, detail }, undeploy, keep);
     if (!choice) return false;
     if (choice !== undeploy) return true;
     for (const d of deployments) await this.deps.deploy.removeDeployment(d);
@@ -335,7 +336,7 @@ async function removeFolder(root: string): Promise<string | undefined> {
     return `Moved ${root} to the trash.`;
   } catch (err) {
     const detail = `Moving it to the trash failed: ${errorText(err)}. A permanent delete cannot be undone from the trash.`;
-    const answer = await vscode.window.showWarningMessage(`Delete ${root} permanently?`, { modal: true, detail }, DELETE_PERMANENTLY);
+    const answer = await showWarningText(`Delete ${root} permanently?`, { modal: true, detail }, DELETE_PERMANENTLY);
     if (answer !== DELETE_PERMANENTLY) {
       void vscode.window.showInformationMessage(`${root} was not deleted.`);
       return undefined;

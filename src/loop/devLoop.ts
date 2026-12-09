@@ -23,7 +23,7 @@ import { sourceOf, type SourceEntry, type SourceService } from '../source/servic
 import { confirmModal } from '../views/confirm';
 import type { DeploymentNode, SourceNode, SourceTreeProvider } from '../views/sourceTree';
 import { waitUntilReady, type CrewReadiness, type WaitOutcome } from './ready';
-import { showError } from '../views/notify';
+import { showError, showErrorText, showWarningText } from '../views/notify';
 import { pickSource } from '../views/pickSource';
 import { stateFrom, stateText, type CrewState, type LoopMemory, type LoopStates } from './state';
 import { said } from '../views/said';
@@ -228,7 +228,7 @@ export class DevLoop {
     const state = await this.refreshState(entry);
     if ('deployment' in state) return state.deployment;
     if (state.kind === 'unknown') {
-      void vscode.window.showErrorMessage(`CrewForge cannot tell where ${entry.crewName} is deployed: ${state.reason}`);
+      void showErrorText(`CrewForge cannot tell where ${entry.crewName} is deployed: ${state.reason}`);
       return undefined;
     }
     void vscode.window.showInformationMessage(`${entry.crewName} is not deployed in ${this.connectTo().context}. Deploy it to a Moot first.`, DEPLOY).then((choice) => {
@@ -354,16 +354,16 @@ export function endedLine(message: string): string {
 }
 
 function notReady(where: string, result: WaitOutcome): void {
-  if (result.outcome === 'failed') void vscode.window.showErrorMessage(`${where} did not come up: ${result.message}. See its agents in the Moots view.`);
+  if (result.outcome === 'failed') void showErrorText(`${where} did not come up: ${result.message}. See its agents in the Moots view.`);
   else if (result.outcome === 'stopped') said(`Stopped waiting. ${where} keeps deploying; the Moots view shows its state.`);
-  else void vscode.window.showWarningMessage(`${where} is not ready yet: ${result.message}. See its agents in the Moots view.`);
+  else void showWarningText(`${where} is not ready yet: ${result.message}. See its agents in the Moots view.`);
 }
 
 /** The source when it renders a Crew; otherwise says why it cannot be deployed. */
 function deployable(entry?: SourceEntry): Deployable | undefined {
   if (!entry) return undefined;
   if (entry.crewName) return entry as Deployable;
-  void vscode.window.showErrorMessage(`CrewForge: ${entry.source.label} cannot be deployed: ${entry.error ?? 'it renders no Crew'}.`);
+  void showErrorText(`CrewForge: ${entry.source.label} cannot be deployed: ${entry.error ?? 'it renders no Crew'}.`);
   return undefined;
 }
 

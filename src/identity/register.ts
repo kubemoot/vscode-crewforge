@@ -6,6 +6,7 @@ import { listMoots, readMootByName } from '../k8s/moot';
 import { OidcFlow, realFlowDeps } from './oidcFlow';
 import { setProvider } from './runtime';
 import { SessionStore } from './sessionStore';
+import { showWarningText } from '../views/notify';
 
 /**
  * Registers CrewForge's sign-in provider, keeping tokens in SecretStorage, and the command that
@@ -42,7 +43,7 @@ export async function externalAddress(local: string): Promise<string> {
 
 /** Asks the person to approve a provider and audience a Crew names, before CrewForge asks that provider for a token for it. */
 export async function confirmProvider(request: ApprovalRequest): Promise<boolean> {
-  const choice = await vscode.window.showWarningMessage(
+  const choice = await showWarningText(
     `Sign in for crew ${request.crew}?`,
     {
       modal: true,

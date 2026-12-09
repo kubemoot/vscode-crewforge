@@ -46,6 +46,7 @@ import { PagePanel, type PageModel } from './pagePanel';
 import { MemoryDashboard } from './memoryDashboard';
 import { askForm, type FormSpec } from '../create/formPage';
 import type { MemoryScope } from '../memory/relay';
+import { showErrorText } from '../views/notify';
 
 export interface DashboardParts {
   extensionUri: vscode.Uri;
@@ -724,7 +725,7 @@ class FitnessDashboard implements PageModel {
     if (found?.kind !== 'CrewFitnessSuite') return;
     const read = await readReport(this.dashboards.fitnessClient(), found.namespace, found.name);
     if ('problem' in read) {
-      void vscode.window.showErrorMessage(redact(read.problem));
+      void showErrorText(redact(read.problem));
       return;
     }
     const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(`${found.name}.xlsx`), filters: { Workbook: ['xlsx'] }, saveLabel: 'Save Report' });
@@ -732,7 +733,7 @@ class FitnessDashboard implements PageModel {
     try {
       await vscode.workspace.fs.writeFile(target, read.bytes);
     } catch (err) {
-      void vscode.window.showErrorMessage(`Could not save the report of ${found.name}: ${redact(errorText(err))}`);
+      void showErrorText(`Could not save the report of ${found.name}: ${redact(errorText(err))}`);
       return;
     }
     said(`Saved the report of ${found.name} to ${target.fsPath}.`);

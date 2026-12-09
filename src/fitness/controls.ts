@@ -5,6 +5,7 @@ import { OPENAPI_PATH } from '../schema/kubemootSchema';
 import { objectPath, type KubemootKind } from '../source/live';
 import { isRunning, type FitnessRun } from './fitness';
 import { byCodeUnits } from '../text';
+import { showWarningText } from '../views/notify';
 
 /** Which suite controls the installed operator understands, read from the CRD's schema. */
 export interface SuiteControls {
@@ -83,7 +84,7 @@ export class RunControls {
    */
   async stop(run: FitnessRun): Promise<void> {
     const how = run.kind === 'CrewFitnessSuite' ? STOP_EFFECTS.suite : STOP_EFFECTS.single;
-    const answer = await vscode.window.showWarningMessage(`Stop ${run.name}?`, { modal: true, detail: how }, 'Stop');
+    const answer = await showWarningText(`Stop ${run.name}?`, { modal: true, detail: how }, 'Stop');
     if (answer !== 'Stop') return;
     if (run.kind === 'CrewFitnessSuite') return this.patch(run, { spec: { cancel: true } });
     const client = this.client();

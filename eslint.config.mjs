@@ -35,6 +35,14 @@ const notInSonarWay = [
   'prefer-native-axios-alternative',
 ];
 
+// Every error or warning a person sees and every line an output channel gets passes through redact() in
+// src/views/notify.ts, so a token or credential cannot reach a notification, a channel or a log.
+const redactedWrites = [
+  { selector: "CallExpression[callee.property.name=/^show(Error|Warning)Message$/]", message: 'Use showErrorText or showWarningText from views/notify: they redact the text.' },
+  { selector: "CallExpression[callee.property.name='appendLine']", message: 'Use logOutput or writeLine from views/notify: they redact the line.' },
+  { selector: "CallExpression[callee.object.name='console']", message: 'Do not log to the console: use logOutput from views/notify, which redacts.' },
+];
+
 export default tseslint.config(
   { ignores: ['dist/', 'node_modules/', 'coverage/', '.vscode-test/', '*.mjs'] },
   js.configs.recommended,
@@ -65,5 +73,11 @@ export default tseslint.config(
       'unicorn/prefer-string-raw': 'error', // S7780
       'unicorn/prefer-string-replace-all': 'error', // S7781
     },
+  },
+  {
+    name: 'crewforge/redacted-writes',
+    files: ['src/**/*.ts'],
+    ignores: ['src/views/notify.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...redactedWrites] },
   },
 );

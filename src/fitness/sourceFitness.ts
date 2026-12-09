@@ -3,6 +3,7 @@ import { sourceTitle, type SourceEntry } from '../source/service';
 import type { DeploymentNode, SourceNode } from '../views/sourceTree';
 import type { BatchTarget, FitnessBatches, Scenario } from './batch';
 import { chosenNodes } from './liveFitness';
+import { showErrorText } from '../views/notify';
 
 export interface SourceFitnessDeps {
   batches: Pick<FitnessBatches, 'choose' | 'runChosen' | 'runOne'>;
@@ -32,7 +33,7 @@ export class SourceFitness {
     if (!name || !target) return;
     const scenario = target.scenarios.find((s) => s.name === name);
     if (scenario) await this.deps.batches.runOne(target, scenario);
-    else void vscode.window.showErrorMessage(`CrewForge: ${target.title} no longer defines the scenario ${name}.`);
+    else void showErrorText(`CrewForge: ${target.title} no longer defines the scenario ${name}.`);
   }
 
   /** Runs the scenario rows selected in the tree as one suite; they must belong to one source. */
