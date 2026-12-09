@@ -65,7 +65,7 @@ function show(html: string): void {
     openSections(root, open);
     place.restore();
     giveBack(typing);
-    if (first) root.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    if (first) focusFirst(root);
   }
   vscode.postMessage({ type: 'shown', text: shownText(root) });
 }
@@ -145,3 +145,10 @@ document.addEventListener('change', (event) => {
 
 enableFocusTooltips(document);
 vscode.postMessage({ type: 'ready' });
+
+/** Focuses the first control marked data-autofocus; one marked data-select also has its text selected, so typing replaces it. */
+function focusFirst(from: ParentNode): void {
+  const el = from.querySelector<HTMLElement>('[data-autofocus]');
+  el?.focus();
+  if (el instanceof HTMLInputElement && el.hasAttribute('data-select')) el.select();
+}

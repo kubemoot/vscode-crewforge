@@ -9,6 +9,7 @@ import { askMootName } from './choose';
 import { listMoots, mootsServed, originOf, NO_MOOTS, readMootByName, type MootObject } from '../k8s/moot';
 import type { CrewSummary } from '../k8s/crews';
 import { deleteMoot, patternProblem } from './newMoot';
+import { renameBlocked, renameMoot, type RenameResult } from './rename';
 import { KubeTools, toDocuments } from '../deploy/deployer';
 import type { Exec } from '../source/render';
 import type { Manifest, YamlFormat } from '../source/manifests';
@@ -48,6 +49,12 @@ export interface MootCommandDeps {
   secrets?: (space: string | undefined, key: string | undefined) => Promise<string[]>;
   /** Opens a crew's memory page, where it can be exported. */
   openMemory?: (crew: CrewSummary) => void;
+  /** Opens the Rename form; `run` is what Rename runs, and `done` is told the new Moot's name once it is Ready and the old one is gone. */
+  openRename?: (old: string, context: string, run: (name: string, progress: (message: string) => void) => Promise<RenameResult>, done: (name: string) => void) => void;
+  /** The names of the Moots the Moots view lists, so the form can say a name is taken. */
+  mootNames?: () => string[];
+  /** Selects a Moot in the Moots view and opens its page. */
+  select?: (name: string) => void;
 }
 
 /** "crew" for one, "crews" for more. */
@@ -315,6 +322,52 @@ export class MootCommands {
     return true;
   }
 
+  /**
+   * Rename Moot: Kubernetes cannot rename an object, so this copies the Moot under the new name, waits until the copy is Ready, then
+   * deletes the old one. Only a Moot with no crews can be renamed; the form opens with the current name selected.
+   */
+  async rename(target?: MootTarget): Promise<boolean> {
+    const connection = this.deps.connection();
+    const name = mootNameOf(target) ?? (await this.pickMoot('Rename which Moot?'));
+    if (!name) return false;
+    const blocked = await this.renameBlock(name, connection);
+    if (blocked) {
+      void vscode.window.showInformationMessage(blocked);
+      return false;
+    }
+    this.deps.openRename?.(name, connection.context, (wanted, progress) => this.renameRun(name, wanted, connection, progress), (renamed) => this.deps.select?.(renamed));
+    return true;
+  }
+
+  /** Why a Moot cannot be renamed, in words, or undefined when it can: it is not on the cluster, it is being deleted, or it has crews. */
+  private async renameBlock(name: string, connection: Connection): Promise<string | undefined> {
+    const moot = await this.readOrExplain(name, connection);
+    if (!moot) return `There is no Moot named ${name} on this cluster.`;
+    const why = renameBlocked(this.crewCount(moot), moot.metadata?.deletionTimestamp !== undefined);
+    return why ? `${name} cannot be renamed: ${why}.` : undefined;
+  }
+
+  /** The crews a Moot has: what it reports, and what the Moots view lists for its space. */
+  private crewCount(moot: MootObject): number {
+    const space = moot.status?.namespace;
+    return Math.max(moot.status?.crews?.length ?? 0, space ? (this.deps.crewsIn?.(space) ?? []).length : 0);
+  }
+
+  /** Runs the rename on one cluster; each step reads the cluster's state, and the pause between two reads is only the wait. */
+  private renameRun(old: string, wanted: string, connection: Connection, progress: (message: string) => void): Promise<RenameResult> {
+    return renameMoot(old, wanted, {
+      read: (n) => readMootByName(connection.client, n),
+      create: (moot) => this.applyMoot(moot, connection),
+      remove: (n) => deleteMoot(connection.client, n),
+      crewsOf: (namespace) => (this.deps.crewsIn?.(namespace) ?? []).length,
+      progress: (message) => {
+        progress(message);
+        this.deps.refresh();
+      },
+      pause: () => new Promise((r) => setTimeout(r, this.deps.pollMs ?? 2000)),
+    });
+  }
+
   /** Shows "Deleting" with progress until the cluster no longer holds the Moot (the operator removes its crews and data first), then says it is gone. */
   private async untilGone(name: string, connection: Connection): Promise<void> {
     const gone = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Deleting the Moot ${name}: the operator is removing its crews and its data` }, async () => {
@@ -341,13 +394,13 @@ export class MootCommands {
   }
 
   /** A Moot picked from the ones the person may view; undefined when cancelled or there are none. */
-  private async pickMoot(): Promise<string | undefined> {
+  private async pickMoot(question = 'Delete which Moot?'): Promise<string | undefined> {
     const moots = await listMoots(this.deps.connection().client, []);
     if (moots.length === 0) {
       void vscode.window.showInformationMessage('No Moots found that you may view on this cluster.');
       return undefined;
     }
-    const pick = await vscode.window.showQuickPick(moots.map((m) => ({ label: m.name, description: m.namespace })), { placeHolder: 'Delete which Moot?' });
+    const pick = await vscode.window.showQuickPick(moots.map((m) => ({ label: m.name, description: m.namespace })), { placeHolder: question });
     return pick?.label;
   }
 
