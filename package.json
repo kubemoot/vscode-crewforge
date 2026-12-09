@@ -1216,12 +1216,12 @@
         {
           "command": "crewforge.followRollout",
           "when": "view == crewforge.sources && viewItem =~ /^deployment-flux/",
-          "group": "1_actions@1"
+          "group": "1_actions@2"
         },
         {
           "command": "crewforge.deployRevision",
           "when": "view == crewforge.sources && viewItem =~ /^deployment-/",
-          "group": "1_actions@2"
+          "group": "1_actions@1"
         },
         {
           "command": "crewforge.runFitness",
