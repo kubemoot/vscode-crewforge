@@ -13,7 +13,7 @@ import { FACT_NAME, MemoryError, parseImportReport, type ImportCounts, type Memo
 import type { FormAnswers, FormApply, FormSpec } from '../create/formPage';
 import { confirmModal } from '../views/confirm';
 import { redact } from '../redact';
-import { showError } from '../views/notify';
+import { showError, showWarningText } from '../views/notify';
 import { findMintableAccounts, noAccountsMessage } from '../memory/serviceAccounts';
 import { openTokenSetting } from '../settingsLink';
 import { errorDetail, errorText, SELECT_CONTEXT } from '../views/errors';
@@ -302,7 +302,7 @@ export class MemoryDashboard implements PageModel {
       const answer = await connection.relay.change(this.crew.namespace, this.crew.name, this.scope, { kind: 'import', zip, dryRun: false });
       const counts = parseImportReport(answer);
       said(`Imported into ${this.owner()}: ${counts.accepted} ${counts.accepted === 1 ? 'fact' : 'facts'} added, ${counts.merged} merged, ${counts.replaced} replaced, ${counts.refused} refused.`);
-      if (counts.refused > 0) void vscode.window.showWarningMessage(redact(`CrewForge: the operator refused ${counts.refused} ${counts.refused === 1 ? 'fact' : 'facts'}. ${refusalWords(counts)}`));
+      if (counts.refused > 0) void showWarningText(redact(`CrewForge: the operator refused ${counts.refused} ${counts.refused === 1 ? 'fact' : 'facts'}. ${refusalWords(counts)}`));
     } catch (err) {
       void showError(this.viaCrew(err));
     } finally {

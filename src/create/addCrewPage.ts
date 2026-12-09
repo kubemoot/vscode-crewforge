@@ -11,7 +11,7 @@ import { NAMES_URL } from '../k8s/paths';
 import type { CrewSource } from '../source/discover';
 import type { Exec } from '../source/render';
 import type { SourceNode } from '../views/sourceTree';
-import { logOutput, showOutput } from '../views/notify';
+import { logOutput, showErrorText, showOutput } from '../views/notify';
 import { KMCTL_RELEASES, kmctlProblem, ScaffoldError, scaffoldCrew } from './scaffold';
 
 /** Where the Open dialog was last pointed, kept so the next one starts there. */
@@ -306,7 +306,7 @@ export class AddCrewPage implements PageModel {
     if (!moot || !this.deps.deployHere) return;
     said(`Created ${name}. Deploying it to the Moot ${moot.name}.`);
     void this.deps.deployHere(root, moot.namespace).catch((err: unknown) => {
-      void vscode.window.showErrorMessage(`CrewForge: ${name} was created, but deploying it to the Moot ${moot.name} failed: ${redact(err instanceof Error ? err.message : String(err))}`);
+      void showErrorText(`CrewForge: ${name} was created, but deploying it to the Moot ${moot.name} failed: ${redact(err instanceof Error ? err.message : String(err))}`);
     });
   }
 

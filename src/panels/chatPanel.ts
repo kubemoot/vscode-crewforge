@@ -27,7 +27,7 @@ import { messageText, type PanelState } from './panelState';
 import { tabIcon } from './tabIcon';
 import type { Located } from '../source/locate';
 import { errorText } from '../views/errors';
-import { showError } from '../views/notify';
+import { showError, showWarningText } from '../views/notify';
 import { trimEnd } from '../text';
 import { said } from '../views/said';
 
@@ -514,7 +514,7 @@ export class ChatPanel {
    * failed delete leaves the conversation shown and is reported like any other failed action.
    */
   private async deleteConversation(): Promise<void> {
-    const choice = await vscode.window.showWarningMessage(
+    const choice = await showWarningText(
       'Delete this conversation?',
       { modal: true, detail: `"${this.session.view.conversation.title}" is removed from this computer. The crew is not changed.` },
       DELETE,

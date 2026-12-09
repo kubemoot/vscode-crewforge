@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { SourceEntry } from '../source/service';
 import { errorText } from '../views/errors';
-import { showError } from '../views/notify';
+import { showError, showWarningText, writeLine } from '../views/notify';
 import { HELM_INSTALL, HELM_PAGE, lintSource, MissingToolError, type Finding, type LintDeps, type LintResult, type Severity } from './lint';
 import { said } from '../views/said';
 
@@ -69,13 +69,13 @@ export class CrewLinter implements vscode.Disposable {
   }
 
   private report(err: unknown, loud: boolean): void {
-    this.output.appendLine(`Lint: ${errorText(err)}`);
+    writeLine(this.output, `Lint: ${errorText(err)}`);
     if (!(err instanceof MissingToolError)) {
       if (loud) void showError(err);
       return;
     }
     if (loud || !this.toldMissing) {
-      void vscode.window.showWarningMessage(err.message, HELM_PAGE).then((choice) => (choice === HELM_PAGE ? vscode.env.openExternal(vscode.Uri.parse(HELM_INSTALL)) : undefined));
+      void showWarningText(err.message, HELM_PAGE).then((choice) => (choice === HELM_PAGE ? vscode.env.openExternal(vscode.Uri.parse(HELM_INSTALL)) : undefined));
     }
     this.toldMissing = true;
   }

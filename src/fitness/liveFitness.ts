@@ -9,6 +9,7 @@ import type { BatchTarget, FitnessBatches } from './batch';
 import type { RunControls } from './controls';
 import type { DeployedScenario } from './deployed';
 import type { FitnessRun } from './fitness';
+import { showWarningText } from '../views/notify';
 
 export interface LiveFitnessDeps {
   batches: Pick<FitnessBatches, 'runAll' | 'runOne' | 'choose' | 'runChosen'>;
@@ -51,7 +52,7 @@ export class LiveFitness {
   /** Runs every deployed scenario of a crew from its own menu; false when it carries none, or they cannot be read (said so). */
   async runCrew(crew: CrewSummary): Promise<boolean> {
     const target = await this.target(crew).catch((err: unknown) => {
-      void vscode.window.showWarningMessage(`Cannot read the fitness scenarios ${titleOf(crew)} carries (${errorText(err)}), so CrewForge runs the fitness its source defines.`);
+      void showWarningText(`Cannot read the fitness scenarios ${titleOf(crew)} carries (${errorText(err)}), so CrewForge runs the fitness its source defines.`);
       return undefined;
     });
     if (!target?.scenarios.length) return false;

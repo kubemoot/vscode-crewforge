@@ -19,6 +19,29 @@ export function logOutput(line: string): void {
   output?.appendLine(redact(line));
 }
 
+/** Writes a line to an output channel, redacted: the one way a channel other than the CrewForge one gets a line. */
+export function writeLine(channel: Pick<vscode.OutputChannel, 'appendLine'>, line: string): void {
+  channel.appendLine(redact(line));
+}
+
+type Options = vscode.MessageOptions;
+
+/** Redacts a message and the detail of a modal's options, the two texts a notification shows. */
+function redactedArgs(message: string, rest: (string | Options)[]): [string, ...string[]] {
+  const items = rest.map((item) => (typeof item === 'string' ? item : { ...item, ...(item.detail ? { detail: redact(item.detail) } : {}) }));
+  return [redact(message), ...(items as unknown as string[])];
+}
+
+/** An error notification with its text redacted: where every error message of CrewForge is shown. */
+export function showErrorText(message: string, ...rest: (string | Options)[]): Thenable<string | undefined> {
+  return vscode.window.showErrorMessage(...redactedArgs(message, rest));
+}
+
+/** A warning notification with its text redacted: where every warning of CrewForge is shown. */
+export function showWarningText(message: string, ...rest: (string | Options)[]): Thenable<string | undefined> {
+  return vscode.window.showWarningMessage(...redactedArgs(message, rest));
+}
+
 /** Opens the CrewForge output channel. */
 export function showOutput(): void {
   output?.show();
@@ -38,7 +61,7 @@ export function showError(err: unknown): Promise<void> {
   const text = errorText(err);
   output?.appendLine(`Error: ${redact(errorDetail(err))}`);
   const actions = [...(output ? [SHOW_OUTPUT] : []), ...(isConnectionProblem(err) ? [SELECT_CONTEXT.title] : [])];
-  void Promise.resolve(vscode.window.showErrorMessage(`CrewForge: ${redact(oneLine(text))}`, ...actions)).then((choice) => {
+  void Promise.resolve(showErrorText(`CrewForge: ${oneLine(text)}`, ...actions)).then((choice) => {
     if (choice === SHOW_OUTPUT) output?.show();
     if (choice === SELECT_CONTEXT.title) void vscode.commands.executeCommand(SELECT_CONTEXT.command);
   });

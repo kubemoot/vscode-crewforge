@@ -15,6 +15,7 @@ import {
 import type { ControlAction } from '../discussion/gatewayPath';
 import type { KubeTransport } from '../k8s/request';
 import { confirmModal } from '../views/confirm';
+import { showWarningText } from '../views/notify';
 
 /** What a person can do to a conversation on the crew, beyond what they ask in it. */
 export type ConversationActionId = ControlAction | 'erase';
@@ -85,7 +86,7 @@ export class ConversationActions {
       try {
         const sent = await controlConversation(this.client, this.namespace, crew, target.conversationId, action, reason.value);
         const report = reportControl(action, target.title, sent);
-        void (report.warn ? vscode.window.showWarningMessage(report.text) : vscode.window.showInformationMessage(report.text));
+        void (report.warn ? showWarningText(report.text) : vscode.window.showInformationMessage(report.text));
         outcome.took();
         return true;
       } catch (err) {
@@ -182,7 +183,7 @@ class Outcome {
    */
   settle(): boolean {
     if (this.taken > 0) {
-      if (this.firstReal !== undefined) void vscode.window.showWarningMessage(`The ${this.what} did not finish at every crew: ${errorMessage(this.firstReal)}`);
+      if (this.firstReal !== undefined) void showWarningText(`The ${this.what} did not finish at every crew: ${errorMessage(this.firstReal)}`);
       return true;
     }
     throw (this.crews === 1 ? this.first : (this.firstReal ?? this.first)) ?? new Error('No crew took the action.');

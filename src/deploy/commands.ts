@@ -21,6 +21,7 @@ import { channelOptions, ownershipWarnings, releaseOf, type ChannelOption } from
 import { pickSource } from '../views/pickSource';
 import { readTarget } from './target';
 import { said } from '../views/said';
+import { writeLine } from '../views/notify';
 
 const CHANNEL_LABELS: Record<Channel, string> = {
   helm: 'Helm chart',
@@ -165,18 +166,18 @@ export class DeployCommands {
   }
 
   private async withLog(title: string, action: (say: (text: string) => void) => Promise<string>, announce = true, outcome?: string): Promise<void> {
-    this.output.appendLine(`> ${title}`);
+    writeLine(this.output, `> ${title}`);
     try {
       const text = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, (progress) =>
         action((note) => {
           progress.report({ message: note });
-          this.output.appendLine(note);
+          writeLine(this.output, note);
         }),
       );
-      if (text) this.output.appendLine(text);
+      if (text) writeLine(this.output, text);
       if (announce) said(outcome ?? `${title}: done. The operator reconciles it now.`);
     } catch (err) {
-      this.output.appendLine(errorText(err));
+      writeLine(this.output, errorText(err));
       this.output.show(true);
       const plain = conflictWords(errorText(err));
       throw plain ? new Error(plain, { cause: err }) : err;

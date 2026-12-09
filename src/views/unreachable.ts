@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { showWarningText } from './notify';
 
 /** The Moots view's state as its welcome text keys it: reading, cannot reach the cluster, nothing in it, or something to list. */
 export type CrewsViewState = 'loading' | 'unreachable' | 'empty' | 'ready';
@@ -28,7 +29,7 @@ export class UnreachableNotice {
     }
     if (reason === this.said) return;
     this.said = reason;
-    void vscode.window.showWarningMessage(reason, RETRY, SELECT).then((choice) => {
+    void showWarningText(reason, RETRY, SELECT).then((choice) => {
       if (choice === RETRY) {
         this.said = undefined;
         return vscode.commands.executeCommand('crewforge.refreshCrews');

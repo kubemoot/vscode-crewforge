@@ -11,6 +11,7 @@ import { listScripts } from '../source/nodeDeps';
 import { scriptFile } from '../source/scripts';
 import { escapeRegExp } from '../text';
 import type { FormAnswers, FormApply, FormSpec } from '../create/formPage';
+import { showErrorText, showWarningText } from '../views/notify';
 
 export type ScenarioForm = 'ADL' | 'prose';
 
@@ -209,11 +210,11 @@ export class ScenarioFiles {
     const text = await fs.readFile(scenario.file, 'utf8');
     const plan = deletePlan(scenario, text);
     if ('refuse' in plan) {
-      void vscode.window.showErrorMessage(`CrewForge: ${plan.refuse}`);
+      void showErrorText(`CrewForge: ${plan.refuse}`);
       return;
     }
     const detail = plan.trash ? `${scenario.file} moves to the trash.` : `Its script is removed from ${scenario.file}; the suite keeps its other scenarios.`;
-    if ((await vscode.window.showWarningMessage(`Delete the fitness scenario ${scenario.name}?`, { modal: true, detail }, 'Delete')) !== 'Delete') return;
+    if ((await showWarningText(`Delete the fitness scenario ${scenario.name}?`, { modal: true, detail }, 'Delete')) !== 'Delete') return;
     if (plan.trash) await vscode.workspace.fs.delete(vscode.Uri.file(scenario.file), { useTrash: true });
     else await fs.writeFile(scenario.file, plan.text, 'utf8');
   }
@@ -246,7 +247,7 @@ async function askName(title: string, value: string, fileFor: (name: string) => 
   if (!name) return undefined;
   const file = fileFor(name);
   if (file !== fileFor(current ?? '') && (await exists(file))) {
-    void vscode.window.showErrorMessage(`CrewForge: ${file} already exists.`);
+    void showErrorText(`CrewForge: ${file} already exists.`);
     return undefined;
   }
   return name;

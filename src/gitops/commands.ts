@@ -5,6 +5,7 @@ import type { Deployment } from '../source/deployments';
 import type { SourceNode } from '../views/sourceTree';
 import { helmReleaseRef, readHelmRelease } from './flux';
 import { followRollout, sleep, type FollowOutcome } from './follow';
+import { showErrorText } from '../views/notify';
 
 const OUTCOMES: Record<FollowOutcome, string> = {
   done: 'rolled out; the crew is Ready.',
@@ -44,6 +45,6 @@ export async function followDeployment(deployment: Deployment, afterChange: () =
   });
   afterChange();
   const text = `${title}: ${OUTCOMES[outcome]}`;
-  if (outcome === 'failed') void vscode.window.showErrorMessage(text);
+  if (outcome === 'failed') void showErrorText(text);
   else void vscode.window.showInformationMessage(text);
 }

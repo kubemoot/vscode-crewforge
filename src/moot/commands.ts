@@ -16,6 +16,7 @@ import { allowsAnonymous, ANONYMOUS_LABEL, ANONYMOUS_WARNING, audienceProblem, e
 import type { FormAnswers, FormApply, FormField, FormSpec } from '../create/formPage';
 import { said } from '../views/said';
 import { plainServerText } from '../redact';
+import { showErrorText, showWarningText } from '../views/notify';
 
 const DELETE = 'Delete Moot and Its Data';
 /** A safety net, not flow control: the delete is followed by state (the Moot is gone), and this only ends the wait. */
@@ -268,13 +269,13 @@ export class MootCommands {
     const open = this.editing.get(key);
     if (!open) {
       if (!key.startsWith(this.editRoot + path.sep)) return false;
-      void vscode.window.showErrorMessage('CrewForge: this Moot file is no longer open for editing, so nothing was applied. Run Edit Moot again to change the Moot.');
+      void showErrorText('CrewForge: this Moot file is no longer open for editing, so nothing was applied. Run Edit Moot again to change the Moot.');
       return true;
     }
     const text = await fs.readFile(file, 'utf8');
     const { problem, moot } = this.problemWith(text, open.name);
     if (!moot) {
-      void vscode.window.showErrorMessage(`CrewForge: ${problem} Nothing was applied.`);
+      void showErrorText(`CrewForge: ${problem} Nothing was applied.`);
       return true;
     }
     await this.applyMoot(moot, open.connection);
@@ -331,7 +332,7 @@ export class MootCommands {
   private confirmDelete(moot: MootObject, name: string): Thenable<string | undefined> {
     const listed = moot.status?.namespace ? (this.deps.crewsIn?.(moot.status.namespace) ?? []).map((c) => c.name) : [];
     const crews = listed.length ? listed : (moot.status?.crews ?? []).map((c) => c.name ?? '').filter(Boolean);
-    return vscode.window.showWarningMessage(
+    return showWarningText(
       `Delete the Moot ${name} from ${this.deps.connection().context}?`,
       { modal: true, detail: deleteDetail(name, crews) },
       DELETE,
