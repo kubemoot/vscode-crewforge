@@ -54,7 +54,7 @@ describe('the packaged extension', () => {
     expect(readmeImages()).toEqual(
       expect.arrayContaining([
         '.github/assets/kubemoot-horizontal-color.png',
-        'docs/screenshots/views.png',
+        'docs/screenshots/chat-answer.png',
       ]),
     );
     for (const ref of readmeImages()) {
