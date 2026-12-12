@@ -86,8 +86,8 @@ it shrinks each file.
 To change what a screenshot shows, edit `scripts/screenshots/suite.ts` (the steps) or
 `scripts/screenshots/run.ts` (the fake cluster, workspace, and settings). Copy the
 resulting PNG files into the `kubemoot-docs` repository, in
-`content/en/docs/ecosystem/crewforge/`. The README's `docs/screenshots/views.png` is a copy
-of the `views.png` the script produces.
+`content/en/docs/ecosystem/crewforge/`. The README's `docs/screenshots/chat-answer.png` is a copy
+of the `chat-answer.png` the script produces.
 
 ## Signed releases
 
