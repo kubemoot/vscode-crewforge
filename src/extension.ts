@@ -796,12 +796,12 @@ async function showCrewBundleYaml(documents: LiveDocuments, node?: CrewNode): Pr
   if (node?.kind === 'crew') return documents.show({ kind: 'bundle', namespace: node.crew.namespace, crew: node.crew.name });
 }
 
-/** A crew's phase for the picker, under its Moot's heading, with what a crew that cannot answer is waiting for. */
 /** The title an Ask tab takes for a crew, read from the sources as they are now. */
 function titleFromSources(sources: SourceTreeProvider): (crew: CrewSummary) => string {
   return (crew) => crewTitle({ entry: sources.known.find((e) => e.crewName === crew.name), crew });
 }
 
+/** A crew's phase for the picker, under its Moot's heading, with what a crew that cannot answer is waiting for. */
 function crewPickState(crew: CrewSummary): string {
   const answer = canAnswer(crew);
   const waiting = !answer.ok && answer.kind === 'capacity' ? ` · ${answer.reason}` : '';
