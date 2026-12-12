@@ -125,7 +125,7 @@ export function renderMootPage(v: MootView, tab: CrewTab = 'overview', body?: st
 /** The manifest of the Moot's one object, as the Live tab shows it; none until the operator has made it. */
 export function mootLiveObjects(v: MootView): Manifest[] {
   if (!v.object) return [];
-  return [{ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: v.name, ...(v.object.metadata ?? {}) }, spec: v.object.spec, status: v.object.status } as unknown as Manifest];
+  return [{ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Moot', metadata: { name: v.name, ...v.object.metadata }, spec: v.object.spec, status: v.object.status } as unknown as Manifest];
 }
 
 /** The manifest the Live tab shows for a Moot, which has the one object. */
