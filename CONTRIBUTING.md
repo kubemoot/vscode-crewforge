@@ -3,7 +3,49 @@
 How to contribute, report a problem, and reach the maintainers is documented once for all
 Kubemoot repositories, in the
 [Community section of kubemoot.org](https://kubemoot.org/docs/community/). To build, test,
-and run CrewForge from source, see the Develop section of the [README](README.md).
+and run CrewForge from source, see the next section.
+
+## Build, test, and run
+
+```bash
+npm install
+npm test            # vitest
+npm run test:coverage  # the same, failing below the coverage thresholds CI enforces
+npm run lint
+npm run typecheck
+npm run package     # builds dist/ and crewforge-<version>.vsix
+```
+
+Before you push, run `npm run lint`, `npm run typecheck`, and `npm run test:coverage`.
+SonarQube judges the code, and `npm run lint` runs the same TypeScript rules on `src/`
+first: the `eslint-plugin-sonarjs` rules of the Sonar way profile, plus the
+typescript-eslint and unicorn rules Sonar runs under its own keys (see
+`eslint.config.mjs`). A finding there is very likely one SonarQube would report after
+the push; the server stays the authority.
+
+With this repository open in VS Code, F5 starts a second VS Code window (the Extension
+Development Host) running your local build.
+
+The tests replay discussion streams recorded from a live crew (`test/fixtures/*.sse`).
+The VS Code glue runs against a small fake of the `vscode` module (`test/vscodeFake.ts`)
+and a local stand-in for the Kubernetes API (`test/fakeApiServer.ts`); the chat page's
+script runs in jsdom against the page the panel generates.
+To record a new stream:
+
+```bash
+P=/api/v1/namespaces/<ns>/services/moot-door:80/proxy/api/v1/discussions/<crew>
+ID=$(kubectl create --raw $P -f <(printf '{"message":"<question>","conversationId":""}') | jq -r .conversationId)
+kubectl get --raw $P/$ID/stream > test/fixtures/<name>.sse
+```
+
+Versions come from git tags; `package.json` keeps `0.0.0` and the workflows set the
+version when they package. Every push to `main` tags a release candidate
+`vX.Y.Z-rc.N` (the conventional commits since the last release decide `X.Y.Z`) and
+packages its `.vsix` as a workflow artifact, publishing nothing. A maintainer publishes a
+tested candidate with the **Publish Release** workflow, which tags `vX.Y.Z` and writes
+the GitHub Release with the `.vsix`, its Sigstore signature, and its build provenance
+attached, and, only when asked, publishes the same `.vsix` to the VS Code Marketplace
+and Open VSX (see the sections below).
 
 ## Verify before you push
 
