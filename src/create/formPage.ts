@@ -7,7 +7,7 @@ import { textField } from './addCrewPage';
 export type FormField =
   | { key: string; type: 'text'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
   | { key: string; type: 'area'; label: string; hint?: string; value?: string; check?: (value: string) => string | undefined }
-  | { key: string; type: 'note'; label: string; value: string; reason: string; hint?: undefined; /** What the form answers for it; its value when not given. */ answer?: string; /** A command the note offers as a link. */ link?: { label: string; command: string } }
+  | { key: string; type: 'note'; label: string; value: string; reason: string; hint?: never; /** What the form answers for it; its value when not given. */ answer?: string; /** A command the note offers as a link. */ link?: { label: string; command: string } }
   | { key: string; type: 'select'; label: string; hint?: string; items: { value: string; label: string }[]; value?: string }
   | { key: string; type: 'pick'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; value?: string }
   | { key: string; type: 'many'; label: string; hint?: string; items: { value: string; label: string; says?: string }[]; values?: string[] };

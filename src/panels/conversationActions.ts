@@ -125,8 +125,8 @@ export class ConversationActions {
         let go: boolean;
         try {
           go = await this.resolve(err, asked, target);
-        } catch (hard) {
-          return outcome.failed(hard);
+        } catch (error_) {
+          return outcome.failed(error_);
         }
         if (!go) return false;
       }

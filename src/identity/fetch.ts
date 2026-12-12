@@ -1,3 +1,4 @@
+import type * as http from 'node:http';
 import * as https from 'node:https';
 import { rootCertificates } from 'node:tls';
 import { OidcError } from './errors';
@@ -22,22 +23,26 @@ export function providerFetch(caBundle?: string, timeoutMs = TIMEOUT_MS): OidcFe
         return;
       }
       const body = bodyText(options.body);
-      const req = https.request(target, { method: options.method, headers: options.headers, ca, signal: options.signal, timeout: timeoutMs }, (res) => {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        res.on('data', (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > MAX_BYTES) req.destroy(new OidcError('The identity provider sent too much data.'));
-          else chunks.push(chunk);
-        });
-        res.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode ?? 502, headers: headersOf(res.headers) })));
-        res.on('error', reject);
-      });
+      const req: http.ClientRequest = https.request(target, { method: options.method, headers: options.headers, ca, signal: options.signal, timeout: timeoutMs }, (res) => readResponse(req, res, resolve, reject));
       req.on('timeout', () => req.destroy(new OidcError('The identity provider did not answer in time.')));
       req.on('error', reject);
       if (body) req.write(body);
       req.end();
     });
+}
+
+/** Collects the response up to the size limit, then resolves it; past the limit the request is destroyed. */
+function readResponse(req: http.ClientRequest, res: http.IncomingMessage, resolve: (r: Response) => void, reject: (e: unknown) => void): void {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  const onData = (chunk: Buffer): void => {
+    size += chunk.length;
+    if (size > MAX_BYTES) req.destroy(new OidcError('The identity provider sent too much data.'));
+    else chunks.push(chunk);
+  };
+  res.on('data', onData);
+  res.on('end', () => resolve(new Response(Buffer.concat(chunks), { status: res.statusCode ?? 502, headers: headersOf(res.headers) })));
+  res.on('error', reject);
 }
 
 /** The request body as text: openid-client sends a string or URLSearchParams. */

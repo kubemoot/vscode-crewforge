@@ -150,5 +150,5 @@ vscode.postMessage({ type: 'ready' });
 function focusFirst(from: ParentNode): void {
   const el = from.querySelector<HTMLElement>('[data-autofocus]');
   el?.focus();
-  if (el instanceof HTMLInputElement && el.hasAttribute('data-select')) el.select();
+  if (el instanceof HTMLInputElement && el.dataset.select !== undefined) el.select();
 }

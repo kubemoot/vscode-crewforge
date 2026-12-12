@@ -37,7 +37,7 @@ export async function newestFinalTag(exec: Exec, root: string, rev = 'HEAD'): Pr
   const toplevel = top?.code === 0 ? top.stdout.trim() : '';
   if (!toplevel || (path.resolve(toplevel) !== path.resolve(root) && (await isUmbrella(toplevel)))) return undefined;
   const listed = await exec('git', ['tag', '--merged', rev, '--list', 'v*'], { cwd: root }).catch(() => undefined);
-  if (!listed || listed.code !== 0) return undefined;
+  if (listed?.code !== 0) return undefined;
   const versions = listed.stdout
     .split('\n')
     .map((t) => FINAL_TAG.exec(t.trim()))
@@ -104,7 +104,12 @@ export function stampManifests(manifests: Manifest[], version: string): Manifest
 /** The images the manifests still carry at the placeholder; none once they are stamped. */
 export function manifestImagesLeft(manifests: Manifest[]): string[] {
   const found: string[] = [];
-  for (const m of manifests) walk(m, (s) => (found.push(...imagesLeft(s)), s));
+  for (const m of manifests) {
+    walk(m, (s) => {
+      found.push(...imagesLeft(s));
+      return s;
+    });
+  }
   return found;
 }
 

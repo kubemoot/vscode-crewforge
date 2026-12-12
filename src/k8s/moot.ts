@@ -42,13 +42,13 @@ async function listAllMootObjects(api: KubeTransport): Promise<MootObject[]> {
   let body: string;
   try {
     body = await api.request('GET', MOOTS_PATH);
-  } catch (err) {
-    if (!(err instanceof KubeError && err.status === 404)) throw err;
+  } catch (error) {
+    if (!(error instanceof KubeError && error.status === 404)) throw error;
     try {
       body = await api.request('GET', MOOTS_CLUSTER_PATH);
-    } catch (again) {
-      if (again instanceof KubeError && again.status === 404) return [];
-      throw again;
+    } catch (error_) {
+      if (error_ instanceof KubeError && error_.status === 404) return [];
+      throw error_;
     }
   }
   return (JSON.parse(body) as { items?: MootObject[] }).items ?? [];

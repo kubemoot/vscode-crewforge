@@ -23,7 +23,7 @@ export class SignInRequiredError extends Error {
   }
 }
 
-export { redact };
+export { redact } from '../redact';
 
 /**
  * Turns any failure of the sign-in protocol into a message that names what went wrong and

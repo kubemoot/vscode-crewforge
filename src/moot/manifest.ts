@@ -118,10 +118,10 @@ function setOrDrop(record: Record<string, unknown>, key: string, value: unknown)
 
 /** The access rules with the form's anonymous choice and sign-in applied; the rest of the access kept. */
 function accessWith(door: { access?: Record<string, unknown> }, edits: MootEdits): Record<string, unknown> {
-  const access = { ...(door.access ?? {}) };
+  const access = { ...door.access };
   if (edits.anonymous !== undefined) setOrDrop(access, 'allowAnonymous', edits.anonymous ? true : undefined);
   const issuer = edits.issuer.trim();
-  setOrDrop(access, 'oidc', issuer ? { ...((access.oidc ?? {}) as object), issuerURL: issuer, audience: edits.audience.trim() } : undefined);
+  setOrDrop(access, 'oidc', issuer ? { ...(access.oidc as object | undefined), issuerURL: issuer, audience: edits.audience.trim() } : undefined);
   return access;
 }
 
@@ -131,7 +131,7 @@ function doorWith(spec: Record<string, unknown>, edits: MootEdits): Record<strin
   const access = accessWith(door, edits);
   const hashKey = edits.hashKey.trim();
   const next: Record<string, unknown> = { ...door };
-  setOrDrop(next, 'hashKeySecretRef', hashKey ? { ...(door.hashKeySecretRef ?? {}), name: hashKey } : undefined);
+  setOrDrop(next, 'hashKeySecretRef', hashKey ? { ...door.hashKeySecretRef, name: hashKey } : undefined);
   setOrDrop(next, 'access', Object.keys(access).length > 0 ? access : undefined);
   return Object.keys(next).length > 0 ? next : undefined;
 }
