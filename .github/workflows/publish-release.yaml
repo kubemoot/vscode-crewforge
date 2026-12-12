@@ -503,3 +503,4 @@ jobs:
         with:
           commits: ${{ needs.prepare.outputs.commit }}
           needs: ${{ toJSON(needs) }}
+          required: prepare sign # a skipped job never counts as passed
