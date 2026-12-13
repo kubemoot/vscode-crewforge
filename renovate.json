@@ -1,34 +1,48 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>kubemoot/.github"],
+  "extends": [
+    "github>kubemoot/.github"
+  ],
   "packageRules": [
     {
-      "description": "scorecard-action v2.6.0 cannot be pulled (its ghcr.io index references deleted manifests, ossf/scorecard-action#1752); take the next release",
-      "matchPackageNames": ["ossf/scorecard-action"],
-      "allowedVersions": "!/^v?2\\.6\\.0$/"
-    },
-    {
       "description": "TypeScript 7 waits for the toolchain: typescript-eslint peers on typescript <6.1.0; lift this once typescript-eslint accepts TypeScript 7",
-      "matchPackageNames": ["typescript"],
-      "matchUpdateTypes": ["major"],
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "enabled": false
     },
     {
       "description": "@types/vscode stays in step with engines.vscode in package.json (vsce refuses to package when it is newer); it moves only with a deliberate engines.vscode bump, by hand",
-      "matchPackageNames": ["@types/vscode"],
-      "matchUpdateTypes": ["major", "minor"],
+      "matchPackageNames": [
+        "@types/vscode"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
       "enabled": false
     },
     {
       "description": "@types/node stays on the Node major that VS Code's runtime ships (Node 22) and moves only with it, by hand",
-      "matchPackageNames": ["@types/node"],
-      "matchUpdateTypes": ["major"],
+      "matchPackageNames": [
+        "@types/node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "enabled": false
     },
     {
       "description": "Node majors are bumped by hand: a major moves .nvmrc, the engines field and the workflows together",
-      "matchDepNames": ["node"],
-      "matchUpdateTypes": ["major"],
+      "matchDepNames": [
+        "node"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
       "enabled": false
     }
   ]
