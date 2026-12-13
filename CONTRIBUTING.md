@@ -54,6 +54,10 @@ tests, typecheck, lint and the unit tests with coverage thresholds (run `npm ci`
 for you; enable it once per clone with `pre-commit install --hook-type pre-push` (install
 [pre-commit](https://pre-commit.com) with `pipx install pre-commit`). CI stays the authority.
 
+## Release notes
+
+Release notes list only user-facing commits (breaking, `feat`, `fix`, `perf`). Add the trailer `Release-Notes: keep` to a commit of another kind that users should read about; see the release-actions README.
+
 ## Sign your commits
 
 Every commit carries a Developer Certificate of Origin sign-off. Add it with
