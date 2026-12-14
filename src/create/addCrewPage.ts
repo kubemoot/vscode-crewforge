@@ -12,7 +12,7 @@ import type { CrewSource } from '../source/discover';
 import type { Exec } from '../source/render';
 import type { SourceNode } from '../views/sourceTree';
 import { logOutput, showErrorText, showOutput } from '../views/notify';
-import { KMCTL_RELEASES, kmctlProblem, ScaffoldError, scaffoldCrew } from './scaffold';
+import { KMOOT_RELEASES, kmootProblem, ScaffoldError, scaffoldCrew } from './scaffold';
 
 /** Where the Open dialog was last pointed, kept so the next one starts there. */
 export const LAST_FOLDER_KEY = 'crewforge.lastFolder';
@@ -39,9 +39,9 @@ export interface FormState {
   ticked: Set<string>;
   busy: boolean;
   error?: string;
-  /** Whether the error is kmctl's, which has a way out: its releases page. */
-  kmctlError: boolean;
-  /** Whether kmctl's own words went to the output channel, which the error then offers to show. */
+  /** Whether the error is kmoot's, which has a way out: its releases page. */
+  kmootError: boolean;
+  /** Whether kmoot's own words went to the output channel, which the error then offers to show. */
   hasOutput?: boolean;
   info?: string;
   /** Set when the page was opened on a Moot: the crew is made for it and deployed to it. */
@@ -128,7 +128,7 @@ export class AddCrewPage implements PageModel {
 
   constructor(private readonly deps: AddCrewDeps) {
     const folder = deps.memory?.get<string>(LAST_FOLDER_KEY) ?? deps.workspaceFolders()[0] ?? '';
-    this.state = { mode: 'create', display: '', name: '', nameEdited: false, folder, ticked: new Set(), busy: false, kmctlError: false };
+    this.state = { mode: 'create', display: '', name: '', nameEdited: false, folder, ticked: new Set(), busy: false, kmootError: false };
   }
 
   title(): string {
@@ -186,7 +186,7 @@ export class AddCrewPage implements PageModel {
     },
     showOutput: async () => showOutput(),
     openReleases: async () => {
-      await vscode.env.openExternal(vscode.Uri.parse(KMCTL_RELEASES));
+      await vscode.env.openExternal(vscode.Uri.parse(KMOOT_RELEASES));
     },
   };
 
@@ -209,7 +209,7 @@ export class AddCrewPage implements PageModel {
   private apply(field: string, value: string): void {
     const s = this.state;
     s.error = undefined;
-    s.kmctlError = false;
+    s.kmootError = false;
     s.hasOutput = false;
     if (field.startsWith('pick:')) (value === 'true' ? this.tickOn : this.tickOff).call(this, field.slice('pick:'.length));
     else if (field === 'mode') s.mode = value === 'add' ? 'add' : 'create';
@@ -252,14 +252,14 @@ export class AddCrewPage implements PageModel {
     if (this.state.busy) return;
     this.state.busy = true;
     this.state.error = undefined;
-    this.state.kmctlError = false;
+    this.state.kmootError = false;
     this.state.hasOutput = false;
     try {
       await step();
     } catch (err) {
       this.state.error = err instanceof Error ? err.message : String(err);
       if (err instanceof ScaffoldError) {
-        logOutput(`kmctl failed: ${err.detail}`);
+        logOutput(`kmoot failed: ${err.detail}`);
         this.state.hasOutput = true;
       }
     } finally {
@@ -274,17 +274,17 @@ export class AddCrewPage implements PageModel {
         this.state.error = blocked;
         return;
       }
-      const problem = await kmctlProblem(this.deps.exec);
+      const problem = await kmootProblem(this.deps.exec);
       if (problem) {
         this.state.error = problem;
-        this.state.kmctlError = true;
+        this.state.kmootError = true;
         return;
       }
       const parent = this.state.folder.trim();
       const name = this.state.name.trim();
       const displayName = this.state.display.trim() || name;
       const created = await scaffoldCrew(this.deps.exec, { name, displayName, parent, members: 1 }, this.deps.connection());
-      if (created.warnings) logOutput(`kmctl: ${created.warnings}`);
+      if (created.warnings) logOutput(`kmoot: ${created.warnings}`);
       await this.deps.memory?.update(LAST_FOLDER_KEY, parent);
       await this.deps.list.add([created.root]);
       await (this.created ?? this.deps.created)?.(created.root);
@@ -408,7 +408,7 @@ export function renderForm(state: FormState, blocked: string | undefined, chosen
 /** The error under the form, with the ways out its cause offers; none while a step runs. */
 function formError(state: FormState): string {
   if (!state.error || state.busy) return '';
-  const releases = state.kmctlError ? ' <button type="button" class="link" data-action="openReleases">Open Releases</button>' : '';
+  const releases = state.kmootError ? ' <button type="button" class="link" data-action="openReleases">Open Releases</button>' : '';
   const output = state.hasOutput ? ' <button type="button" class="link" data-action="showOutput">Show Output</button>' : '';
   return `<p class="error" role="alert">${escape(state.error)}${releases}${output}</p>`;
 }

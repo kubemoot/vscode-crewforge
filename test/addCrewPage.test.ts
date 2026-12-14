@@ -14,7 +14,7 @@ let memory: Map<string, unknown>;
 let closed: number;
 let opened: unknown[];
 let revealed: unknown[];
-let kmctl: { code: number; stdout: string; stderr: string };
+let kmoot: { code: number; stdout: string; stderr: string };
 let existing: Set<string>;
 let lines: string[];
 let shown: number;
@@ -23,8 +23,8 @@ function make(extra: Partial<AddCrewDeps> = {}): AddCrewPage {
   const exec: Exec = async (_c, args) => {
     ran.push(args);
     if (args[0] === 'version') return { code: 0, stdout: '0.23.0\n', stderr: '' };
-    if (args.at(-1) === '--help') return { code: 0, stdout: 'kmctl crew init\n --display-name\n', stderr: '' };
-    return kmctl;
+    if (args.at(-1) === '--help') return { code: 0, stdout: 'kubectl kmoot crew init\n --display-name\n', stderr: '' };
+    return kmoot;
   };
   return new AddCrewPage({
     exec,
@@ -58,7 +58,7 @@ beforeEach(() => {
   opened = [];
   revealed = [];
   existing = new Set();
-  kmctl = { code: 0, stdout: '', stderr: '' };
+  kmoot = { code: 0, stdout: '', stderr: '' };
 });
 
 describe('the Add Crew form state', () => {
@@ -153,15 +153,15 @@ describe('the rendered form', () => {
     expect(await page.render()).not.toContain('<script>x');
   });
 
-  it('shows an error with a way to the kmctl releases', () => {
-    const html = renderForm({ ...make().state, error: 'needs kmctl', kmctlError: true }, undefined, 0);
-    expect(html).toContain('needs kmctl');
+  it('shows an error with a way to the kmoot releases', () => {
+    const html = renderForm({ ...make().state, error: 'needs kmoot', kmootError: true }, undefined, 0);
+    expect(html).toContain('needs kmoot');
     expect(html).toContain('data-action="openReleases"');
   });
 });
 
 describe('Create a new crew', () => {
-  it('scaffolds with kmctl crew init, adds the source, reveals it, opens its page and closes the form', async () => {
+  it('scaffolds with kubectl kmoot crew init, adds the source, reveals it, opens its page and closes the form', async () => {
     const page = make();
     type(page, 'display', 'Health Guide');
     await page.actions.create();
@@ -175,13 +175,13 @@ describe('Create a new crew', () => {
     expect(page.state.error).toBeUndefined();
   });
 
-  it('uses the name as the display name when none is given, and passes kmctl warnings on', async () => {
-    kmctl = { code: 0, stdout: '', stderr: 'warning: no model' };
+  it('uses the name as the display name when none is given, and passes kmoot warnings on', async () => {
+    kmoot = { code: 0, stdout: '', stderr: 'warning: no model' };
     const page = make();
     type(page, 'name', 'demo');
     await page.actions.create();
     expect(ran.at(-1)).toContain('demo');
-    expect(lines).toEqual(['kmctl: warning: no model']);
+    expect(lines).toEqual(['kmoot: warning: no model']);
     expect(recorded.warnings).toEqual([]);
   });
 
@@ -192,23 +192,23 @@ describe('Create a new crew', () => {
     expect(ran).toEqual([]);
   });
 
-  it('shows kmctl problems inline, never as a message', async () => {
+  it('shows kmoot problems inline, never as a message', async () => {
     const page = make({ exec: async () => ({ code: 127, stdout: '', stderr: '' }) });
     type(page, 'name', 'demo');
     await page.actions.create();
-    expect(page.state.error).toContain('needs kmctl');
-    expect(page.state.kmctlError).toBe(true);
-    kmctl = { code: 1, stdout: '', stderr: 'boom' };
+    expect(page.state.error).toContain('needs kmoot');
+    expect(page.state.kmootError).toBe(true);
+    kmoot = { code: 1, stdout: '', stderr: 'boom' };
     const failing = make();
     type(failing, 'name', 'demo');
     await failing.actions.create();
-    expect(failing.state.error).toBe('kmctl could not create the crew demo.');
+    expect(failing.state.error).toBe('kmoot could not create the crew demo.');
     expect(failing.state.hasOutput).toBe(true);
-    expect(lines).toEqual(['kmctl failed: boom']);
+    expect(lines).toEqual(['kmoot failed: boom']);
     expect(await failing.render()).toContain('data-action="showOutput"');
     await failing.actions.showOutput();
     expect(shown).toBe(1);
-    expect(failing.state.kmctlError).toBe(false);
+    expect(failing.state.kmootError).toBe(false);
     expect(closed).toBe(0);
     expect(recorded.errors).toEqual([]);
     expect(recorded.modalErrors).toEqual([]);
@@ -324,7 +324,7 @@ describe('Browse and Cancel', () => {
     expect(closed).toBe(1);
   });
 
-  it('opens the Kubernetes names page and the kmctl releases', async () => {
+  it('opens the Kubernetes names page and the kmoot releases', async () => {
     const page = make();
     await page.actions.learnNames();
     await page.actions.openReleases();

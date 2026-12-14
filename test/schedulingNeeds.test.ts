@@ -7,7 +7,7 @@ import { describeNeeds, needsOf, phasesOf, ruleFor, setPhaseNeeds, withNeeds, ty
 import { obj } from './fakeCluster';
 import { fixture } from './fakes';
 
-/** The kmctl scaffold's Crew and CrewSchedulingPolicy, as kmctl create writes them. */
+/** The kubectl kmoot scaffold's Crew and CrewSchedulingPolicy, as kubectl kmoot create writes them. */
 const SCAFFOLD = fixture('kmctl/test/templates/crew.yaml');
 const POLICY_LINE = SCAFFOLD.split('\n').findIndex((l, i, all) => l.startsWith('apiVersion:') && all[i + 1] === 'kind: CrewSchedulingPolicy');
 
@@ -88,7 +88,7 @@ describe('the phases a needs edit offers', () => {
 });
 
 describe('writing the needs into the policy file', () => {
-  it("rewrites the phase's rule in the kmctl scaffold and keeps every comment, the Crew, and the other rule", () => {
+  it("rewrites the phase's rule in the kubectl kmoot scaffold and keeps every comment, the Crew, and the other rule", () => {
     const out = edited(SCAFFOLD, 'triage', needs({ capabilities: ['tool-calling', 'reasoning'], size: 'small', preferFaster: 30 }));
     expect(policyIn(out.text).rules).toEqual([
       { phase: 'mulling', require: { matchLabels: { 'capability/tool-calling': 'true' } } },

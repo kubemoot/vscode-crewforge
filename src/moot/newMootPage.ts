@@ -10,7 +10,7 @@ export type CreateMoot = (name: string, anonymous: boolean) => Promise<{ name?: 
 /** The New Moot form: the cluster it goes to, a name with live validation, the rules in one line, and Create and Cancel. */
 export class NewMootPage implements PageModel {
   name = '';
-  /** Anyone who can reach the door may ask: on by default, as kmctl's scaffolded Moot has it, so a kubeconfig with no token can ask in a try-out. */
+  /** Anyone who can reach the door may ask: on by default, as kmoot's scaffolded Moot has it, so a kubeconfig with no token can ask in a try-out. */
   anonymous = true;
   error?: string;
   busy = false;

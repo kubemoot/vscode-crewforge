@@ -94,7 +94,7 @@ export interface EditContext {
   secrets?: string[];
   anonymous?: boolean;
   /** Where the Moot came from, which says where its anonymous access is set. */
-  origin?: 'git' | 'crewforge' | 'kmctl';
+  origin?: 'git' | 'crewforge' | 'kmoot';
   apply?: FormApply;
 }
 
@@ -112,7 +112,7 @@ function hashKeyField(now: MootEdits, secrets: string[]): FormField {
 }
 
 /** The words under the anonymous access box: the try-out warning, and for a Moot Flux applies, that git decides. */
-function anonymousHint(origin?: 'git' | 'crewforge' | 'kmctl'): string {
+function anonymousHint(origin?: 'git' | 'crewforge' | 'kmoot'): string {
   const git = origin === 'git' ? ' Flux applies this Moot from git and sets it back, so change the manifest in git instead.' : '';
   return `${ANONYMOUS_WARNING}${git}`;
 }
@@ -176,7 +176,7 @@ export class MootCommands {
   constructor(private readonly deps: MootCommandDeps) {}
 
   /**
-   * New Moot: opens the form page that asks for a name and whether anyone who can reach the door may ask (on by default, as kmctl's
+   * New Moot: opens the form page that asks for a name and whether anyone who can reach the door may ask (on by default, as kmoot's
    * scaffold has it, for a try-out). The sign-in and the pattern for its space are set later with Edit Moot. The form calls `createMoot` when the person presses Create.
    */
   async newMoot(): Promise<void> {

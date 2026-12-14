@@ -54,10 +54,10 @@ describe('the Add Agent page', () => {
   before(async () => {
     api = await crewforge();
     await addFixtureSource(api, workspace);
-    // A kmctl that answers the help of `agent add` and writes down how it was called.
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-kmctl-'));
+    // A kmoot that answers the help of `agent add` and writes down how it was called.
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-kmoot-'));
     const log = path.join(dir, 'calls.log');
-    fs.writeFileSync(path.join(dir, 'kmctl'), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *--help*) echo "--purpose";; esac\nexit 0\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, 'kubectl-kmoot'), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *--help*) echo "--purpose";; esac\nexit 0\n`, { mode: 0o755 });
     process.env.PATH = `${dir}${path.delimiter}${original ?? ''}`;
   });
   after(() => {
@@ -66,7 +66,7 @@ describe('the Add Agent page', () => {
   });
   afterEach(closeAll);
 
-  it('asks kmctl not to prompt, and names no category when none was typed', async () => {
+  it('asks kmoot not to prompt, and names no category when none was typed', async () => {
     const node = await sourceNode(api, 'demo/crew');
     await vscode.commands.executeCommand('crewforge.addAgent', node);
     const key = `add-agent:${node.entry.source.root}`;
@@ -76,7 +76,7 @@ describe('the Add Agent page', () => {
     await field('what', 'Answers questions about the demo.');
     await field('category', '');
     await api.press(key, 'create');
-    const calls = await until('kmctl called to add the agent', () => {
+    const calls = await until('kmoot called to add the agent', () => {
       const text = fs.existsSync(path.join(dir, 'calls.log')) ? fs.readFileSync(path.join(dir, 'calls.log'), 'utf8') : '';
       return text.split('\n').find((l) => l.startsWith('agent add helper'));
     });

@@ -49,7 +49,7 @@ afterEach(() => {
 
 const run = (id: string, ...args: unknown[]) => recorded.commands.get(id)!(...args);
 
-/** Runs a step with an empty PATH, so a program the extension spawns (helm, kmctl) is missing whatever the host has installed. */
+/** Runs a step with an empty PATH, so a program the extension spawns (helm, kmoot) is missing whatever the host has installed. */
 async function withoutPrograms(step: () => Promise<void>): Promise<void> {
   const saved = process.env.PATH;
   process.env.PATH = '';
@@ -409,14 +409,14 @@ describe('the inner loop in the extension', () => {
     expect(recorded.errors).toEqual([]);
   });
 
-  it('creates a crew in the Explorer folder, and reports a missing kmctl before asking anything', async () => {
+  it('creates a crew in the Explorer folder, and reports a missing kmoot before asking anything', async () => {
     await withoutPrograms(async () => {
       await run('crewforge.newCrewHere', Uri.file(os.tmpdir()));
       const page = PagePanel.find('add-crew')?.model as AddCrewPage;
       expect(page.state.folder).toBe(os.tmpdir());
       await exported.press('add-crew', 'field', JSON.stringify({ field: 'name', value: 'demo' }));
       await exported.press('add-crew', 'create');
-      expect(page.state.error).toContain('needs kmctl');
+      expect(page.state.error).toContain('needs kmoot');
     });
     expect(recorded.modalErrors).toEqual([]);
   });

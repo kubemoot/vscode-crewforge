@@ -9,12 +9,12 @@ export const DISPLAY_NAME_ANNOTATION = 'kubemoot.ai/display-name';
 
 /**
  * The longest technical name: the operator names the starter crew's tool index Service
- * `<crew>-kubernetes-mcp-tools-query`, a DNS label of at most 63 characters. Matches kmctl's
+ * `<crew>-kubernetes-mcp-tools-query`, a DNS label of at most 63 characters. Matches kmoot's
  * scaffold.MaxNameLength, and is under Helm's 53-character limit for a release name.
  */
 export const MAX_CREW_NAME = 63 - '-kubernetes-mcp-tools-query'.length;
 
-/** The longest display name, in characters. Matches kmctl's scaffold.MaxDisplayNameLength. */
+/** The longest display name, in characters. Matches kmoot's scaffold.MaxDisplayNameLength. */
 export const MAX_DISPLAY_NAME = 100;
 
 /** A crew name when nothing of the display name can be kept. */

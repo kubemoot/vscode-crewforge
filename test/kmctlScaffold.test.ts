@@ -10,7 +10,7 @@ import { FakeCluster } from './fakeCluster';
 import { resetFake } from './vscodeFake';
 
 /**
- * A crew scaffolded by `kmctl create test --chart --members 2 --no-input`,
+ * A crew scaffolded by `kubectl kmoot create test --chart --members 2 --no-input`,
  * and what `helm template test <chart> --namespace default` renders from it.
  */
 const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmctl', 'test');
@@ -45,7 +45,7 @@ const labels = (provider: SourceTreeProvider, nodes: SourceNode[]) => nodes.map(
 
 beforeEach(() => resetFake());
 
-describe('an undeployed kmctl scaffold in Crew Sources', () => {
+describe('an undeployed kubectl kmoot scaffold in Crew Sources', () => {
   it.each([
     ['a recorded helm render', cannedHelm, true],
     ['the real helm', execProgram, hasHelm()],

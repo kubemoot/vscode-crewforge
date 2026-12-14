@@ -49,7 +49,7 @@ describe('scenario templates', () => {
     expect(suiteFile('test', 'smoke', 'ADL', { question: 'q', expected: 'e', description: 'Checks "it"' })).toContain('  description: "Checks \\"it\\""');
   });
 
-  it('write a one-scenario suite that parses, like the kmctl starter suite', () => {
+  it('write a one-scenario suite that parses, like the kmoot starter suite', () => {
     for (const form of ['ADL', 'prose'] as const) {
       const [suite] = parseManifests(suiteFile('test', 'smoke', form)) as (Manifest & { spec: { crewRef: string; iterations: number; scripts: { testRef: string; testContent: string }[] } })[];
       expect(suite).toMatchObject({ kind: 'CrewFitnessSuite', metadata: { name: 'test-smoke', labels: { 'kubemoot.ai/crew': 'test' } }, spec: { crewRef: 'test', iterations: 1 } });

@@ -367,7 +367,7 @@ describe('MemoryRelay.change', () => {
     [{ kind: 'delete', topic: 'hw', key: 'gpu0' } as MemoryChange, 'DELETE', 'memory/hw/gpu0?scope=crew'],
     [{ kind: 'clear' } as MemoryChange, 'DELETE', 'memory?scope=crew'],
     [{ kind: 'import', zip: Buffer.from('PK'), dryRun: true } as MemoryChange, 'POST', 'memory-import?scope=crew&dryRun=true'],
-  ])('sends %j through the report API as kmctl does', async (what, method, route) => {
+  ])('sends %j through the report API as kmoot does', async (what, method, route) => {
     const c = served();
     const scope = route.includes('scope=moot') ? 'moot' : 'crew';
     c.binaries.set(`${crewBase}/${route}`, { status: 200, body: Buffer.from('{"counts":{"accepted":2}}') });

@@ -116,7 +116,7 @@ describe('explainGateway', () => {
     expect((explainGateway(refused(404, 'conversation not found'), where()) as KubeError).message).toMatch(/No conversation with that id that you may see on crew demo.*belongs to another caller/);
   });
 
-  it('names the Moot door, as kmctl does', () => {
+  it('names the Moot door, as kmoot does', () => {
     const moot = where();
     expect((explainGateway(refused(403), moot) as KubeError).message).toBe('The Moot door of team-a refused your identity. Using a crew needs get on the Crew demo in team-a.');
     expect((explainGateway(refused(401), moot) as KubeError).message).toMatch(/^The Moot door of team-a did not accept your Kubernetes token/);

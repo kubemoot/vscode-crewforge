@@ -49,11 +49,11 @@ body:
     validations:
       required: true
   - type: input
-    id: kmctl-version
+    id: kmoot-version
     attributes:
-      label: kmctl version
-      description: Leave blank if the bug does not involve kmctl.
-      placeholder: "The output of `kmctl version`"
+      label: kubectl kmoot version
+      description: Leave blank if the bug does not involve kmoot.
+      placeholder: "The output of `kubectl kmoot version`"
     validations:
       required: false
   - type: input

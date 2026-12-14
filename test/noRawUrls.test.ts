@@ -13,7 +13,7 @@ const ALLOWED: { file: string; line: RegExp }[] = [
   { file: 'k8s/paths.ts', line: /NAMES_URL = / },
   { file: 'lint/lint.ts', line: /HELM_INSTALL = / },
   { file: 'identity/docs.ts', line: /IDENTITY_DOCS = / },
-  { file: 'create/scaffold.ts', line: /KMCTL_RELEASES = / },
+  { file: 'create/scaffold.ts', line: /KMOOT_RELEASES = / },
   { file: 'schema/kubemootSchema.ts', line: /json-schema\.org/ },
   { file: 'identity/loopback.ts', line: /127\.0\.0\.1|LOOPBACK_HOST/ },
   { file: 'discussion/gateway.ts', line: /127\.0\.0\.1/ },

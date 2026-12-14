@@ -7,14 +7,14 @@ import type { Exec } from '../source/render';
 export interface CreateCrewRequest {
   /** The technical name: a DNS label, the Kubernetes name of the crew's objects. */
   name: string;
-  /** The name people read, any one line of text; kmctl stores it as the Crew's display-name annotation. */
+  /** The name people read, any one line of text; kmoot stores it as the Crew's display-name annotation. */
   displayName: string;
   parent: string;
   members: number;
 }
 
 /**
- * The kmctl command that scaffolds a crew as a Helm chart. kmctl owns the crew
+ * The kmoot command that scaffolds a crew as a Helm chart. kmoot owns the crew
  * templates; CrewForge only asks for them. The crew ships no models and names no model
  * server: its scheduling policy states what it needs, and the scheduler matches that
  * against the cluster's model catalog.
@@ -29,20 +29,20 @@ export function createArgs(request: CreateCrewRequest, context?: string, how: Sc
   return args;
 }
 
-/** What this kmctl can do: scaffold with `crew init`, and name the target folder with `--dir` (the replacement of the deprecated `-o`). */
+/** What this kmoot can do: scaffold with `crew init`, and name the target folder with `--dir` (the replacement of the deprecated `-o`). */
 export interface ScaffoldWay {
   crewInit?: boolean;
   dirFlag?: boolean;
 }
 
-/** The ways of scaffolding the installed kmctl offers, found by asking its help. */
+/** The ways of scaffolding the installed kmoot offers, found by asking its help. */
 export async function scaffoldWay(exec: Exec): Promise<ScaffoldWay> {
   if (await supportsCrewInit(exec)) return { crewInit: true, dirFlag: true };
-  const help = await exec('kmctl', ['create', '--help']).catch(() => undefined);
+  const help = await exec('kubectl-kmoot', ['create', '--help']).catch(() => undefined);
   return { dirFlag: help?.code === 0 && help.stdout.includes('--dir') };
 }
 
-/** A failure of kmctl while scaffolding: a plain message to show, and kmctl's own words, redacted, for the output channel. */
+/** A failure of kmoot while scaffolding: a plain message to show, and kmoot's own words, redacted, for the output channel. */
 export class ScaffoldError extends Error {
   constructor(
     message: string,
@@ -53,25 +53,25 @@ export class ScaffoldError extends Error {
   }
 }
 
-/** What kmctl's refusal means, in plain words. */
+/** What kmoot's refusal means, in plain words. */
 export function explainScaffoldFailure(stderr: string, request: CreateCrewRequest): string {
   if (/already exists/i.test(stderr)) return `A folder named ${request.name} already exists in ${request.parent}. Pick another name or another folder.`;
-  if (/--members|archetype/i.test(stderr)) return 'This kmctl and CrewForge disagree about how many agents a new crew starts with. Install the current kmctl release and try again.';
-  if (/unknown (flag|command)/i.test(stderr)) return 'This kmctl does not understand the way CrewForge asked it to create the crew. Install the current kmctl release and try again.';
-  return `kmctl could not create the crew ${request.name}.`;
+  if (/--members|archetype/i.test(stderr)) return 'This kmoot and CrewForge disagree about how many agents a new crew starts with. Install the current kmoot release and try again.';
+  if (/unknown (flag|command)/i.test(stderr)) return 'This kmoot does not understand the way CrewForge asked it to create the crew. Install the current kmoot release and try again.';
+  return `kmoot could not create the crew ${request.name}.`;
 }
 
-/** The kmctl release whose `create` takes `--display-name` and scaffolds crews that select models from the cluster's catalog, as named to the user. */
-export const KMCTL_MIN_VERSION = '0.19.0';
+/** The kmoot release whose `create` takes `--display-name` and scaffolds crews that select models from the cluster's catalog, as named to the user. */
+export const KMOOT_MIN_VERSION = '0.19.0';
 
 /**
- * The first kmctl build of that release: candidate 0.19.0-rc.1. By semver precedence
+ * The first kmoot build of that release: candidate 0.19.0-rc.1. By semver precedence
  * 0.19.0-rc.0 < 0.19.0-rc.1 < 0.19.0, so 0.18.x and earlier are refused, while the
  * candidates of 0.19.0 from rc.1 on, and every later release, pass.
  */
-export const KMCTL_MIN_BUILD = '0.19.0-rc.1';
+export const KMOOT_MIN_BUILD = '0.19.0-rc.1';
 
-export const KMCTL_RELEASES = 'https://github.com/kubemoot/kmctl/releases';
+export const KMOOT_RELEASES = 'https://github.com/kubemoot/kmctl/releases';
 
 /** One dot-separated prerelease identifier: numeric ones compare as numbers. */
 type Identifier = number | string;
@@ -126,35 +126,35 @@ export function atLeast(version: Version, minimum: Version): boolean {
   return compareVersions(version, minimum) >= 0;
 }
 
-const MINIMUM = parseVersion(KMCTL_MIN_BUILD) as Version;
+const MINIMUM = parseVersion(KMOOT_MIN_BUILD) as Version;
 
-function missingKmctl(): string {
-  return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later on your PATH, and none was found. Install it from the kmctl releases page.`;
+function missingKmoot(): string {
+  return `Creating a crew needs kmoot ${KMOOT_MIN_VERSION} or later on your PATH, and none was found. Install it from the kmoot releases page.`;
 }
 
-/** The flag of `kmctl create` that stores the crew's display name. */
+/** The flag of `kubectl kmoot create` that stores the crew's display name. */
 export const DISPLAY_NAME_FLAG = '--display-name';
 
 /**
- * Why kmctl cannot scaffold a chart here, or undefined when it can: missing from the
+ * Why kmoot cannot scaffold a chart here, or undefined when it can: missing from the
  * PATH, older than the release with the starter crew, or without display names. A
  * development build ("dev") cannot be compared by version; its help says what it can do.
  */
-export async function kmctlProblem(exec: Exec, where: Where = whereOnPath): Promise<string | undefined> {
-  const result = await exec('kmctl', ['version', '--short']);
-  if (result.code === 127) return missingKmctl();
+export async function kmootProblem(exec: Exec, where: Where = whereOnPath): Promise<string | undefined> {
+  const result = await exec('kubectl-kmoot', ['version', '--short']);
+  if (result.code === 127) return missingKmoot();
   const found = result.stdout.trim();
-  const at = await where('kmctl');
+  const at = await where('kubectl-kmoot');
   const place = at ? ` at ${at}` : '';
-  if (result.code !== 0) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later; \`kmctl version\` failed${place}: ${result.stderr.trim() || found}. Install a current release from the kmctl releases page.`;
+  if (result.code !== 0) return `Creating a crew needs kmoot ${KMOOT_MIN_VERSION} or later; \`kubectl kmoot version\` failed${place}: ${result.stderr.trim() || found}. Install a current release from the kmoot releases page.`;
   const version = parseVersion(found);
-  if (version && !atLeast(version, MINIMUM)) return `Creating a crew needs kmctl ${KMCTL_MIN_VERSION} or later (for the starter crew); found kmctl ${found}${place}. Install a current release from the kmctl releases page.`;
+  if (version && !atLeast(version, MINIMUM)) return `Creating a crew needs kmoot ${KMOOT_MIN_VERSION} or later (for the starter crew); found kmoot ${found}${place}. Install a current release from the kmoot releases page.`;
   return lacksDisplayNames(exec, found, place);
 }
 
-/** Whether this kmctl scaffolds with `kmctl crew init` (0.23 or later), which it reports by answering that command's help; older ones have only `kmctl create`. */
+/** Whether this kmoot scaffolds with `kubectl kmoot crew init` (0.23 or later), which it reports by answering that command's help; older ones have only `kubectl kmoot create`. */
 export async function supportsCrewInit(exec: Exec): Promise<boolean> {
-  const help = await exec('kmctl', ['crew', 'init', '--help']).catch(() => undefined);
+  const help = await exec('kubectl-kmoot', ['crew', 'init', '--help']).catch(() => undefined);
   return help?.code === 0 && help.stdout.includes('init');
 }
 
@@ -177,26 +177,26 @@ const isExecutableFile = (file: string): boolean => {
   }
 };
 
-/** Where kmctl (or another program) is on this machine's PATH. */
+/** Where kmoot (or another program) is on this machine's PATH. */
 const whereOnPath: Where = (program) => Promise.resolve(findOnPath(program, process.env.PATH, isExecutableFile));
 
 /**
- * Why kmctl cannot store a display name, or undefined when it can. Its help is asked, not
+ * Why kmoot cannot store a display name, or undefined when it can. Its help is asked, not
  * its version, so the check holds whichever release first carries the flag.
  */
 async function lacksDisplayNames(exec: Exec, found: string, place = ''): Promise<string | undefined> {
-  const help = await exec('kmctl', (await supportsCrewInit(exec)) ? ['crew', 'init', '--help'] : ['create', '--help']);
+  const help = await exec('kubectl-kmoot', (await supportsCrewInit(exec)) ? ['crew', 'init', '--help'] : ['create', '--help']);
   if (help.code === 0 && help.stdout.includes(DISPLAY_NAME_FLAG)) return undefined;
-  return `Creating a crew needs a kmctl whose create command takes ${DISPLAY_NAME_FLAG}, which stores the name people read; found kmctl ${found}${place}. Install a current release from the kmctl releases page.`;
+  return `Creating a crew needs a kmoot whose create command takes ${DISPLAY_NAME_FLAG}, which stores the name people read; found kmoot ${found}${place}. Install a current release from the kmoot releases page.`;
 }
 
-/** Runs kmctl to scaffold the crew; returns the new chart's folder and kmctl's warnings (for the output channel, never a notification). */
+/** Runs kmoot to scaffold the crew; returns the new chart's folder and kmoot's warnings (for the output channel, never a notification). */
 export async function scaffoldCrew(exec: Exec, request: CreateCrewRequest, connection?: Pick<Connection, 'source' | 'context'>): Promise<{ root: string; warnings: string }> {
   const env = connection ? { KUBECONFIG: connection.source } : undefined;
   const stray = path.join(request.parent, `${request.name}-moot.yaml`);
   const hadStray = fs.existsSync(stray);
-  const result = await exec('kmctl', createArgs(request, connection?.context, await scaffoldWay(exec)), { env, cwd: request.parent });
-  if (result.code === 127) throw new Error(missingKmctl());
+  const result = await exec('kubectl-kmoot', createArgs(request, connection?.context, await scaffoldWay(exec)), { env, cwd: request.parent });
+  if (result.code === 127) throw new Error(missingKmoot());
   if (result.code !== 0) {
     const said = result.stderr.trim() || result.stdout.trim();
     throw new ScaffoldError(explainScaffoldFailure(said, request), redact(said));
@@ -207,7 +207,7 @@ export async function scaffoldCrew(exec: Exec, request: CreateCrewRequest, conne
 }
 
 /**
- * A Moot manifest kmctl left beside the new crew (in the workspace folder the crew was made in) was not asked for there:
+ * A Moot manifest kmoot left beside the new crew (in the workspace folder the crew was made in) was not asked for there:
  * it moves into the crew's own folder, so Delete Files removes it with the crew and the workspace root stays as it was.
  * A file that was there before the scaffold is the person's and stays.
  */

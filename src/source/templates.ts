@@ -4,7 +4,7 @@ import { splitList } from '../crew/values';
 
 /**
  * How a new object is written into a source, so it looks like the objects already there:
- * a kmctl chart writes plain YAML labeled with the crew; a chart with a common-labels
+ * a kmoot chart writes plain YAML labeled with the crew; a chart with a common-labels
  * helper (as the Pilot chart has) includes it and places the object in the release
  * namespace; a bundle names the namespace its Crew names.
  */
@@ -56,7 +56,7 @@ export function head(style: SourceStyle, kind: string, name: string, extraLabels
   return out;
 }
 
-/** An Agent in the shape of the kmctl scaffold's agents: role, capabilities, PromptModules, and tools. */
+/** An Agent in the shape of the kubectl kmoot scaffold's agents: role, capabilities, PromptModules, and tools. */
 export function agentYaml(style: SourceStyle, a: Answers): string {
   const name = one(a, 'name');
   const role = one(a, 'role');
@@ -169,7 +169,7 @@ export function modelYaml(style: SourceStyle, a: Answers): string {
   ].join('\n');
 }
 
-/** A CrewSchedulingPolicy in the shape of the kmctl scaffold's: a quality bias per capability, and models that can call tools for mulling and triage, from the cluster's catalog. */
+/** A CrewSchedulingPolicy in the shape of the kubectl kmoot scaffold's: a quality bias per capability, and models that can call tools for mulling and triage, from the cluster's catalog. */
 export function schedulingPolicyYaml(style: SourceStyle, a: Answers): string {
   return [
     ...head(style, 'CrewSchedulingPolicy', one(a, 'name')),

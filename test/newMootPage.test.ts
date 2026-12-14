@@ -27,7 +27,7 @@ describe('the New Moot form', () => {
     expect(html).toContain('data-autofocus');
   });
 
-  it('offers the try-out box ticked by default with kmctl\'s warning, and sends the choice with the name', async () => {
+  it('offers the try-out box ticked by default with kmoot\'s warning, and sends the choice with the name', async () => {
     const seen: boolean[] = [];
     const { page, type } = make(async (name, anonymous) => (seen.push(anonymous), { name }));
     const html = await page.render();

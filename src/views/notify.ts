@@ -14,7 +14,7 @@ export function useErrorOutput(channel: Pick<vscode.OutputChannel, 'appendLine' 
 
 export { redact } from '../redact';
 
-/** Writes a line to the CrewForge output channel, redacted: where kmctl's warnings and an error's whole text go instead of a notification. */
+/** Writes a line to the CrewForge output channel, redacted: where kmoot's warnings and an error's whole text go instead of a notification. */
 export function logOutput(line: string): void {
   output?.appendLine(redact(line));
 }
