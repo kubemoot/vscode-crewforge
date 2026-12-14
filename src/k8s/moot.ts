@@ -227,7 +227,7 @@ export async function mootsServed(api: KubeTransport): Promise<boolean> {
   }
 }
 
-/** Where a Moot came from, by the field manager that applied it: Flux's controllers (git), CrewForge's `kubectl apply --field-manager=crewforge`, kmoot's apply (field manager `kubectl kmoot`); else unknown. */
+/** Where a Moot came from, by the field manager that applied it: Flux's controllers (git), CrewForge's `kubectl apply --field-manager=crewforge`, kmoot's apply (field manager `kmoot`); else unknown. */
 export function originOf(moot: Pick<MootObject, 'metadata'>): 'git' | 'crewforge' | 'kmoot' | undefined {
   const managers = (moot.metadata?.managedFields ?? []).map((m) => m.manager ?? '');
   if (managers.some((m) => m === 'kustomize-controller' || m === 'helm-controller')) return 'git';
