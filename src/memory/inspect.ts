@@ -2,7 +2,7 @@ import type { KubeTransport } from '../k8s/request';
 import { groupByTopic, type MemoryFact, type ParsedExport, type TopicGroup } from './ompi';
 import { FACT_NAME, type MemoryScope } from './relay';
 
-/** The memory export version CrewForge imports: the one the operator and kmctl speak. */
+/** The memory export version CrewForge imports: the one the operator and kmoot speak. */
 export const SUPPORTED_PROTOCOL = '0.6';
 
 /** What narrows the list of facts: text anywhere in the fact, one topic, one agent. An empty one narrows nothing. */

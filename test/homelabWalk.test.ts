@@ -37,10 +37,10 @@ describe('Edit Moot saves only a change', () => {
 
 describe('the Edit Moot anonymous access box', () => {
   const now = { pattern: '', issuer: '', audience: '', hashKey: '' };
-  const hint = (origin?: 'git' | 'crewforge' | 'kmctl') => (editMootSpec('m', 'lab', now, { origin }).fields.find((f) => f.key === 'anonymous') as { hint: string }).hint;
+  const hint = (origin?: 'git' | 'crewforge' | 'kmoot') => (editMootSpec('m', 'lab', now, { origin }).fields.find((f) => f.key === 'anonymous') as { hint: string }).hint;
 
   it('carries the try-out warning always, and the git note only for a Moot Flux applies', () => {
-    for (const origin of [undefined, 'crewforge', 'kmctl', 'git'] as const) expect(hint(origin)).toContain('Before anyone else can reach');
+    for (const origin of [undefined, 'crewforge', 'kmoot', 'git'] as const) expect(hint(origin)).toContain('Before anyone else can reach');
     expect(hint('git')).toContain('Flux applies this Moot from git');
     expect(hint('crewforge')).not.toContain('git');
     expect(hint()).not.toContain('Flux');
@@ -51,13 +51,13 @@ describe('the Edit Moot anonymous access box', () => {
     expect(by('kustomize-controller')).toBe('git');
     expect(by('helm-controller', 'crewforge')).toBe('git');
     expect(by('crewforge')).toBe('crewforge');
-    expect(by('kmctl')).toBe('kmctl');
+    expect(by('kmoot')).toBe('kmoot');
     expect(by('kubectl')).toBeUndefined();
     expect(originOf({})).toBeUndefined();
   });
 });
 
-describe('a Moot manifest kmctl leaves beside a new crew', () => {
+describe('a Moot manifest kmoot leaves beside a new crew', () => {
   let dir: string;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'walk-'));

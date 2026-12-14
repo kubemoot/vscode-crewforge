@@ -9,9 +9,9 @@ contact_links:
   - name: Report a Kubemoot bug
     url: "https://github.com/kubemoot/kubemoot/issues/new/choose"
     about: The operator, agent runtime, dashboard, MCP bridge and gateway, crew liaison, fitness runner, and the quickstart.
-  - name: Report a kmctl bug
+  - name: Report a kmoot bug
     url: "https://github.com/kubemoot/kmctl/issues/new/choose"
-    about: "A kmctl command misbehaves? File it in kubemoot/kmctl."
+    about: "A kmoot command misbehaves? File it in kubemoot/kmctl."
   - name: Report a crew problem
     url: "https://github.com/kubemoot/crews/issues/new/choose"
     about: "A crew answers badly, or a crew chart is wrong? File it in kubemoot/crews."

@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(work, { recursive: true, force: true }));
 
-/** A copy of the kmctl scaffold named `test` in a scratch folder. */
+/** A copy of the kubectl kmoot scaffold named `test` in a scratch folder. */
 function copyScaffold(): string {
   const root = path.join(work, 'test');
   fs.cpSync(SCAFFOLD, root, { recursive: true });
@@ -132,7 +132,7 @@ describe('renameCrewText', () => {
 });
 
 describe('renameCrewFiles', () => {
-  it('renames a kmctl scaffold consistently: every promptRef still resolves, and prose stays', async () => {
+  it('renames a kubectl kmoot scaffold consistently: every promptRef still resolves, and prose stays', async () => {
     const root = copyScaffold();
     fs.mkdirSync(path.join(root, 'node_modules'));
     fs.writeFileSync(path.join(root, 'node_modules', 'x.yaml'), 'name: test\n');

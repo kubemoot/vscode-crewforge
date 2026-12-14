@@ -3,11 +3,11 @@
  *
  *   npm run screenshots [-- --out <dir>]
  *
- * It scaffolds a crew with `kmctl create --chart` into a throwaway git workspace, fakes a
+ * It scaffolds a crew with `kubectl kmoot create --chart` into a throwaway git workspace, fakes a
  * cluster that has that crew deployed (with a fitness run in progress), starts VS Code with
  * CrewForge against a local fake API server, and lets suite.ts drive the editor and capture
  * each shot through VS Code's own debugging port. No real cluster, hostname, or person
- * appears in a picture. Needs a `kmctl` whose create takes --display-name, `helm`, `git`, and a display
+ * appears in a picture. Needs a `kubectl kmoot` whose create takes --display-name, `helm`, `git`, and a display
  * (WSLg, or `xvfb-run -a npm run screenshots` on a headless machine).
  *
  *   --out <dir>     where the PNG files go (default .vscode-test/screenshots/out)
@@ -44,10 +44,10 @@ function run(cmd: string, args: string[], cwd: string): string {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8' });
 }
 
-/** A git workspace holding a crew chart scaffolded by kmctl, committed as it came. */
+/** A git workspace holding a crew chart scaffolded by kmoot, committed as it came. */
 function scaffold(workspace: string): string {
   fs.mkdirSync(workspace, { recursive: true });
-  run('kmctl', ['create', CREW, '--display-name', DISPLAY_NAME, '--chart', '--members', '2', '--no-input', '-o', workspace], workspace);
+  run('kubectl-kmoot', ['create', CREW, '--display-name', DISPLAY_NAME, '--chart', '--members', '2', '--no-input', '-o', workspace], workspace);
   const git = (...args: string[]) => run('git', ['-c', 'user.name=Docs', '-c', 'user.email=docs@example.org', ...args], workspace);
   git('init', '-q', '-b', 'main');
   git('remote', 'add', 'origin', REPO_URL);

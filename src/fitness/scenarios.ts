@@ -27,7 +27,7 @@ const PLACEHOLDER: ScenarioWords = { question: 'The question to ask the crew.', 
 
 const oneLine = (text: string): string => text.trim().replaceAll(/\s+/g, ' ');
 
-/** An ADL scenario in the shape of the kmctl starter suite's scripts. */
+/** An ADL scenario in the shape of the kmoot starter suite's scripts. */
 export function adlScript(words: ScenarioWords = PLACEHOLDER): string {
   return [
     ...(oneLine(words.description ?? '') ? [`DESCRIPTION ${oneLine(words.description ?? '')}`] : []),
@@ -61,7 +61,7 @@ export function proseScript(name: string, words: ScenarioWords = PLACEHOLDER): s
   ].join('\n');
 }
 
-/** A one-scenario CrewFitnessSuite file, in the shape of the kmctl starter suite. */
+/** A one-scenario CrewFitnessSuite file, in the shape of the kmoot starter suite. */
 export function suiteFile(crew: string, name: string, form: ScenarioForm, words: ScenarioWords = PLACEHOLDER): string {
   const script = (form === 'ADL' ? adlScript(words) : proseScript(name, words)).trimEnd();
   return [
@@ -84,7 +84,7 @@ export function suiteFile(crew: string, name: string, form: ScenarioForm, words:
 }
 
 /**
- * Where a new scenario goes: the source's fitness folder that exists (inside a kmctl
+ * Where a new scenario goes: the source's fitness folder that exists (inside a kmoot
  * chart, or beside a bundle), else a new `fitness` folder inside it.
  */
 export async function scenarioFolder(entry: SourceEntry): Promise<string> {

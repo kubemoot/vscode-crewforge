@@ -189,7 +189,7 @@ export function explainGateway(err: unknown, where: GatewayContext): unknown {
   return message ? new KubeError(message, err.status, err.detail) : err;
 }
 
-/** The door as a noun phrase, as kmctl says it. */
+/** The door as a noun phrase, as kmoot says it. */
 function doorName(where: GatewayContext): string {
   return `The Moot door of ${where.namespace}`;
 }

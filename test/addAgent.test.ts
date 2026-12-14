@@ -133,7 +133,7 @@ describe('the Add Agent page', () => {
     expect(page.refreshMs()).toBeUndefined();
   });
 
-  it('writes the file itself when kmctl cannot add agents, then shows the crew and closes', async () => {
+  it('writes the file itself when kmoot cannot add agents, then shows the crew and closes', async () => {
     const page = make();
     page.field('bad');
     type(page, 'name', 'events');
@@ -152,7 +152,7 @@ describe('the Add Agent page', () => {
     expect(closed).toBe(1);
   });
 
-  it('uses kmctl agent add when kmctl has it', async () => {
+  it('uses kubectl kmoot agent add when kmoot has it', async () => {
     agentAdd = true;
     const page = make();
     type(page, 'name', 'events');

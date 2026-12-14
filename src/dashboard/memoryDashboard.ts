@@ -278,7 +278,7 @@ export class MemoryDashboard implements PageModel {
 
   /**
    * Picks a memory export zip, shows what it holds (facts, topics, protocol version) and asks, naming whose memory it goes
-   * into, then sends it as `kmctl memory import` does and says what was added. Nothing is sent when the file is not an
+   * into, then sends it as `kubectl kmoot memory import` does and says what was added. Nothing is sent when the file is not an
    * OMPI export, names an unsupported protocol version, or the person declines.
    */
   private async importZip(): Promise<void> {
@@ -396,7 +396,7 @@ export function readExport(file: string): { zip: Buffer; parsed: ParsedExport } 
   return problem ? `${name}: ${problem}` : { zip, parsed };
 }
 
-/** The text without the line ends the form's last line may carry, as `kmctl memory edit` trims them. */
+/** The text without the line ends the form's last line may carry, as `kubectl kmoot memory edit` trims them. */
 function withoutTrailingNewlines(text: string): string {
   let end = text.length;
   while (end > 0 && (text[end - 1] === '\n' || text[end - 1] === '\r')) end--;

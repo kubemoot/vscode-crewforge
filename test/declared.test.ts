@@ -11,7 +11,7 @@ import { resetFake } from './vscodeFake';
 
 const ROOT = '/w/demo';
 
-/** The chart's files as kmctl writes them: literal names, one file per kind. */
+/** The chart's files as kmoot writes them: literal names, one file per kind. */
 const FILES: Record<string, string> = {
   [`${ROOT}/templates/crew.yaml`]: ['apiVersion: kubemoot.ai/v1alpha1', 'kind: Crew', 'metadata:', '  name: demo', 'spec:', '  description: "Demo"'].join('\n'),
   [`${ROOT}/templates/agents.yaml`]: [

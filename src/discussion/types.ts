@@ -1,6 +1,6 @@
 /**
  * One event on a crew's discussion stream, as the gateway sends it over SSE.
- * Mirrors kmctl's discussion.Event so both clients read the same contract.
+ * Mirrors kmoot's discussion.Event so both clients read the same contract.
  */
 export interface DiscussionEvent {
   type: EventType;

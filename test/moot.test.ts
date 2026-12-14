@@ -175,7 +175,7 @@ describe('MootCommands', () => {
       expect(recorded.said.at(-1)).toContain('Applied the Moot pilot');
     });
 
-    it('creates a try-out Moot that lets anyone who can reach the door ask, as kmctl\'s scaffold does, when the box is ticked', async () => {
+    it('creates a try-out Moot that lets anyone who can reach the door ask, as kmoot\'s scaffold does, when the box is ticked', async () => {
       let create: (name: string, anonymous: boolean) => Promise<{ name?: string; problem?: string }> = async () => ({});
       commands = new MootCommands({ ...deps, openForm: (_c, c) => void (create = c) });
       await commands.newMoot();

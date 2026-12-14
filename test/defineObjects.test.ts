@@ -49,7 +49,7 @@ describe('the templates of Add <Kind>', () => {
     }
   });
 
-  it('follow the source: the chart helper and the release namespace, or the namespace a bundle names, or neither for a kmctl chart', () => {
+  it('follow the source: the chart helper and the release namespace, or the namespace a bundle names, or neither for a kmoot chart', () => {
     expect(head(HELM, 'Skill', 's')).toEqual(['apiVersion: kubemoot.ai/v1alpha1', 'kind: Skill', 'metadata:', '  name: s', '  namespace: {{ .Release.Namespace }}', '  labels:', '    {{- include "lab-crew.labels" . | nindent 4 }}', '    kubemoot.ai/crew: lab']);
     expect(head(BUNDLE, 'Skill', 's')).toContain('  namespace: somewhere');
     expect(head({ kind: 'helm', crew: 'lab' }, 'Skill', 's', { tier: 'low' })).toEqual(['apiVersion: kubemoot.ai/v1alpha1', 'kind: Skill', 'metadata:', '  name: s', '  labels:', '    kubemoot.ai/crew: lab', '    tier: "low"']);

@@ -102,13 +102,13 @@ export function agentManifests(request: AgentRequest): string {
 /** Where the agent's file goes in a source: a chart's templates folder, or the bundle's own folder. */
 export const agentFile = (root: string, kind: 'helm' | 'bundle', name: string): string => path.join(root, kind === 'helm' ? 'templates' : '', `agent-${name.trim()}.yaml`);
 
-/** Whether this kmctl adds agents itself (`kmctl agent add`), which it reports by answering that command's help with its flags. */
+/** Whether this kmoot adds agents itself (`kubectl kmoot agent add`), which it reports by answering that command's help with its flags. */
 export async function supportsAgentAdd(exec: Exec): Promise<boolean> {
-  const help = await exec('kmctl', ['agent', 'add', '--help']).catch(() => undefined);
+  const help = await exec('kubectl-kmoot', ['agent', 'add', '--help']).catch(() => undefined);
   return help?.code === 0 && help.stdout.includes('--purpose');
 }
 
-/** The kmctl command that adds the agent to a source folder; --no-input keeps kmctl from prompting for a flag left unset, which needs a terminal. */
+/** The kmoot command that adds the agent to a source folder; --no-input keeps kmoot from prompting for a flag left unset, which needs a terminal. */
 export const agentAddArgs = (request: AgentRequest, root: string): string[] => [
   'agent', 'add', request.name.trim(), '--crew', root, '--role', request.role, '--purpose', request.what.trim(), '--no-input',
   ...(request.category.trim() ? ['--category', request.category.trim()] : []),
@@ -229,8 +229,8 @@ export class AddAgentPage implements PageModel {
   private async add(): Promise<void> {
     const s = this.state;
     if (await supportsAgentAdd(this.deps.exec)) {
-      const result = await this.deps.exec('kmctl', agentAddArgs(s, this.deps.root), { cwd: this.deps.root });
-      if (result.code !== 0) throw new Error(`kmctl could not add the agent: ${result.stderr.trim() || result.stdout.trim()}`);
+      const result = await this.deps.exec('kubectl-kmoot', agentAddArgs(s, this.deps.root), { cwd: this.deps.root });
+      if (result.code !== 0) throw new Error(`kmoot could not add the agent: ${result.stderr.trim() || result.stdout.trim()}`);
       return;
     }
     await (this.deps.write ?? writeNew)(agentFile(this.deps.root, this.deps.kind, s.name), agentManifests(s));

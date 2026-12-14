@@ -10,7 +10,7 @@ import type { Exec } from '../src/source/render';
 import { SourceService, type SourceEntry } from '../src/source/service';
 import { EventEmitter, FakeDiagnostics, recorded, resetFake, Uri } from './vscodeFake';
 
-/** A crew scaffolded by `kmctl create test --chart --members 2 --no-input`, and its recorded render. */
+/** A crew scaffolded by `kubectl kmoot create test --chart --members 2 --no-input`, and its recorded render. */
 const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmctl', 'test');
 const AGENTS = path.join(SCAFFOLD, 'templates', 'agents.yaml');
 const MODULES = path.join(SCAFFOLD, 'templates', 'promptmodules.yaml');
@@ -54,7 +54,7 @@ beforeEach(async () => {
 const at = (line: number, character: number) => ({ line, character }) as vscode.Position;
 const lineOf = (text: string, needle: string) => text.split('\n').findIndex((l) => l.includes(needle));
 
-describe('the names of a kmctl scaffold', () => {
+describe('the names of a kubectl kmoot scaffold', () => {
   it('are its PromptModules and its Crew, with where each is declared', async () => {
     const names = await index.namesFor(AGENTS);
     expect([...(names?.prompts.keys() ?? [])].sort()).toEqual(['advisory-prompt', 'coordinator-decision-logic', 'discussion-protocol', 'response-style', 'synthesis-prompt', 'test-events-system', 'test-workloads-system']);

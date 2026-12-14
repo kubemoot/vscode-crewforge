@@ -40,7 +40,7 @@ const publishedReleases: Release[] = [
   release('v0.2.0-rc.1', '- A candidate.', { prerelease: true }),
   release('v0.0.9', null),
   release('v0.1.5', '- A pre-release.', { prerelease: true }),
-  release('kmctl-v1.0.0', '- Another component.'),
+  release('kmoot-v1.0.0', '- Another component.'),
 ];
 
 let work: string;

@@ -79,7 +79,7 @@ export function sourceOf(entries: SourceEntry[], file: string): SourceEntry | un
   return holding.toSorted((a, b) => b.source.root.length - a.source.root.length)[0];
 }
 
-/** Where a source's fitness definitions live: a `fitness` folder inside it (a kmctl chart) or beside it (a workshop bundle). */
+/** Where a source's fitness definitions live: a `fitness` folder inside it (a kmoot chart) or beside it (a workshop bundle). */
 export function fitnessFolders(source: CrewSource): string[] {
   return [path.join(source.root, 'fitness'), path.join(path.dirname(source.root), 'fitness')];
 }
@@ -140,7 +140,7 @@ export class SourceService {
 
   /**
    * The fitness definitions a source offers: the ones it renders, and the YAML in a
-   * fitness/ folder inside it (a kmctl chart) or beside it (a workshop bundle).
+   * fitness/ folder inside it (a kmoot chart) or beside it (a workshop bundle).
    */
   async fitnessDefinitions(entry: SourceEntry, namespace: string): Promise<Manifest[]> {
     return (await this.fitnessLocated(entry, await this.located(entry, namespace))).map((l) => l.manifest);

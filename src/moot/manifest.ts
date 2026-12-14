@@ -9,11 +9,11 @@ export const MOOT_KIND = 'Moot';
 export interface MootDraft {
   /** The Moot's name: the project's. */
   name: string;
-  /** Lets anyone who can reach the door ask, as kmctl's scaffolded Moot does for a try-out; off writes no access rule at all. */
+  /** Lets anyone who can reach the door ask, as kmoot's scaffolded Moot does for a try-out; off writes no access rule at all. */
   allowAnonymous?: boolean;
 }
 
-/** What a try-out Moot's anonymous access says to a person, the words kmctl's scaffold carries beside the same setting. */
+/** What a try-out Moot's anonymous access says to a person, the words kmoot's scaffold carries beside the same setting. */
 export const ANONYMOUS_LABEL = 'Let anyone who can reach the door ask (for a try-out)';
 export const ANONYMOUS_WARNING = 'For a try-out on your own cluster. It lets anyone who can reach the door ask, which a kubeconfig with no bearer token (a kind cluster, a client certificate) needs. Before anyone else can reach the Moot\'s space, turn it off and set an identity: a sign-in address, or Kubernetes tokens checked. See "Who Is Asking" in the Kubemoot docs.';
 

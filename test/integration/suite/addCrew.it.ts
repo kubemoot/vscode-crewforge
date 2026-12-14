@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { addFixtureSource, crewforge, pageShows, until } from './helpers';
 
 describe('the Add Crew page', () => {
-  it('opens as a form, creates a crew in a temp folder when kmctl is there, and adds an existing crew', async function () {
+  it('opens as a form, creates a crew in a temp folder when kmoot is there, and adds an existing crew', async function () {
     this.timeout(120_000);
     const api = await crewforge();
     await vscode.commands.executeCommand('crewforge.addCrew');
@@ -17,12 +17,12 @@ describe('the Add Crew page', () => {
     await field('folder', temp);
     await pageShows(api, 'add-crew', [`Creates ${path.join(temp, 'team-helper')}`]);
     await api.press('add-crew', 'create');
-    // Without a kmctl on the PATH the page says so inline and stays open; with one the crew is listed and the page closes.
+    // Without a kmoot on the PATH the page says so inline and stays open; with one the crew is listed and the page closes.
     await until(
       'the crew in Crew Sources, or the reason on the page',
       async () => {
         const listed = (await api.sources.getChildren()).some((n) => n.kind === 'source' && n.entry.source.root === path.join(temp, 'team-helper'));
-        const refused = api.pages().find((p) => p.key === 'add-crew')?.shown?.includes('needs kmctl');
+        const refused = api.pages().find((p) => p.key === 'add-crew')?.shown?.includes('needs kmoot');
         return listed || refused || undefined;
       },
       () => api.pages(),

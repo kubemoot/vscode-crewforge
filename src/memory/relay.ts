@@ -262,7 +262,7 @@ export class MemoryRelay {
   }
 
   /**
-   * Changes the memory of a crew, or of its Moot, as `kmctl memory add|edit|delete|clear|import` does: the same
+   * Changes the memory of a crew, or of its Moot, as `kubectl kmoot memory add|edit|delete|clear|import` does: the same
    * report routes, with the caller's own credentials, so RBAC decides. Answers the operator's words (the import report).
    */
   async change(namespace: string, crew: string, scope: MemoryScope, change: MemoryChange): Promise<string> {
