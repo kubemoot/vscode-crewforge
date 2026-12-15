@@ -17,8 +17,8 @@ import type { DeploymentNode, SourceNode } from '../src/views/sourceTree';
 import { FakeCluster } from './fakeCluster';
 import { recorded, resetFake } from './vscodeFake';
 
-const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmctl', 'test');
-const RENDERED = fs.readFileSync(path.join(__dirname, 'fixtures', 'kmctl', 'rendered.yaml'), 'utf8');
+const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmoot', 'test');
+const RENDERED = fs.readFileSync(path.join(__dirname, 'fixtures', 'kmoot', 'rendered.yaml'), 'utf8');
 let work: string;
 
 beforeEach(() => {

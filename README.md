@@ -24,7 +24,7 @@ Ask a deployed crew a question and watch each agent work.
 - A Kubernetes cluster that runs the Kubemoot operator, and a `kubectl` context that
   reaches it. CrewForge reads your kubeconfig the way `kubectl` does. Browsing and chatting
   need only the kubeconfig.
-- To create and deploy crews: the [`kubectl-kmoot` plugin](https://github.com/kubemoot/kmctl/releases) and `helm` on your PATH.
+- To create and deploy crews: the [`kubectl-kmoot` plugin](https://github.com/kubemoot/kmoot/releases) and `helm` on your PATH.
 - Crews need a model server: Ollama on your machine, or a small model on the CPU in the cluster.
   The install guide covers both.
 

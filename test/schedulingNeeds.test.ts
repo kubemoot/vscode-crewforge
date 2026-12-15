@@ -8,7 +8,7 @@ import { obj } from './fakeCluster';
 import { fixture } from './fakes';
 
 /** The kubectl kmoot scaffold's Crew and CrewSchedulingPolicy, as kubectl kmoot create writes them. */
-const SCAFFOLD = fixture('kmctl/test/templates/crew.yaml');
+const SCAFFOLD = fixture('kmoot/test/templates/crew.yaml');
 const POLICY_LINE = SCAFFOLD.split('\n').findIndex((l, i, all) => l.startsWith('apiVersion:') && all[i + 1] === 'kind: CrewSchedulingPolicy');
 
 const needs = (over: Partial<PhaseNeeds> = {}): PhaseNeeds => ({ capabilities: ['tool-calling'], preferFaster: 0, ...over });

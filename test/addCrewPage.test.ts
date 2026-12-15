@@ -328,7 +328,7 @@ describe('Browse and Cancel', () => {
     const page = make();
     await page.actions.learnNames();
     await page.actions.openReleases();
-    expect(recorded.opened.map(String)).toEqual(expect.arrayContaining([expect.stringContaining('kubernetes.io'), expect.stringContaining('kmctl/releases')]));
+    expect(recorded.opened.map(String)).toEqual(expect.arrayContaining([expect.stringContaining('kubernetes.io'), expect.stringContaining('kmoot/releases')]));
   });
 });
 

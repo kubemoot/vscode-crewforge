@@ -1,6 +1,6 @@
 # test crew
 
-A small, complete Kubemoot crew scaffolded by `kmctl create`: a read-only guide to its own
+A small, complete Kubemoot crew scaffolded by `kubectl kmoot create`: a read-only guide to its own
 Kubernetes namespace. Ask it what is running, what is wrong, and why; it reads the
 namespace with real tools and answers from what it found. It never changes anything.
 
@@ -22,13 +22,13 @@ networking, config, and a reviewer.
 
 ```bash
 helm upgrade --install test . --namespace crew-test --create-namespace
-kmctl crew get test -n crew-test   # wait for Ready
+kubectl kmoot crew get test -n crew-test   # wait for Ready
 ```
 
 **2. Ask it something.**
 
 ```bash
-kmctl conversation ask test "List the pods in this namespace and their status." -n crew-test
+kubectl kmoot conversation ask test "List the pods in this namespace and their status." -n crew-test
 ```
 
 The answer names the crew's own pods: you can check it with `kubectl get pods -n crew-test`.
@@ -37,8 +37,8 @@ Ask it to delete something and it declines: it is read-only by its prompts and b
 **3. Run its fitness suite.**
 
 ```bash
-kmctl fitness run -f fitness/fitness.yaml -n crew-test
-kmctl fitness get test-starter -n crew-test
+kubectl kmoot fitness run -f fitness/fitness.yaml -n crew-test
+kubectl kmoot fitness get test-starter -n crew-test
 ```
 
 Each scenario asks a question whose answer the namespace itself proves. Delete the suite
@@ -78,7 +78,7 @@ catalog, which the cluster owner keeps, so the same crew runs on any cluster tha
 least one model that can call tools. See the catalog, and whether it has one:
 
 ```bash
-kmctl model list
+kubectl kmoot model list
 ```
 
 ## What it can read

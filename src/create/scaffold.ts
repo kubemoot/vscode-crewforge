@@ -71,7 +71,7 @@ export const KMOOT_MIN_VERSION = '0.19.0';
  */
 export const KMOOT_MIN_BUILD = '0.19.0-rc.1';
 
-export const KMOOT_RELEASES = 'https://github.com/kubemoot/kmctl/releases';
+export const KMOOT_RELEASES = 'https://github.com/kubemoot/kmoot/releases';
 
 /** One dot-separated prerelease identifier: numeric ones compare as numbers. */
 type Identifier = number | string;
