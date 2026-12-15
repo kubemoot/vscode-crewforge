@@ -23,6 +23,12 @@ typescript-eslint and unicorn rules Sonar runs under its own keys (see
 `eslint.config.mjs`). A finding there is very likely one SonarQube would report after
 the push; the server stays the authority.
 
+The manifest parser has property tests (`test/manifestProperties.test.ts`, fast-check): generated
+manifests survive a write and a read in both YAML writings, a stream keeps every document in order,
+and arbitrary or half-typed text either parses to well-formed manifests or fails with a YAML error,
+never another exception. They run with `npm test`; fast-check prints the shrunk input and a seed
+when a property fails, and a failing input becomes a fixed example test beside the fix.
+
 With this repository open in VS Code, F5 starts a second VS Code window (the Extension
 Development Host) running your local build.
 
