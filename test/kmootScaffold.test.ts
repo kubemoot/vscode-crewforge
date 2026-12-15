@@ -13,7 +13,7 @@ import { resetFake } from './vscodeFake';
  * A crew scaffolded by `kubectl kmoot create test --chart --members 2 --no-input`,
  * and what `helm template test <chart> --namespace default` renders from it.
  */
-const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmctl', 'test');
+const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmoot', 'test');
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
@@ -28,7 +28,7 @@ function hasHelm(): boolean {
   return (process.env.PATH ?? '').split(path.delimiter).some((d) => fs.existsSync(path.join(d, 'helm')));
 }
 
-const RENDERED = fs.readFileSync(path.join(__dirname, 'fixtures', 'kmctl', 'rendered.yaml'), 'utf8');
+const RENDERED = fs.readFileSync(path.join(__dirname, 'fixtures', 'kmoot', 'rendered.yaml'), 'utf8');
 
 /** helm answers with the scaffold's recorded render; git says there is no repository. */
 const cannedHelm: Exec = async (cmd) => (cmd === 'helm' ? { code: 0, stdout: RENDERED, stderr: '' } : { code: 128, stdout: '', stderr: 'not a repo' });

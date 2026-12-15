@@ -8,7 +8,7 @@ metadata:
     kubemoot.ai/manage-namespace: "true"
     kubemoot.ai/display-name: "test"
 spec:
-  description: "A read-only guide to its own Kubernetes namespace, scaffolded by kmctl create."
+  description: "A read-only guide to its own Kubernetes namespace, scaffolded by kubectl kmoot create."
   discussion:
     enabled: true
 ---
@@ -24,7 +24,7 @@ spec:
   # The crew names no model and no model server. These rules state what it needs,
   # and the scheduler matches them against the cluster's model catalog, so the crew
   # installs unchanged on any cluster with a model that can call tools. See the
-  # catalog with: kmctl model list
+  # catalog with: kubectl kmoot model list
   #
   # qualityBias leans each agent between speed (0) and quality (1) by the
   # capabilities it declares: the scheduler favors larger models (label

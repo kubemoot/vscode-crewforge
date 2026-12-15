@@ -9,7 +9,7 @@ metadata:
     kubemoot.ai/crew: test
 spec:
   crewRef: "test"
-  description: "Starter fitness suite scaffolded by kmctl create: the crew reads its own namespace."
+  description: "Starter fitness suite scaffolded by kubectl kmoot create: the crew reads its own namespace."
   iterations: 1
   scripts:
     - testRef: pods-in-namespace

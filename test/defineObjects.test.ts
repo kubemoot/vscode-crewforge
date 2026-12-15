@@ -375,7 +375,7 @@ describe('Add <Kind> and Remove from Source', () => {
   describe('Edit Scheduling Needs', () => {
     const policyFile = () => path.join(root, 'templates', 'crew.yaml');
     const models = (): SourceNode => ({ kind: 'declSection', entry: entryAt(root), section: 'models', items: [] });
-    const withPolicy = async (text = fixture('kmctl/test/templates/crew.yaml')) => {
+    const withPolicy = async (text = fixture('kmoot/test/templates/crew.yaml')) => {
       await fs.writeFile(policyFile(), text);
       const line = text.split('\n').findIndex((l, i, all) => l.startsWith('apiVersion:') && all[i + 1] === 'kind: CrewSchedulingPolicy');
       located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab', rules: [{ phase: 'mulling', require: { matchLabels: { 'capability/tool-calling': 'true' } } }, { phase: 'triage', preferFaster: 50 }] }), file: policyFile(), line });

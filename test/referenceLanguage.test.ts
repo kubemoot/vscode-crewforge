@@ -11,10 +11,10 @@ import { SourceService, type SourceEntry } from '../src/source/service';
 import { EventEmitter, FakeDiagnostics, recorded, resetFake, Uri } from './vscodeFake';
 
 /** A crew scaffolded by `kubectl kmoot create test --chart --members 2 --no-input`, and its recorded render. */
-const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmctl', 'test');
+const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmoot', 'test');
 const AGENTS = path.join(SCAFFOLD, 'templates', 'agents.yaml');
 const MODULES = path.join(SCAFFOLD, 'templates', 'promptmodules.yaml');
-const RENDERED = fs.readFileSync(path.join(__dirname, 'fixtures', 'kmctl', 'rendered.yaml'), 'utf8');
+const RENDERED = fs.readFileSync(path.join(__dirname, 'fixtures', 'kmoot', 'rendered.yaml'), 'utf8');
 const cannedHelm: Exec = async (cmd) => (cmd === 'helm' ? { code: 0, stdout: RENDERED, stderr: '' } : { code: 128, stdout: '', stderr: 'not a repo' });
 
 const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));

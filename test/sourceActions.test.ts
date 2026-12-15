@@ -10,7 +10,7 @@ import { SourceActions } from '../src/source/sourceActions';
 import type { DeploymentNode, SourceNode } from '../src/views/sourceTree';
 import { recorded, resetFake } from './vscodeFake';
 
-const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmctl', 'test');
+const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmoot', 'test');
 let work: string;
 
 beforeEach(() => {
