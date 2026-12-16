@@ -145,6 +145,14 @@ describe('Rename Moot', () => {
     expect(renamedManifest(old, 'fresh').metadata).toEqual({ name: 'fresh', labels: { team: 'a' }, annotations: { note: 'n' } });
   });
 
+  it('drops Flux and Helm keys by their domain prefix and keeps user keys that only mention the domains', () => {
+    const dropped = ['fluxcd.io/x', 'kustomize.toolkit.fluxcd.io/name', 'helm.toolkit.fluxcd.io/x', 'meta.helm.sh/release-name', 'app.meta.helm.sh/y'];
+    const kept = ['myfluxcd.io/x', 'team/fluxcd.io-note', 'x/fluxcd.io', 'notmeta.helm.sh/y', 'fluxcd.io', 'plain'];
+    const labels = Object.fromEntries([...dropped, ...kept].map((k) => [k, 'v']));
+    const copy = renamedManifest({ metadata: { name: 'old', labels }, spec }, 'fresh');
+    expect(Object.keys(copy.metadata?.labels ?? {}).sort()).toEqual([...kept].sort());
+  });
+
   it('aborts before deleting when the old Moot gained crews, or came under Flux, while the new one was made', async () => {
     const deps = c.deps();
     const grown = await renameMoot('old', 'fresh', { ...deps, create: async (m) => { await deps.create(m); c.moots.set('old', { ...empty('old'), status: { namespace: 'old', crews: [{ name: 'lab' }] } }); } });
