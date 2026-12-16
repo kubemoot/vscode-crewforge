@@ -46,7 +46,7 @@ describe('one action set per object, in the menu and on the page', () => {
       });
 
       it('puts at most one inline icon on a row, and it is a primary action', () => {
-        const inline = menu.filter((e) => e.group === 'inline' && e.when?.includes(`view == ${set.view}`) && e.when.includes(set.rows.replace(/^\^/, '^')));
+        const inline = menu.filter((e) => e.group === 'inline' && e.when?.includes(`view == ${set.view}`) && e.when.includes(set.rows.replace(/^\^/, '')));
         if (set === ACTION_SETS.run) {
           // Pause and Resume never both apply to one run (-pause and -resume are exclusive states), so a row shows one.
           expect(inline.map((e) => e.command).filter((c) => /Run$/.test(c) && c !== 'crewforge.askCrew' && c !== 'crewforge.runScenario').sort()).toEqual(['crewforge.pauseRun', 'crewforge.resumeRun']);
