@@ -21,6 +21,14 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.
 const menu = manifest.contributes.menus['view/item/context'];
 const command = (id: string) => manifest.contributes.commands.find((c) => c.command === id);
 
+/** Whether a menu entry's when-clause targets the set's rows: it holds the row pattern, or its own viewItem pattern is the head of the row pattern (an entry for the rows before their optional trailing states). */
+function targetsRows(when: string | undefined, set: ObjectActions): boolean {
+  if (!when?.includes(`view == ${set.view}`)) return false;
+  const rows = set.rows.replace(/^\^/, '');
+  const own = /viewItem =~ \/\^?(.*?)\$?\//.exec(when)?.[1];
+  return when.includes(rows) || (own !== undefined && own.length > 0 && rows.startsWith(own));
+}
+
 /** The menu entries of a command in one view that show on the set's rows. */
 const entriesFor = (set: ObjectActions, id: string) =>
   menu.filter((e) => e.command === id && e.when?.includes(`view == ${set.view}`) && (e.when.includes(set.rows) || set.actions.some((a) => a.command === id && a.enabledOn && e.when?.includes(a.enabledOn))));
@@ -46,7 +54,7 @@ describe('one action set per object, in the menu and on the page', () => {
       });
 
       it('puts at most one inline icon on a row, and it is a primary action', () => {
-        const inline = menu.filter((e) => e.group === 'inline' && e.when?.includes(`view == ${set.view}`) && e.when.includes(set.rows.replace(/^\^/, '')));
+        const inline = menu.filter((e) => e.group === 'inline' && targetsRows(e.when, set));
         if (set === ACTION_SETS.run) {
           // Pause and Resume never both apply to one run (-pause and -resume are exclusive states), so a row shows one.
           expect(inline.map((e) => e.command).filter((c) => /Run$/.test(c) && c !== 'crewforge.askCrew' && c !== 'crewforge.runScenario').sort()).toEqual(['crewforge.pauseRun', 'crewforge.resumeRun']);
@@ -64,6 +72,10 @@ describe('one action set per object, in the menu and on the page', () => {
         expect(inline.length).toBeLessThanOrEqual(1);
         const primary = new Set(primaries(set).map((a) => a.command));
         for (const e of inline) expect(primary.has(e.command), e.command).toBe(true);
+      });
+
+      it('has a row pattern that at least one menu entry of its view targets', () => {
+        expect(menu.filter((e) => targetsRows(e.when, set)).length, `${kind} rows ${set.rows}`).toBeGreaterThan(0);
       });
 
       it('has one or two primary buttons at most', () => {
