@@ -37,8 +37,16 @@ export const MAX_LOOKS = 150;
 /** A safety net: the pause between two looks at the cluster, 2 s by default; the waits are driven by what each look reads. */
 export const LOOK_PAUSE_MS = 2000;
 
+/** Whether a label or annotation key is prefixed by the domain or one of its subdomains (the prefix is the part before the first slash). */
+function inDomain(key: string, domain: string): boolean {
+  const slash = key.indexOf('/');
+  if (slash < 0) return false;
+  const prefix = key.slice(0, slash);
+  return prefix === domain || prefix.endsWith(`.${domain}`);
+}
+
 /** Labels and annotations the cluster, kubectl, Flux or Helm set, which a copy must not carry. */
-const NOT_COPIED = (key: string): boolean => key.includes('fluxcd.io') || key.includes('meta.helm.sh') || key.startsWith('kubectl.kubernetes.io/') || key.startsWith('kubernetes.io/') || key === 'app.kubernetes.io/managed-by';
+const NOT_COPIED = (key: string): boolean => inDomain(key, 'fluxcd.io') || inDomain(key, 'meta.helm.sh') || key.startsWith('kubectl.kubernetes.io/') || key.startsWith('kubernetes.io/') || key === 'app.kubernetes.io/managed-by';
 
 /** The user's own entries of a labels or annotations map. */
 function userEntries(map: Record<string, string> | undefined): Record<string, string> | undefined {
