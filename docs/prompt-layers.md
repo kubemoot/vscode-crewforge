@@ -2,7 +2,9 @@
 
 A crew's prompts live in markdown files, in layers. The **Prompt Layers** view in the CrewForge
 activity bar shows them for each crew of your workspace and each crew on the cluster, and
-shows what an agent reads once the layers are merged.
+shows what an agent reads once the layers are merged. The merge follows the Kubemoot operator's
+rules, which are the authority: the preview shows what the operator hands the agent, as far as
+CrewForge can read it.
 
 CrewForge only reads. It never changes a prompt on the cluster. Edit the files in your crew
 chart, and deploy the chart as you do for any other change.
@@ -13,57 +15,91 @@ From lowest to highest:
 
 | Layer | Where it comes from |
 | --- | --- |
-| Base | The Kubemoot defaults, shipped in the operator chart under `prompts/kubemoot/` (authored as `.kubemoot/`). |
-| Moot | `prompts/MOOT.md` of a Moot's install. |
-| Crew | `prompts/crew/`: `CREW.md` and any file that overrides a lower layer. |
-| Agent | `prompts/agents/<agent>/`: `AGENT.md` and any file that overrides a lower layer, for that agent only. |
+| Base | The Kubemoot defaults, shipped in the operator chart under `prompts/kubemoot/` (authored as `.kubemoot/`). On the cluster, PromptModules labelled `kubemoot.ai/layer: base` in the operator's Moot. |
+| Moot | `prompts/MOOT.md` of a Moot's install. On the cluster, modules labelled `moot` in the agent's Moot. |
+| Crew | `prompts/crew/`: `CREW.md` and any file that overrides a lower layer. On the cluster, only the modules in the agent's `spec.promptRefs`. |
+| Agent | `prompts/agents/<agent>/`: `AGENT.md` and any file that overrides a lower layer, for that agent only. On the cluster, modules labelled `agent` with `kubemoot.ai/agent` naming the agent. |
 
 Skills sit in `prompts/skills/<skill>/SKILL.md`. They load on demand, so the view lists them and
 the merge leaves them out.
 
-On the cluster, each file is a PromptModule. Its `spec.file` is the file name and `spec.use` its
-use. The label `kubemoot.ai/layer` (`base`, `moot`, `crew`, `agent`) gives its layer, and
-`kubemoot.ai/agent` names the agent of an agent-layer module. CrewForge reads base-layer modules from the operator's Moot (`kubemoot`) only, so a module that
-claims the base layer elsewhere is not shown as one. A `spec.file` that holds a path separator or is
-`.` or `..` is refused and the module name is used instead. A PromptModule written before
-layers, with only `spec.content` and `spec.order`, is read as a crew-layer system file named
-after the module with `.md` added.
+On the cluster, each file is a PromptModule, and CrewForge gathers modules for each agent the way
+the operator does:
+
+- A module in the agent's `promptRefs` takes the layer its `kubemoot.ai/layer` label names, or the
+  crew layer without one. A crew-labelled module that no agent names is not merged, and the view does not list it.
+- Base modules come from the operator's Moot only, the one the `crewforge.operatorNamespace`
+  setting names (the setting Memory uses too). A module that claims the base layer elsewhere is not shown as one.
+- An unknown layer label is read as the crew layer, and the row says so.
+- A module with no `spec.file` is a legacy module. It is always a system file, its text is shown as
+  written (no frontmatter is read), and its key is `legacy/<module>.md`, so it never replaces a named file.
+- A module labelled `kubemoot.ai/answers: <kind>` with no `spec.file` provides `answers-<kind>.md`.
+- An agent in onboarding or RTFM mode (the `kubemoot.ai/onboarding-mode` or `kubemoot.ai/rtfm-mode`
+  annotation, or the `KUBEMOOT_ONBOARDING_MODE` or `KUBEMOOT_RTFM_MODE` environment variable, set to `true`) is
+  given Kubemoot's default module of that kind (`kubemoot-onboarding`, `kubemoot-rtfm`, from the operator's
+  Moot) as `answers-<kind>.md`, unless a module of its own answers the kind. A default yields to a module of
+  the same layer and file.
+- A `spec.file` with a path, `..`, a character outside letters, digits, `.`, `-` and `_`, or one of the
+  names the operator writes itself (`system.txt`, `layers.json`, `model-binding.json`) makes the operator leave the module out.
 
 ## The merge rules
 
 - A file with the same name as a file in a lower layer replaces it. A new name adds.
 - `system` files join into the system prompt by layer first (base, Moot, crew, agent, so the
-  more specific text comes later), then by `order`, then by file name, with a blank line
-  between them. A file that sets no `order` has 100.
+  more specific text comes later), then by `order`, then by module name, with a blank line
+  between them. A module that sets no `order` has 100.
 - `turn`, `tool` and `schema` files are looked up by name.
-- Two files with one name in one layer cannot both be read. The one whose path or module name
-  sorts last is used, and the preview says so.
+- Two modules of one layer that give one file are an error: the operator builds no prompt for the
+  agent, and the preview says so. Only a Kubemoot default yields, and of two defaults the lower module name stays.
+- A module the operator cannot read, or whose override fails the check below, is left out. The
+  Agent shows the condition `PromptOverrideRejected`, and the other modules still merge. The preview lists them under
+  "Left out by the operator", and the view marks the row.
 
 ## Frontmatter
 
-A file may start with a YAML block between two `---` lines:
+A named file may start with a YAML block between two `---` lines (the first line is exactly `---`):
 
 | Key | Meaning |
 | --- | --- |
 | `name`, `description` | What the file is, in the style of a Skill. |
-| `use` | `system`, `turn`, `tool` or `schema`. A file without it is `schema` when its name ends in `.schema.json` and `system` otherwise. |
+| `use` | `system`, `turn`, `tool` or `schema`. The use is `spec.use` when the module sets it, then the frontmatter's, then `system`. A chart's `*.schema.json` file is read as `schema`. |
 | `placeholders` | The `${...}` names the file uses. |
 | `schema` | The JSON Schema file that describes the answer format. |
 | `marker` | Strings the runtime matches in the text, which an override must keep. |
-| `order` | Where a `system` file joins within its layer; the default is 100. |
+
+The operator reads the frontmatter strictly and does not pass it to the agent. An unknown key, a value of the wrong type,
+YAML that does not parse, a fence that never closes, or a `use` outside the four makes it leave the module out.
+A byte order mark before the first `---` means the file has no frontmatter for the operator, and CrewForge warns.
+A file may hold several texts, each under a line `<!-- section: name -->`. The preview shows them as written.
+
+## The override check
+
+A module above the base layer that replaces a base file must keep what the runtime depends on:
+
+- the same `use`,
+- the same `placeholders` and `marker` lists (as sets),
+- placeholders that match the `${name}` values its text uses, both ways,
+- every declared marker present in its text,
+- for a schema, every field the base schema requires.
+
+CrewForge applies the same comparison and shows a failing module as left out. It needs the base file to compare against:
+for a workspace chart it reads the cluster's base layer when a cluster can be reached.
 
 ## The view
 
 Each crew lists its layers that hold files, then one row per agent, then its skills. A file row
-shows its `use`, and "overrides base" (or moot or crew) when it replaces a lower file. Hover for
-the file it replaces and its description.
+shows its `use`, and "overrides base" (or moot or crew) when it replaces a lower file, or "left out
+by the operator" with the reason in the tooltip.
 
 - Click a file of a workspace chart to open the real file in the editor. VS Code edits markdown
   as it always does.
 - Click a file of a crew on the cluster to open its content in a read-only document.
-- The base layer of the cluster is read too for a workspace chart, when a cluster can be
-  reached, so an override has the file it replaces to be compared with. Without a cluster, the
-  chart's own layers still show.
+- An agent-layer module with no `kubemoot.ai/agent` label that no agent names appears under "Agent layer, no agent".
+
+## What is read from a chart
+
+CrewForge opens only the files a layer or a skill uses, under `prompts/` and `.kubemoot/`. A file
+over 1 MB or a binary file is skipped, and the view says which.
 
 ## The effective prompt
 
@@ -72,33 +108,27 @@ markdown document with the merged result:
 
 - The system prompt, one section per file, in the order the operator joins them.
 - The files looked up by name, with their use.
+- The modules the operator leaves out, with why.
 - Above each section, a comment and a heading that name the file, its layer, and the chart path
-  or module it came from.
+  or module it came from. A Kubemoot default says so.
 
-The same rules compute the preview for a chart and for the cluster, from the files and
-PromptModules CrewForge can read. The operator merges the real prompt, so the preview shows what the documented
-rules give, not what a pod runs. To see what a pod runs, read the agent's policy ConfigMap
-through `kubectl kmoot prompt show`, once your Kubemoot version has it.
-
-## What is read from a chart
-
-CrewForge opens only the files a layer or a skill uses, under `prompts/` and `.kubemoot/`. A file
-over 1 MB or a binary file is skipped, and the view says which. An agent-layer module with no
-`kubemoot.ai/agent` label appears under "Agent layer, no agent", since no agent reads it.
+The operator merges the real prompt, so the preview shows what the same rules give from the files and
+PromptModules CrewForge can read, not what a pod runs. To see what a pod runs, read the agent's policy ConfigMap
+through `kubectl kmoot prompt show`.
 
 ## Warnings
 
 CrewForge marks these in the editor and the Problems panel as warnings, on the files of a
-workspace chart that has a prompt file open, and again when you save one. The operator's admission webhook is the authority and may refuse a change that
-CrewForge only warns about.
+workspace chart that has a prompt file open, and again when you save one. The operator is the authority.
 
-- An override whose `placeholders` or `marker` differ from the file it replaces.
-- A `use` that is not `system`, `turn`, `tool` or `schema`.
+- A module the operator would leave out, with its reason: an override whose `use`, `placeholders` or `marker`
+  differ from the base file's, whose text uses other placeholders than it declares, or lacks a declared marker, or that
+  drops a required schema field; and frontmatter that cannot be read.
+- A byte order mark before the frontmatter.
 - A `schema` that names a file none of the layers the file reads from holds. This check runs
   when the base layer is loaded, since most schemas live there.
-- Frontmatter that cannot be read (bad YAML, no closing `---`, or a block over 200 lines). The file is read as all body.
 
 ## Permissions
 
 The view reads PromptModule and Agent objects, and nothing else. It reads no ConfigMap and no Secret.
-An account that cannot list PromptModules across the cluster still sees the PromptModules of its own Moot, without the base layer.
+An account that cannot list PromptModules in the operator's Moot still sees the PromptModules of its own Moot, without the base layer.

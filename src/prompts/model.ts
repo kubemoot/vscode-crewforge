@@ -10,44 +10,54 @@ export const USES = ['system', 'turn', 'tool', 'schema'] as const;
 export const SYSTEM_USE = 'system';
 export const SCHEMA_USE = 'schema';
 
-/** The order a prompt gets when it sets none (the PromptModule CRD default). */
+/** The order a module gets when it sets none (the PromptModule CRD default). */
 export const DEFAULT_ORDER = 100;
 
 export const LAYER_LABEL = 'kubemoot.ai/layer';
 export const AGENT_LABEL = 'kubemoot.ai/agent';
+export const ANSWERS_LABEL = 'kubemoot.ai/answers';
 export const SCHEMA_SUFFIX = '.schema.json';
-/** The longest frontmatter block read, in lines; a longer one is not frontmatter. */
-export const MAX_FRONTMATTER_LINES = 200;
-const BOM = '\uFEFF';
+/** The key of a module with no spec.file: a system file that only joins the system prompt, and never replaces a named file. */
+export const LEGACY_PREFIX = 'legacy/';
+const OPEN = '---\n';
 const FENCE = '---';
+const FILE_NAME = /^[A-Za-z0-9][\w.-]{0,127}$/;
+const RESERVED = ['system.txt', 'layers.json', 'model-binding.json'];
+const TEXT_KEYS = ['name', 'description', 'use', 'schema'] as const;
+const LIST_KEYS = ['placeholders', 'marker'] as const;
+const KNOWN_KEYS: string[] = [...TEXT_KEYS, ...LIST_KEYS];
 
-/** What a file's frontmatter says. `invalid` holds why it could not be read, when it could not. */
+/** What a file's frontmatter says. */
 export interface Frontmatter {
   name?: string;
   description?: string;
   use?: string;
   schema?: string;
-  order?: number;
   placeholders: string[];
   marker: string[];
   /** The 0-based line each key sits on, for a warning to point at. */
   lines: Record<string, number>;
-  invalid?: string;
 }
 
 /** Where a prompt file is read from: a file of a chart, or a PromptModule of the cluster. */
 export type Source = { kind: 'file'; path: string } | { kind: 'module'; name: string; namespace: string };
 
+/** One prompt file as the operator would see it: the file a module provides, resolved. */
 export interface PromptFile {
-  /** The file name the layers match on, such as `ratify.md`. */
+  /** The key the layers match on: spec.file, or `legacy/<module>.md` for a module with none. */
   file: string;
   layer: Layer;
-  /** The agent an agent-layer file belongs to. */
+  /** The agent an agent-layer file belongs to, from its label. */
   agent?: string;
-  /** The use the file declares, or the one its name implies. */
+  /** The agents that read it; undefined when every agent does. */
+  scope?: string[];
+  /** The module's name, which breaks ties in the system join. */
+  module: string;
+  /** Kubemoot's own default module for an internal agent: it yields to a module of the same layer and file. */
+  isDefault: boolean;
   use: string;
   order: number;
-  /** The text without its frontmatter. */
+  /** The text the agent gets: frontmatter removed from a named file, the content as written for a legacy module. */
   body: string;
   /** The whole text, frontmatter included. */
   text: string;
@@ -55,66 +65,87 @@ export interface PromptFile {
   source: Source;
   /** Things a person should know about how the file was read, such as an unknown layer label. */
   notes: string[];
+  /** Why the operator leaves this module out of the merge; it takes no part in the result. */
+  error?: string;
 }
 
-const stringList = (value: unknown): string[] => {
-  if (typeof value === 'string') return value === '' ? [] : [value];
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
-};
+export const NO_META = (): Frontmatter => ({ placeholders: [], marker: [], lines: {} });
 
-const word = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+/** The use a file name implies for a chart file that declares none: a JSON Schema file is a schema. */
+export const impliedUse = (file: string): string | undefined => (file.endsWith(SCHEMA_SUFFIX) ? SCHEMA_USE : undefined);
 
-const NO_META = (): Frontmatter => ({ placeholders: [], marker: [], lines: {} });
-
-/** Where the frontmatter block ends: the index of the closing fence line, or -1 when the text has no complete block. */
-function closingFence(lines: string[]): number {
-  if (lines[0]?.trimEnd() !== FENCE) return -1;
-  return lines.findIndex((line, i) => i > 0 && line.trimEnd() === FENCE);
+/** Why a file name cannot be a prompt file, or undefined for a plain one. */
+export function fileNameProblem(name: string): string | undefined {
+  if (name.includes('/') || name.includes('..')) return `file ${JSON.stringify(name)} must be a plain file name, with no slash and no parent reference`;
+  if (!FILE_NAME.test(name)) return `file ${JSON.stringify(name)} may hold only letters, digits, '.', '-' and '_', and starts with a letter or digit`;
+  return RESERVED.includes(name) ? `file ${JSON.stringify(name)} is a key the operator writes itself` : undefined;
 }
 
-/** The line each top-level key of a frontmatter block sits on. */
-function keyLines(lines: string[], end: number): Record<string, number> {
+/** Why a word is not a use, or undefined when it is one (an empty word is system). */
+export const useProblem = (word: string | undefined): string | undefined => (!word || USES.some((u) => u === word) ? undefined : `use ${JSON.stringify(word)} is not one of ${USES.join(', ')}`);
+
+/** The text of a frontmatter block cut at the first line that is only the fence: what the operator's cutFence does. */
+function cutFence(text: string): { head: string; body: string } | undefined {
+  if (text.startsWith(OPEN)) return { head: '', body: text.slice(OPEN.length) };
+  if (text === FENCE) return { head: '', body: '' };
+  const at = text.indexOf(`\n${FENCE}\n`);
+  if (at >= 0) return { head: text.slice(0, at + 1), body: text.slice(at + FENCE.length + 2) };
+  return text.endsWith(`\n${FENCE}`) ? { head: text.slice(0, text.length - FENCE.length), body: '' } : undefined;
+}
+
+function keyLines(head: string): Record<string, number> {
   const found: Record<string, number> = {};
-  for (let i = 1; i < end; i++) {
-    const colon = lines[i].indexOf(':');
-    const key = colon > 0 && !/\s/.test(lines[i][0]) ? lines[i].slice(0, colon).trim() : '';
-    if (key && !(key in found)) found[key] = i;
-  }
+  head.split('\n').forEach((line, i) => {
+    const colon = line.indexOf(':');
+    const key = colon > 0 && !/\s/.test(line[0]) ? line.slice(0, colon).trim() : '';
+    if (key && !(key in found)) found[key] = i + 1;
+  });
   return found;
 }
 
-function fromParsed(parsed: unknown, lines: Record<string, number>): Frontmatter {
-  const map = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-  const order = typeof map.order === 'number' && Number.isFinite(map.order) ? map.order : undefined;
-  return { name: word(map.name), description: word(map.description), use: word(map.use), schema: word(map.schema), order, placeholders: stringList(map.placeholders), marker: stringList(map.marker), lines };
+const isText = (v: unknown): boolean => v === undefined || v === null || typeof v === 'string';
+const isTextList = (v: unknown): boolean => v === undefined || v === null || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+
+/** The first thing wrong with a parsed frontmatter map, in the words the operator uses, or undefined. */
+function mapProblem(map: Record<string, unknown>): string | undefined {
+  const unknown = Object.keys(map).find((k) => !KNOWN_KEYS.includes(k));
+  if (unknown) return `unknown field ${JSON.stringify(unknown)}`;
+  const badText = TEXT_KEYS.find((k) => !isText(map[k]));
+  if (badText) return `${badText} must be text`;
+  const badList = LIST_KEYS.find((k) => !isTextList(map[k]));
+  return badList ? `${badList} must be a list of text` : undefined;
 }
 
-/** Splits a file into its frontmatter and body. No frontmatter, or frontmatter that is not valid YAML, never throws: the file is read as all body, and `invalid` says why. */
-export function parseFrontmatter(raw: string): { meta: Frontmatter; body: string } {
-  const text = raw.startsWith(BOM) ? raw.slice(1) : raw;
-  const lines = text.split('\n');
-  const end = closingFence(lines);
-  if (end > MAX_FRONTMATTER_LINES) return { meta: { ...NO_META(), invalid: `the frontmatter is longer than ${MAX_FRONTMATTER_LINES} lines` }, body: text };
-  if (end < 0) {
-    const open = lines[0]?.trimEnd() === FENCE;
-    return { meta: { ...NO_META(), invalid: open ? 'the frontmatter has no closing ---' : undefined }, body: text };
-  }
-  const body = lines.slice(end + 1).join('\n').replace(/^\n/, '');
+function metaOf(parsed: unknown, lines: Record<string, number>): Frontmatter {
+  if (parsed === null || parsed === undefined) return { ...NO_META(), lines };
+  if (typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('frontmatter is not valid: it is not a map');
+  const map = parsed as Record<string, unknown>;
+  const problem = mapProblem(map);
+  if (problem) throw new Error(`frontmatter is not valid: ${problem}`);
+  const text = (key: string): string | undefined => (typeof map[key] === 'string' && map[key] !== '' ? (map[key] as string) : undefined);
+  const list = (key: string): string[] => (Array.isArray(map[key]) ? (map[key] as string[]) : []);
+  return { name: text('name'), description: text('description'), use: text('use'), schema: text('schema'), placeholders: list('placeholders'), marker: list('marker'), lines };
+}
+
+/**
+ * Splits a prompt file into its frontmatter and body the way the operator does. A file that does not open with `---` and a
+ * line break is all body. An opened fence that never closes, frontmatter that is not valid YAML or holds an unknown field,
+ * or a `use` that is not one of the four, throws: the operator leaves such a module out.
+ */
+export function parseFile(content: string): { meta: Frontmatter; body: string } {
+  if (!content.startsWith(OPEN)) return { meta: NO_META(), body: content };
+  const cut = cutFence(content.slice(OPEN.length));
+  if (!cut) throw new Error(`frontmatter opens with ${FENCE} and never closes`);
+  let parsed: unknown;
   try {
-    return { meta: fromParsed(load(lines.slice(1, end).join('\n'), { schema: CORE_SCHEMA }), keyLines(lines, end)), body };
+    parsed = cut.head.trim() === '' ? null : load(cut.head, { schema: CORE_SCHEMA });
   } catch (err) {
-    return { meta: { ...NO_META(), invalid: `the frontmatter is not valid YAML (${(err as Error).message.split('\n')[0]})` }, body };
+    throw new Error(`frontmatter is not valid: ${(err as Error).message.split('\n')[0]}`, { cause: err });
   }
-}
-
-/** The use a file name implies when its frontmatter declares none. */
-export const impliedUse = (file: string): string => (file.endsWith(SCHEMA_SUFFIX) ? SCHEMA_USE : SYSTEM_USE);
-
-/** Builds a prompt file; `declared` is a use that came from outside the frontmatter, such as a PromptModule's spec.use. */
-export function makeFile(init: { file: string; layer: Layer; agent?: string; text: string; source: Source; declaredUse?: string; declaredOrder?: number; notes?: string[] }): PromptFile {
-  const { meta, body } = parseFrontmatter(init.text);
-  const use = init.declaredUse ?? meta.use ?? impliedUse(init.file);
-  return { file: init.file, layer: init.layer, agent: init.agent, use, order: init.declaredOrder ?? meta.order ?? DEFAULT_ORDER, body, text: init.text, meta, source: init.source, notes: init.notes ?? [] };
+  const meta = metaOf(parsed, keyLines(cut.head));
+  const problem = useProblem(meta.use);
+  if (problem) throw new Error(problem);
+  return { meta, body: cut.body.startsWith('\n') ? cut.body.slice(1) : cut.body };
 }
 
 export const layerRank = (layer: Layer): number => LAYERS.indexOf(layer);
@@ -122,6 +153,6 @@ export const layerRank = (layer: Layer): number => LAYERS.indexOf(layer);
 /** A name for a file's source in messages: the chart path or the module. */
 export const sourceName = (f: PromptFile): string => (f.source.kind === 'file' ? f.source.path : `${f.source.namespace}/${f.source.name}`);
 
-/** Files in the order they are read: layer, then agent, then file name, then source, so a result never depends on the order a list came in. */
+/** Files in the order they are listed: layer, agent, file name, then source, so a result never depends on the order a list came in. */
 export const byLayerThenName = (a: PromptFile, b: PromptFile): number =>
   layerRank(a.layer) - layerRank(b.layer) || byCodeUnits(a.agent ?? '', b.agent ?? '') || byCodeUnits(a.file, b.file) || byCodeUnits(sourceName(a), sourceName(b));

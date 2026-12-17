@@ -1,40 +1,65 @@
 import { byCodeUnits } from '../text';
-import { byLayerThenName, layerRank, sourceName, SYSTEM_USE, type PromptFile } from './model';
+import { layerRank, SYSTEM_USE, type PromptFile } from './model';
 
-/** The files an agent reads: the lower layers' files, and its own agent-layer files. */
-export const filesFor = (files: PromptFile[], agent: string): PromptFile[] => files.filter((f) => f.layer !== 'agent' || f.agent === agent);
+/** The files an agent reads: those with no scope, and those scoped to it. */
+export const filesFor = (files: PromptFile[], agent: string): PromptFile[] => files.filter((f) => !f.scope || f.scope.includes(agent));
 
-/** The file `f` replaces: the highest lower layer's file of the same name that applies to the same agent. */
+/** The file `f` replaces: the highest lower layer's file of the same name that the same agents read, and that the operator keeps. */
 export function replacedBy(files: PromptFile[], f: PromptFile): PromptFile | undefined {
-  const lower = files.filter((o) => o.file === f.file && layerRank(o.layer) < layerRank(f.layer) && (o.layer !== 'agent' || o.agent === f.agent));
-  return lower.toSorted(byLayerThenName).at(-1);
+  const sharing = (o: PromptFile): boolean => !o.scope || !f.scope || o.scope.some((a) => f.scope?.includes(a));
+  const lower = files.filter((o) => !o.error && o.file === f.file && layerRank(o.layer) < layerRank(f.layer) && sharing(o));
+  return lower.toSorted((a, b) => layerRank(a.layer) - layerRank(b.layer)).at(-1);
 }
 
 /** What an agent reads once the layers are merged. */
 export interface Effective {
   agent: string;
-  /** The system files in the order they join: layer (base first), then `order`, then file name. */
+  /** The system files in the order they join: layer (base first), then `order`, then module name, then file name. */
   system: PromptFile[];
   /** The turn, tool and schema files, found by name, sorted by name. */
   lookups: PromptFile[];
-  /** Problems with the input, such as two files of one name in one layer. */
-  notes: string[];
+  /** The modules the operator leaves out, with why. */
+  rejected: PromptFile[];
+  /** Conflicts the operator reports as an error, such as two modules of one layer giving one file. */
+  conflicts: string[];
 }
 
 /**
- * Merges the layers for one agent. Layers go base, moot, crew, agent; a file of the same name replaces the one below it, a new
- * name adds. Two files of one name in one layer cannot both be read: the one whose module or path sorts last wins, and a note says so.
+ * Whether `f` takes the place of `prev`, which was chosen first for the same file name: a higher layer wins; in one layer a
+ * Default yields to a module that is not one, of two Defaults the lower module name stays, and two plain modules conflict.
+ */
+function takesPlace(prev: PromptFile, f: PromptFile): boolean | string {
+  if (f.layer !== prev.layer) return layerRank(f.layer) > layerRank(prev.layer);
+  if (prev.isDefault && f.isDefault) return f.module < prev.module;
+  if (prev.isDefault) return true;
+  if (f.isDefault) return false;
+  return `modules ${prev.module} and ${f.module} both give file ${f.file} in the ${f.layer} layer`;
+}
+
+const lessSystem = (a: PromptFile, b: PromptFile): number =>
+  layerRank(a.layer) - layerRank(b.layer) || a.order - b.order || byCodeUnits(a.module, b.module) || byCodeUnits(a.file, b.file);
+
+/**
+ * Merges the layers for one agent the way the operator does. The same file name in a higher layer replaces a lower one; a new
+ * name adds. Modules with an error are left out and listed. Two plain modules of one layer that give one file are a conflict
+ * (an error in the operator): the first stays here, and the conflict is listed.
  */
 export function effectiveFor(files: PromptFile[], agent: string): Effective {
-  const byName = new Map<string, PromptFile>();
-  const notes: string[] = [];
-  for (const f of filesFor(files, agent).sort(byLayerThenName)) {
-    const earlier = byName.get(f.file);
-    if (earlier?.layer === f.layer) notes.push(`${f.file} is in the ${f.layer} layer twice (${sourceName(earlier)} and ${sourceName(f)}); ${sourceName(f)} is used.`);
-    byName.set(f.file, f);
+  const mine = filesFor(files, agent);
+  const chosen = new Map<string, PromptFile>();
+  const conflicts: string[] = [];
+  for (const f of mine.filter((m) => !m.error)) {
+    const prev = chosen.get(f.file);
+    const take = prev ? takesPlace(prev, f) : true;
+    if (typeof take === 'string') conflicts.push(take);
+    else if (take) chosen.set(f.file, f);
   }
-  const winners = [...byName.values()];
-  const system = winners.filter((f) => f.use === SYSTEM_USE).sort((a, b) => layerRank(a.layer) - layerRank(b.layer) || a.order - b.order || byCodeUnits(a.file, b.file));
-  const lookups = winners.filter((f) => f.use !== SYSTEM_USE).sort((a, b) => byCodeUnits(a.file, b.file));
-  return { agent, system, lookups, notes };
+  const winners = [...chosen.values()];
+  return {
+    agent,
+    system: winners.filter((f) => f.use === SYSTEM_USE).toSorted(lessSystem),
+    lookups: winners.filter((f) => f.use !== SYSTEM_USE).toSorted((a, b) => byCodeUnits(a.file, b.file)),
+    rejected: mine.filter((m) => m.error),
+    conflicts,
+  };
 }

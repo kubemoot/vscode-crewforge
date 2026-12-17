@@ -32,14 +32,19 @@ const EFFECTIVE_LABEL = 'Effective prompt';
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+function fileIcon(f: PromptFile, replaces: boolean): string {
+  if (f.error) return 'error';
+  return replaces ? 'replace-all' : 'markdown';
+}
+
 /** One file as a row: its name, what it is for, and which lower file it replaces. */
 export function fileItem(f: PromptFile, all: PromptFile[], scope: string): PromptItem {
   const replaced = replacedBy(all, f);
   const overrides = replaced ? ` - overrides ${replaced.layer}` : '';
-  const tip = [`${f.file}: ${f.layer} layer, use ${f.use}.`, f.meta.description, replaced ? `It replaces ${replaced.file} of the ${replaced.layer} layer (${sourceName(replaced)}).` : undefined, f.meta.invalid ? `Frontmatter ignored: ${f.meta.invalid}.` : undefined, ...f.notes]
+  const tip = [`${f.file}: ${f.layer} layer, use ${f.use}.`, f.meta.description, replaced ? `It replaces ${replaced.file} of the ${replaced.layer} layer (${sourceName(replaced)}).` : undefined, f.error ? `The operator leaves this module out: ${f.error}.` : undefined, ...f.notes]
     .filter(Boolean)
     .join('\n');
-  return { id: `${scope}/${f.layer}/${f.agent ?? ''}/${f.file}/${sourceName(f)}`, label: f.file, description: `${f.use}${overrides}`, tooltip: tip, icon: replaced ? 'replace-all' : 'markdown', open: { kind: 'file', file: f } };
+  return { id: `${scope}/${f.layer}/${f.agent ?? ''}/${f.file}/${sourceName(f)}`, label: f.file, description: f.error ? 'left out by the operator' : `${f.use}${overrides}`, tooltip: tip, icon: fileIcon(f, replaced !== undefined), open: { kind: 'file', file: f } };
 }
 
 function layerGroup(layer: Layer, files: PromptFile[], all: PromptFile[], scope: string): PromptItem[] {
@@ -51,7 +56,7 @@ function layerGroup(layer: Layer, files: PromptFile[], all: PromptFile[], scope:
 }
 
 function agentGroup(agent: string, all: PromptFile[], scope: string): PromptItem {
-  const own = all.filter((f) => f.layer === 'agent' && f.agent === agent).sort(byLayerThenName);
+  const own = all.filter((f) => f.layer === 'agent' && (f.agent === agent || f.scope?.includes(agent))).sort(byLayerThenName);
   const id = `${scope}/agent/${agent}`;
   const effective: PromptItem = { id: `${id}/effective`, label: EFFECTIVE_LABEL, description: 'merged, read-only', tooltip: `The merged prompt ${agent} reads, with the file and layer of each part.`, icon: 'eye', open: { kind: 'effective', agent }, agent };
   return { id, label: agent, description: own.length ? `agent layer, ${plural(own.length, 'file')}` : 'no agent-layer files', tooltip: `Agent ${agent}`, icon: LAYER_ICON.agent, agent, children: [effective, ...own.map((f) => fileItem(f, all, scope))] };
@@ -59,7 +64,7 @@ function agentGroup(agent: string, all: PromptFile[], scope: string): PromptItem
 
 /** Agent-layer files that name no agent: kept visible, with their note, since no agent reads them. */
 function unassigned(all: PromptFile[], scope: string): PromptItem[] {
-  const orphans = all.filter((f) => f.layer === 'agent' && !f.agent).sort(byLayerThenName);
+  const orphans = all.filter((f) => f.layer === 'agent' && !f.agent && !f.scope).sort(byLayerThenName);
   if (orphans.length === 0) return [];
   const title = 'Agent layer, no agent';
   return [{ id: `${scope}/agent-none`, label: title, description: plural(orphans.length, 'file'), tooltip: 'Agent-layer files with no agent label: no agent reads them.', icon: LAYER_ICON.agent, children: orphans.map((f) => fileItem(f, all, scope)) }];

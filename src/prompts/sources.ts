@@ -1,9 +1,10 @@
-import type { Manifest } from '../source/manifests';
-import { CREW_LABEL } from '../crew/related';
+
+import { objectOf, specOf, strings, text } from '../crew/values';
 import { DEFAULT_OPERATOR_NAMESPACE } from '../memory/operatorTarget';
+import type { Manifest } from '../source/manifests';
 import { byCodeUnits } from '../text';
-import { specOf, strings, text } from '../crew/values';
-import { AGENT_LABEL, LAYER_LABEL, LAYERS, makeFile, type Layer, type PromptFile } from './model';
+import { AGENT_LABEL, ANSWERS_LABEL, DEFAULT_ORDER, impliedUse, LAYER_LABEL, LAYERS, parseFile, type Layer, type PromptFile } from './model';
+import { markRejections, resolveModule, type Module } from './resolve';
 
 const PROMPTS = 'prompts';
 const MARKDOWN = '.md';
@@ -14,7 +15,7 @@ const BASE_DIRS = [`${PROMPTS}/kubemoot/`, '.kubemoot/', `${PROMPTS}/.kubemoot/`
 const CREW_DIR = `${PROMPTS}/crew/`;
 const AGENTS_DIR = `${PROMPTS}/agents/`;
 const SKILLS_DIR = `${PROMPTS}/skills/`;
-/** The layer a PromptModule without the layer label is in: the modules written before layers. */
+/** The layer a PromptModule without the layer label is in, as the operator reads it: the modules written before layers. */
 export const DEFAULT_LAYER: Layer = 'crew';
 
 /** One file a chart holds under its prompts folder: its path inside the chart (with `/`), where it is on disk, and its text. */
@@ -53,13 +54,16 @@ function flatFile(rest: string, layer: Layer): Place | undefined {
   return rest !== '' && !rest.includes('/') && isPromptFile(rest) ? { layer, file: rest } : undefined;
 }
 
-/** The prompt files of a chart by layer, and its skills (loaded on demand, so they are listed and never merged). */
+/**
+ * The prompt files of a chart by layer, and its skills (loaded on demand, so they are listed and never merged). A chart file
+ * is read as the module Helm renders from it: a named file, its use from the frontmatter, or a schema for a `.schema.json`.
+ */
 export function localPrompts(files: ChartFile[]): { files: PromptFile[]; skills: LocalSkill[] } {
   const prompts: PromptFile[] = [];
   const skills: LocalSkill[] = [];
   for (const f of files) {
     const place = placeOf(f.rel);
-    if (place) prompts.push(makeFile({ ...place, text: f.text, source: { kind: 'file', path: f.path } }));
+    if (place) prompts.push(resolveModule({ name: f.rel, file: place.file, use: impliedUse(place.file), layer: place.layer, agent: place.agent, scope: place.agent ? [place.agent] : undefined, content: f.text, source: { kind: 'file', path: f.path } }));
     else if (f.rel.startsWith(SKILLS_DIR) && f.rel.endsWith(`/${SKILL_FILE}`)) skills.push(skillOf(f));
   }
   return { files: prompts, skills };
@@ -67,11 +71,15 @@ export function localPrompts(files: ChartFile[]): { files: PromptFile[]; skills:
 
 function skillOf(f: ChartFile): LocalSkill {
   const parts = f.rel.split('/');
-  const made = makeFile({ file: SKILL_FILE, layer: 'agent', text: f.text, source: { kind: 'file', path: f.path } });
-  return { name: made.meta.name ?? parts[parts.length - 2], path: f.path, description: made.meta.description };
+  try {
+    const { meta } = parseFile(f.text);
+    return { name: meta.name ?? parts[parts.length - 2], path: f.path, description: meta.description };
+  } catch {
+    return { name: parts[parts.length - 2], path: f.path };
+  }
 }
 
-/** The layer a PromptModule's label names; an unknown label is read as the crew layer and said. */
+/** The layer a PromptModule's label names; an unknown label is read as the crew layer, as the operator does, and said. */
 export function layerOf(module: Manifest): { layer: Layer; note?: string } {
   const label = module.metadata.labels?.[LAYER_LABEL];
   if (label === undefined) return { layer: DEFAULT_LAYER };
@@ -79,60 +87,99 @@ export function layerOf(module: Manifest): { layer: Layer; note?: string } {
   return known ? { layer: known } : { layer: DEFAULT_LAYER, note: `The label ${LAYER_LABEL}=${label} is not one of ${LAYERS.join(', ')}; read as the ${DEFAULT_LAYER} layer.` };
 }
 
-/** A file name with no path in it: no separator, and not `.` or `..`. */
-const isPlainName = (name: string): boolean => !/[\\/]/.test(name) && name !== '.' && name !== '..';
-
-/** The file name of a module: its spec.file when that is a plain name, else the module's name with `.md`; a refused name is said. */
-function fileNameOf(module: Manifest, given: string | undefined): { file: string; note?: string } {
-  if (given === undefined) return { file: `${module.metadata.name}${MARKDOWN}` };
-  if (isPlainName(given)) return { file: given };
-  return { file: `${module.metadata.name}${MARKDOWN}`, note: `spec.file ${JSON.stringify(given)} is not a plain file name; the module name is used instead.` };
+interface InternalKind {
+  name: string;
+  module: string;
+  envName: string;
+  annotation: string;
 }
 
-/** One PromptModule as a prompt file. An old module (only spec.content and spec.order) is a crew-layer system file named after the module. */
-export function moduleFile(module: Manifest): PromptFile {
-  const spec = specOf(module);
-  const { layer, note } = layerOf(module);
-  const agent = layer === 'agent' ? text(module.metadata.labels?.[AGENT_LABEL]) : undefined;
-  const name = fileNameOf(module, text(spec.file));
-  const orphan = layer === 'agent' && !agent ? `An agent-layer module without the ${AGENT_LABEL} label belongs to no agent.` : undefined;
-  return makeFile({
-    file: name.file,
+/** Kubemoot's own agents: an agent in one of these modes is given the kind's default module unless a module of its own answers the kind. */
+const INTERNAL_KINDS: InternalKind[] = [
+  { name: 'onboarding', module: 'kubemoot-onboarding', envName: 'KUBEMOOT_ONBOARDING_MODE', annotation: 'kubemoot.ai/onboarding-mode' },
+  { name: 'rtfm', module: 'kubemoot-rtfm', envName: 'KUBEMOOT_RTFM_MODE', annotation: 'kubemoot.ai/rtfm-mode' },
+];
+
+const isTrue = (value: unknown): boolean => typeof value === 'string' && value.toLowerCase() === 'true';
+
+/** The kinds of internal agent an Agent is, from its mode annotation or environment variable. */
+export function internalKinds(agent: Manifest): InternalKind[] {
+  const env = objectOf(specOf(agent).deployment).env;
+  const vars = Array.isArray(env) ? (env as { name?: unknown; value?: unknown }[]) : [];
+  return INTERNAL_KINDS.filter((k) => isTrue(agent.metadata.annotations?.[k.annotation]) || vars.some((e) => e?.name === k.envName && isTrue(e.value)));
+}
+
+/** The file a module provides: spec.file, else `answers-<kind>.md` for a module that answers an internal kind or is a default one. */
+function fileOf(m: Manifest, operatorNamespace: string): string | undefined {
+  const given = text(specOf(m).file);
+  if (given) return given;
+  const answers = m.metadata.labels?.[ANSWERS_LABEL];
+  const kind = answers ?? INTERNAL_KINDS.find((k) => m.metadata.namespace === operatorNamespace && m.metadata.name === k.module)?.name;
+  return kind ? `answers-${kind}.md` : undefined;
+}
+
+/** One PromptModule as the merge sees it, scoped to the agents that read it. */
+export function moduleOf(m: Manifest, operatorNamespace: string, isDefault = false, scope?: string[]): Module {
+  const spec = specOf(m);
+  const { layer, note } = layerOf(m);
+  return {
+    name: m.metadata.name,
+    file: fileOf(m, operatorNamespace),
+    use: text(spec.use),
+    order: typeof spec.order === 'number' ? spec.order : DEFAULT_ORDER,
     layer,
-    agent,
-    text: typeof spec.content === 'string' ? spec.content : '',
-    declaredUse: text(spec.use),
-    declaredOrder: typeof spec.order === 'number' ? spec.order : undefined,
-    source: { kind: 'module', name: module.metadata.name, namespace: module.metadata.namespace ?? '' },
-    notes: [note, name.note, orphan].filter((n): n is string => n !== undefined),
-  });
+    agent: layer === 'agent' ? text(m.metadata.labels?.[AGENT_LABEL]) : undefined,
+    scope,
+    isDefault,
+    content: typeof spec.content === 'string' ? spec.content : '',
+    source: { kind: 'module', name: m.metadata.name, namespace: m.metadata.namespace ?? '' },
+    notes: note ? [note] : [],
+  };
 }
 
-/** What a crew on the cluster holds, from the PromptModules and Agents read. `modules` may hold every module of the namespace and of the operator. */
+/** What a crew on the cluster holds, from the PromptModules and Agents read. */
 export interface ClusterCrew {
   files: PromptFile[];
   agents: string[];
 }
 
-/**
- * The prompt files a crew's agents compose: base-layer modules of the operator's namespace (the `operatorNamespace` setting) only, and, in the crew's
- * namespace, moot-layer modules, crew-layer modules the crew's agents name or that carry the crew's label, and agent-layer
- * modules of the crew's agents (one with no agent label is kept, with its note, when the crew names it or carries the label). A module with a layer label we do not know is read as the crew layer.
- */
-export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): ClusterCrew {
-  const agentNames = agents.map((a) => a.metadata.name).toSorted(byCodeUnits);
-  const named = new Set(agents.flatMap((a) => strings(specOf(a).promptRefs)));
-  const files = modules.filter((m) => belongs(m, crew, agentNames, named, operatorNamespace)).map(moduleFile);
-  return { files, agents: agentNames };
+const keyOf = (m: Manifest): string => `${m.metadata.namespace ?? ''}/${m.metadata.name}`;
+
+/** The modules one agent is given, in the order the operator gathers them: its promptRefs, the defaults of its internal kinds, then base, Moot and agent modules. */
+function gatherFor(agent: Manifest, modules: Manifest[], operatorNamespace: string, crewNamespace: string): { module: Manifest; isDefault: boolean }[] {
+  const inNamespace = (ns: string) => modules.filter((m) => (m.metadata.namespace ?? '') === ns);
+  const own = strings(specOf(agent).promptRefs).flatMap((ref) => inNamespace(crewNamespace).filter((m) => m.metadata.name === ref).slice(0, 1));
+  const defaults = internalKinds(agent)
+    .filter((k) => !own.some((m) => m.metadata.labels?.[ANSWERS_LABEL] === k.name))
+    .flatMap((k) => inNamespace(operatorNamespace).filter((m) => m.metadata.name === k.module).slice(0, 1));
+  const labelled = (ns: string, layer: Layer, agentName?: string) => inNamespace(ns).filter((m) => m.metadata.labels?.[LAYER_LABEL] === layer && (agentName === undefined || m.metadata.labels?.[AGENT_LABEL] === agentName));
+  const all = [
+    ...own.map((module) => ({ module, isDefault: false })),
+    ...defaults.map((module) => ({ module, isDefault: true })),
+    ...[...labelled(operatorNamespace, 'base'), ...labelled(crewNamespace, 'moot'), ...labelled(crewNamespace, 'agent', agent.metadata.name)].map((module) => ({ module, isDefault: false })),
+  ];
+  const seen = new Set<string>();
+  return all.filter((g) => !seen.has(keyOf(g.module)) && seen.add(keyOf(g.module)));
 }
 
-function belongs(m: Manifest, crew: { name: string; namespace: string }, agents: string[], named: Set<string>, operatorNamespace: string): boolean {
-  const { layer } = layerOf(m);
-  if (layer === 'base') return m.metadata.namespace === operatorNamespace;
-  if (m.metadata.namespace !== crew.namespace) return false;
-  if (layer === 'moot') return true;
-  const owned = named.has(m.metadata.name) || m.metadata.labels?.[CREW_LABEL] === crew.name;
-  if (layer !== 'agent') return owned;
-  const agent = text(m.metadata.labels?.[AGENT_LABEL]);
-  return agent === undefined ? owned : agents.includes(agent);
+/**
+ * The prompt files a crew's agents are given, gathered as the operator gathers them for each agent: the crew layer is the
+ * agent's promptRefs only (a ref with a layer label takes that layer), the base layer is the operator namespace's, the Moot
+ * and agent layers are the crew namespace's. A module that several agents read has no scope or the list of its readers.
+ * Modules the operator would leave out carry the reason.
+ */
+export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): ClusterCrew {
+  const names = agents.map((a) => a.metadata.name).toSorted(byCodeUnits);
+  const readers = new Map<string, { module: Manifest; isDefault: boolean; agents: string[] }>();
+  for (const agent of agents) {
+    for (const g of gatherFor(agent, modules, operatorNamespace, crew.namespace)) {
+      const key = `${keyOf(g.module)}|${g.isDefault}`;
+      const known = readers.get(key) ?? { ...g, agents: [] };
+      known.agents.push(agent.metadata.name);
+      readers.set(key, known);
+    }
+  }
+  const files = [...readers.values()].map((r) => resolveModule(moduleOf(r.module, operatorNamespace, r.isDefault, r.agents.length === names.length ? undefined : r.agents.toSorted(byCodeUnits))));
+  return { files: markRejections(files), agents: names };
 }
+
