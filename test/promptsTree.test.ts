@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { makeFile, type Layer, type PromptFile } from '../src/prompts/model';
+import type { Layer, PromptFile } from '../src/prompts/model';
+import { resolveModule } from '../src/prompts/resolve';
 import { crewItems, effectiveOf, fileItem, type PromptItem } from '../src/prompts/tree';
 
-const mk = (file: string, layer: Layer, text = 'x', agent?: string): PromptFile => makeFile({ file, layer, agent, text, source: { kind: 'file', path: `/chart/${layer}/${file}` } });
+const mk = (file: string, layer: Layer, text = 'x', agent?: string): PromptFile => resolveModule({ name: `${layer}/${file}`, file, layer, agent, scope: agent ? [agent] : undefined, content: text, source: { kind: 'file', path: `/chart/${layer}/${file}` } });
 const SCOPE = 'source:/chart';
 const names = (items: PromptItem[]): string[] => items.map((i) => i.label);
 
@@ -24,10 +25,16 @@ describe('crewItems', () => {
   });
 
   it('keeps agent-layer files with no agent visible, with their note', () => {
-    const orphan = makeFile({ file: 'AGENT.md', layer: 'agent', text: '', source: { kind: 'module', name: 'o', namespace: 'n' }, notes: ['belongs to no agent'] });
+    const orphan = { ...resolveModule({ name: 'o', file: 'AGENT.md', layer: 'agent', content: '', source: { kind: 'module', name: 'o', namespace: 'n' } }), notes: ['belongs to no agent'] };
     const items = crewItems({ files: [orphan], agents: [], skills: [] }, SCOPE);
     expect(names(items)).toEqual(['Agent layer, no agent']);
     expect(items[0].children?.[0].tooltip).toContain('belongs to no agent');
+  });
+
+  it('lists a referenced agent-layer file under each agent that reads it', () => {
+    const shared = resolveModule({ name: 'x', file: 'x.md', layer: 'agent', scope: ['dev', 'qa'], content: '', source: { kind: 'module', name: 'x', namespace: 'n' } });
+    const items = crewItems({ files: [shared], agents: ['dev', 'qa', 'ops'], skills: [] }, SCOPE);
+    expect(items.map((i) => [i.label, names(i.children ?? [])])).toEqual([['dev', ['Effective prompt', 'x.md']], ['ops', ['Effective prompt']], ['qa', ['Effective prompt', 'x.md']]]);
   });
 
   it('adds an agent known only from an agent-layer file', () => {
@@ -54,9 +61,10 @@ describe('fileItem', () => {
   });
 
   it('puts notes and unreadable frontmatter in the tooltip', () => {
-    const bad = makeFile({ file: 'a.md', layer: 'crew', text: '---\nx: [\n---\n', source: { kind: 'module', name: 'm', namespace: 'n' }, notes: ['A note.'] });
+    const bad = { ...resolveModule({ name: 'm', file: 'a.md', layer: 'crew', content: '---\nx: [\n---\n', source: { kind: 'module', name: 'm', namespace: 'n' } }), notes: ['A note.'] };
     const tip = fileItem(bad, [bad], SCOPE).tooltip;
-    expect(tip).toContain('Frontmatter ignored');
+    expect(tip).toContain('leaves this module out');
+    expect(fileItem(bad, [bad], SCOPE)).toMatchObject({ description: 'left out by the operator', icon: 'error' });
     expect(tip).toContain('A note.');
   });
 });

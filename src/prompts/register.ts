@@ -8,6 +8,7 @@ import type { SourceEntry } from '../source/service';
 import type { LiveDocuments } from '../views/liveDocuments';
 import { errorText } from '../views/errors';
 import { checkFiles } from './checks';
+import { markRejections } from './resolve';
 import { SCHEMA_SUFFIX, type PromptFile } from './model';
 import { previewOf } from './preview';
 import { readBase, readCluster, readLocal } from './read';
@@ -144,7 +145,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   private async readSource(entry: SourceEntry): Promise<CrewPrompts & { problem?: string }> {
     const local = await readLocal(entry.source.root, agentsOf(entry));
     const base = await this.baseLayer();
-    return { ...local, files: [...base, ...local.files] };
+    return { ...local, files: markRejections([...base, ...local.files]) };
   }
 
   /** The cluster's base layer, read once for all the charts until the next refresh; empty when it cannot be read. */

@@ -79,13 +79,13 @@ describe('reading the cluster', () => {
   const team = JSON.stringify({ items: [mod('c', 'team', { 'kubemoot.ai/crew': 'c' }), mod('o', 'other', { 'kubemoot.ai/crew': 'c' })] });
   const all = sys;
   const lists = { '/namespaces/team/promptmodules': team, '/namespaces/kubemoot/promptmodules': sys };
-  const agents = JSON.stringify({ items: [{ metadata: { name: 'dev', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: {} }, { metadata: { name: 'not-mine', namespace: 'team', labels: { 'kubemoot.ai/crew': 'z' } } }] });
+  const agents = JSON.stringify({ items: [{ metadata: { name: 'dev', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: { promptRefs: ['c'] } }, { metadata: { name: 'not-mine', namespace: 'team', labels: { 'kubemoot.ai/crew': 'z' } } }] });
 
   it('reads PromptModules and Agents only, and never a ConfigMap or a Secret', async () => {
     const calls: string[] = [];
     const out = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents }, calls), { name: 'c', namespace: 'team' });
     expect(out.agents).toEqual(['dev']);
-    expect(out.files.map((f) => f.file).sort()).toEqual(['c.md', 'ratify.md']);
+    expect(out.files.map((f) => f.file).sort()).toEqual(['legacy/c.md', 'ratify.md']);
     expect(out.problem).toBeUndefined();
     expect(calls.every((c) => c.startsWith('GET ') && /promptmodules|agents|v1alpha1$/.test(c))).toBe(true);
     expect(calls.join()).not.toMatch(/configmap|secret/i);
@@ -95,14 +95,14 @@ describe('reading the cluster', () => {
     const routes = { '/v1alpha1': KINDS, '/namespaces/team/promptmodules': team, '/namespaces/kubemoot/promptmodules': new Error('forbidden'), '/agents': agents };
     const out = await readCluster(transport(routes), { name: 'c', namespace: 'team' });
     expect(out.problem).toMatch(/base layer could not be read from kubemoot/);
-    expect(out.files.map((f) => f.file)).toEqual(['c.md']);
+    expect(out.files.map((f) => f.file)).toEqual(['legacy/c.md']);
   });
 
   it('reads the base layer from the operator namespace the setting names', async () => {
     const custom = JSON.stringify({ items: [mod('b', 'ops', { 'kubemoot.ai/layer': 'base' }, { file: 'ratify.md' })] });
     const routes = { '/v1alpha1': KINDS, '/namespaces/team/promptmodules': team, '/namespaces/ops/promptmodules': custom, '/agents': agents };
     const out = await readCluster(transport(routes), { name: 'c', namespace: 'team' }, 'ops');
-    expect(out.files.map((f) => f.file).sort()).toEqual(['c.md', 'ratify.md']);
+    expect(out.files.map((f) => f.file).sort()).toEqual(['legacy/c.md', 'ratify.md']);
     expect((await readBase(transport(routes), 'ops')).map((f) => f.file)).toEqual(['ratify.md']);
     expect(await readBase(transport({ '/v1alpha1': KINDS, '/namespaces/kubemoot/promptmodules': '{}' }))).toEqual([]);
   });

@@ -7,7 +7,8 @@ import { discoverKinds, listKind, type KubemootKind } from '../source/live';
 import type { Manifest } from '../source/manifests';
 import { errorText } from '../views/errors';
 import type { PromptFile } from './model';
-import { clusterPrompts, layerOf, localPrompts, moduleFile, placeOf, type ChartFile, type ClusterCrew, type LocalSkill } from './sources';
+import { resolveModule } from './resolve';
+import { clusterPrompts, layerOf, localPrompts, moduleOf, placeOf, type ChartFile, type ClusterCrew, type LocalSkill } from './sources';
 
 const PROMPT_KIND = 'PromptModule';
 const AGENT_KIND = 'Agent';
@@ -75,7 +76,7 @@ const promptKind = async (client: KubeTransport): Promise<KubemootKind | undefin
 export async function readBase(client: KubeTransport, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): Promise<PromptFile[]> {
   const kind = await promptKind(client);
   if (!kind) return [];
-  return (await listKind(client, kind, operatorNamespace)).filter((m) => layerOf(m).layer === 'base').map(moduleFile);
+  return (await listKind(client, kind, operatorNamespace)).filter((m) => layerOf(m).layer === 'base').map((m) => resolveModule(moduleOf(m, operatorNamespace)));
 }
 
 /** Reads a live crew's prompts: PromptModule and Agent objects only, never a ConfigMap or a Secret. */

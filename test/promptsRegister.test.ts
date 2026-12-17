@@ -64,7 +64,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 describe('the Prompt Layers view', () => {
   it('lists workspace charts and cluster crews, then their layers and files', async () => {
     write('prompts/crew/CREW.md', 'Crew text');
-    write('prompts/agents/dev/ratify.md', '---\nuse: turn\nplaceholders: [task, extra]\n---\nDev ratify');
+    write('prompts/agents/dev/ratify.md', '---\nuse: turn\nplaceholders: [task]\n---\nDev ratify ${task}');
     const { layers } = make();
     const roots = await kids(layers);
     expect(roots.map((r) => layers.getTreeItem(r).description)).toEqual(['workspace chart', 'Moot team']);
@@ -96,7 +96,7 @@ describe('the Prompt Layers view', () => {
     const skills = (await kids(layers, roots[0])).find((n) => labelOf(layers, n) === 'Skills') as PromptNode;
     await layers.open((await kids(layers, skills))[0]);
     expect(recorded.executed.at(-1)?.args[0]).toMatchObject({ fsPath: path.join(dir, 'prompts/skills/review/SKILL.md') });
-    connection = { ...fakeConnection(), client: { request: async (_m: string, p: string) => (p.endsWith('/v1alpha1') ? KINDS : p.endsWith('/agents') ? agentList : JSON.stringify({ items: [{ metadata: { name: 's', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: { file: 'x.schema.json', content: '{}' } }] })) } } as never;
+    connection = { ...fakeConnection(), client: { request: async (_m: string, p: string) => (p.endsWith('/v1alpha1') ? KINDS : p.endsWith('/agents') ? agentList : JSON.stringify({ items: [{ metadata: { name: 'tone', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: { file: 'x.schema.json', content: '{}' } }] })) } } as never;
     const clusterCrew = (await kids(layers))[1];
     const group = (await kids(layers, clusterCrew))[0];
     await layers.open((await kids(layers, group))[0]);
@@ -152,17 +152,17 @@ describe('the Prompt Layers view', () => {
 
 describe('warnings in the editor', () => {
   it('warns on an override that changes placeholders, and clears the warning when it is fixed', async () => {
-    write('prompts/agents/dev/ratify.md', '---\nuse: turn\nplaceholders: [task, extra]\n---\nDev ratify');
+    write('prompts/agents/dev/ratify.md', '---\nuse: turn\nplaceholders: [task, extra]\n---\nDev ratify ${task} ${extra}');
     write('prompts/crew/bad.md', '---\nuse: banana\n---\n');
     openPromptFile('prompts/crew/bad.md');
     const { layers } = make();
     await layers.check();
     const collection = recorded.diagnostics.find((d) => d.name === 'crewforge-prompts');
     const messages = [...(collection?.entries.values() ?? [])].flat().map((d) => d.message);
-    expect(messages.some((m) => /placeholders differ/.test(m))).toBe(true);
+    expect(messages.some((m) => /placeholders of the base file/.test(m))).toBe(true);
     expect(messages.some((m) => /banana/.test(m))).toBe(true);
     expect([...(collection?.entries.values() ?? [])].flat().every((d) => d.severity === 1 && d.source === 'CrewForge (prompts)')).toBe(true);
-    write('prompts/agents/dev/ratify.md', '---\nuse: turn\nplaceholders: [task]\n---\nDev ratify');
+    write('prompts/agents/dev/ratify.md', '---\nuse: turn\nplaceholders: [task]\n---\nDev ratify ${task}');
     layers.refresh();
     await layers.check();
     expect([...(collection?.entries.values() ?? [])].flat().some((d) => /placeholders/.test(d.message))).toBe(false);
