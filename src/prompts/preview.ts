@@ -1,15 +1,16 @@
-import { sourceName, type PromptFile } from './model';
+import { SCHEMA_USE, sourceName, type PromptFile } from './model';
 import type { Effective } from './merge';
 
 /** The marker above each section of a preview: which file it came from, and in which layer. */
-export const sectionMarker = (f: PromptFile): string => `<!-- from ${f.file}, ${f.layer} layer, ${sourceName(f)} -->`;
+const inComment = (text: string): string => text.replaceAll('--', '-\u200B-');
+export const sectionMarker = (f: PromptFile): string => `<!-- from ${inComment(f.file)}, ${f.layer} layer, ${inComment(sourceName(f))} -->`;
 
 function heading(f: PromptFile, level: string): string {
   const where = f.layer === 'agent' && f.agent ? `${f.layer} layer, agent ${f.agent}` : `${f.layer} layer`;
   return `${level} ${f.file} (${where})`;
 }
 
-const fenced = (f: PromptFile): string => (f.use === 'schema' ? `\`\`\`json\n${f.body.trimEnd()}\n\`\`\`` : f.body.trimEnd());
+const fenced = (f: PromptFile): string => (f.use === SCHEMA_USE ? `\`\`\`json\n${f.body.trimEnd()}\n\`\`\`` : f.body.trimEnd());
 
 /**
  * The preview of an agent's merged prompt, as a read-only markdown document. The system files come first, joined with a blank

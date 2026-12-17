@@ -1,13 +1,13 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from '../src/connection';
 import type { CrewSummary } from '../src/k8s/crews';
-import { CMD_EFFECTIVE, CMD_OPEN, CMD_REFRESH, isPromptPath, PromptLayers, registerPrompts, type CrewNode, type PromptDeps, type PromptNode } from '../src/prompts/register';
+import { CMD_EFFECTIVE, CREWS_DEBOUNCE_MS, CMD_OPEN, CMD_REFRESH, isPromptPath, PromptLayers, registerPrompts, type CrewNode, type PromptDeps, type PromptNode } from '../src/prompts/register';
 import type { SourceEntry } from '../src/source/service';
 import type { LiveTarget } from '../src/views/liveDocuments';
-import { EventEmitter, recorded, resetFake } from './vscodeFake';
+import { EventEmitter, recorded, resetFake, Uri } from './vscodeFake';
 
 let dir: string;
 const shown: LiveTarget[] = [];
@@ -22,7 +22,7 @@ const write = (rel: string, text: string): void => {
 const KINDS = JSON.stringify({ resources: [{ name: 'promptmodules', kind: 'PromptModule', namespaced: true }, { name: 'agents', kind: 'Agent', namespaced: true }] });
 const BASE_RATIFY = '---\nuse: turn\nplaceholders: [task]\n---\nBase ratify.';
 const items = JSON.stringify({ items: [
-  { metadata: { name: 'base-ratify', namespace: 'sys', labels: { 'kubemoot.ai/layer': 'base' } }, spec: { file: 'ratify.md', use: 'turn', content: BASE_RATIFY } },
+  { metadata: { name: 'base-ratify', namespace: 'kubemoot', labels: { 'kubemoot.ai/layer': 'base' } }, spec: { file: 'ratify.md', use: 'turn', content: BASE_RATIFY } },
   { metadata: { name: 'tone', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: { content: 'Be brief.' } },
 ] });
 const agentList = JSON.stringify({ items: [{ metadata: { name: 'dev', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: { promptRefs: ['tone'] } }] });
@@ -31,18 +31,23 @@ function fakeConnection(fail = false): Connection {
   return { context: 'test', namespace: 'team', client: { request: async (_m: string, p: string) => {
     if (fail) throw new Error('unreachable');
     if (p.endsWith('/v1alpha1')) return KINDS;
-    return p.endsWith('/agents') ? agentList : items;
+    if (p.endsWith('/agents')) return agentList;
+    const ns = /\/namespaces\/([^/]+)\//.exec(p)?.[1];
+    return JSON.stringify({ items: (JSON.parse(items) as { items: { metadata: { namespace: string } }[] }).items.filter((i) => i.metadata.namespace === ns) });
   } } } as unknown as Connection;
 }
 
 const entry = (): SourceEntry => ({ source: { kind: 'helm', root: dir, label: 'chart' }, crewName: 'c', rendered: [{ manifest: { apiVersion: 'a', kind: 'Agent', metadata: { name: 'dev' } } }, { manifest: { apiVersion: 'a', kind: 'Crew', metadata: { name: 'c' } } }] }) as unknown as SourceEntry;
 const live: CrewSummary = { name: 'c', namespace: 'team', ready: true, phase: 'Ready' };
 
-function make(entries: () => Promise<SourceEntry[]> = async () => [entry()]): { layers: PromptLayers; loaded: EventEmitter<unknown> } {
+function make(entries: () => Promise<SourceEntry[]> = async () => [entry()], connect: () => Connection | undefined = () => connection): { layers: PromptLayers; loaded: EventEmitter<unknown> } {
   const loaded = new EventEmitter<unknown>();
-  const deps: PromptDeps = { entries, crews: () => crews, connection: () => connection, documents: { show: async (t) => void shown.push(t) }, onSourcesLoaded: loaded.event as never };
+  const deps: PromptDeps = { entries, crews: () => crews, connection: connect, documents: { show: async (t) => void shown.push(t) }, onSourcesLoaded: loaded.event as never, onCrewsChanged: new EventEmitter<unknown>().event as never };
   return { layers: new PromptLayers(deps), loaded };
 }
+
+/** A prompt file of the chart open in the editor, which is what makes its warnings worth computing. */
+const openPromptFile = (rel: string): void => void recorded.textDocuments.push({ uri: Uri.file(path.join(dir, rel)), getText: () => '' });
 
 const kids = async (layers: PromptLayers, node?: PromptNode): Promise<PromptNode[]> => layers.getChildren(node);
 const labelOf = (layers: PromptLayers, n: PromptNode): string => String(layers.getTreeItem(n).label);
@@ -81,7 +86,7 @@ describe('the Prompt Layers view', () => {
     expect(recorded.executed.at(-1)).toMatchObject({ id: 'vscode.open' });
     const baseRow = (await kids(layers, roots[1]))[0];
     await layers.open((await kids(layers, baseRow))[0]);
-    expect(shown.at(-1)).toMatchObject({ kind: 'text', path: '/sys/PromptModule/base-ratify/ratify.md', language: 'markdown', text: BASE_RATIFY });
+    expect(shown.at(-1)).toMatchObject({ kind: 'text', path: '/kubemoot/PromptModule/base-ratify/ratify.md', language: 'markdown', text: BASE_RATIFY });
   });
 
   it('shows a schema module as json and opens a skill as a file', async () => {
@@ -149,6 +154,7 @@ describe('warnings in the editor', () => {
   it('warns on an override that changes placeholders, and clears the warning when it is fixed', async () => {
     write('prompts/agents/dev/ratify.md', '---\nuse: turn\nplaceholders: [task, extra]\n---\nDev ratify');
     write('prompts/crew/bad.md', '---\nuse: banana\n---\n');
+    openPromptFile('prompts/crew/bad.md');
     const { layers } = make();
     await layers.check();
     const collection = recorded.diagnostics.find((d) => d.name === 'crewforge-prompts');
@@ -163,17 +169,102 @@ describe('warnings in the editor', () => {
   });
 
   it('has no warnings for a chart without prompts', async () => {
+    openPromptFile('prompts/crew/bad.md');
     const { layers } = make();
     await layers.check();
     expect([...(recorded.diagnostics[0]?.entries.values() ?? [])].flat()).toEqual([]);
   });
 });
 
+describe('checks', () => {
+  it('computes warnings only for a chart that has a prompt file open', async () => {
+    write('prompts/crew/bad.md', '---\nuse: banana\n---\n');
+    const { layers } = make();
+    await layers.check();
+    expect([...(recorded.diagnostics[0]?.entries.values() ?? [])].flat()).toEqual([]);
+    openPromptFile('prompts/crew/bad.md');
+    await layers.check();
+    expect([...(recorded.diagnostics[0]?.entries.values() ?? [])].flat()).toHaveLength(1);
+  });
+
+  it('lets a newer check win when an older one finishes late', async () => {
+    write('prompts/crew/bad.md', '---\nuse: banana\n---\n');
+    openPromptFile('prompts/crew/bad.md');
+    let release: () => void = () => undefined;
+    let first = true;
+    const gate = new Promise<void>((r) => (release = r));
+    const { layers } = make(async () => {
+      if (first) {
+        first = false;
+        await gate;
+        return [entry()];
+      }
+      return [];
+    });
+    const older = layers.check();
+    await layers.check();
+    release();
+    await older;
+    expect([...(recorded.diagnostics[0]?.entries.values() ?? [])].flat()).toEqual([]);
+  });
+
+  it('reads the cluster base layer once for every chart until the next refresh', async () => {
+    write('prompts/crew/CREW.md', 'x');
+    let reads = 0;
+    const connect = (): Connection | undefined => {
+      reads += 1;
+      return connection;
+    };
+    const { layers } = make(async () => [entry(), { ...entry(), source: { kind: 'helm', root: dir, label: 'other' } } as SourceEntry], connect);
+    const roots = await kids(layers);
+    await Promise.all(roots.slice(0, 2).map((r) => kids(layers, r)));
+    expect(reads).toBe(1);
+    layers.refresh();
+    await kids(layers, roots[0]);
+    expect(reads).toBe(2);
+  });
+
+  it('survives a failing check', async () => {
+    openPromptFile('prompts/crew/CREW.md');
+    const { layers } = make(async () => {
+      throw new Error('boom');
+    });
+    layers.checkSafely();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(recorded.diagnostics.length).toBeGreaterThan(0);
+  });
+});
+
 describe('registration', () => {
+  it('redraws once, after the changes settle, when the cluster crews change, and never asks for the crews to be read again', async () => {
+    vi.useFakeTimers();
+    try {
+      const crewsChanged = new EventEmitter<unknown>();
+      let reads = 0;
+      const deps: PromptDeps = { entries: async () => [], crews: () => (reads++, crews), connection: () => undefined, documents: { show: async () => undefined }, onSourcesLoaded: new EventEmitter<unknown>().event as never, onCrewsChanged: crewsChanged.event as never };
+      const layers = registerPrompts({ subscriptions: [] } as never, deps);
+      let redraws = 0;
+      layers.onDidChangeTreeData(() => redraws++);
+      crewsChanged.fire(undefined);
+      crewsChanged.fire(undefined);
+      crewsChanged.fire(undefined);
+      expect(redraws).toBe(0);
+      await vi.advanceTimersByTimeAsync(CREWS_DEBOUNCE_MS + 1);
+      expect(redraws).toBe(1);
+      await kids(layers);
+      expect(reads).toBe(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(redraws).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('registers the view, its commands, and refreshes when sources load or a prompt file is saved', async () => {
     const loaded = new EventEmitter<unknown>();
+    const crewsChanged = new EventEmitter<unknown>();
     const context = { subscriptions: [] as unknown[] };
-    const layers = registerPrompts(context as never, { entries: async () => [entry()], crews: () => [], connection: () => connection, documents: { show: async (t) => void shown.push(t) }, onSourcesLoaded: loaded.event as never });
+    const layers = registerPrompts(context as never, { entries: async () => [entry()], crews: () => [], connection: () => connection, documents: { show: async (t) => void shown.push(t) }, onSourcesLoaded: loaded.event as never, onCrewsChanged: crewsChanged.event as never });
     expect(recorded.treeViews[0]?.id ?? 'crewforge.prompts').toBe('crewforge.prompts');
     for (const id of [CMD_OPEN, CMD_EFFECTIVE, CMD_REFRESH]) expect(recorded.commands.has(id)).toBe(true);
     let refreshed = 0;

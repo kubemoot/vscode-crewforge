@@ -237,7 +237,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     follow: (deployment) => followDeployment(deployment, () => tree.refresh()),
   });
   // The last loaded sources: asking for a load here would fire the load event again.
-  registerPrompts(context, { entries: async () => sources.known, crews: () => tree.known, connection: () => currentConnection(tree), documents: liveDocuments, onSourcesLoaded: sources.onDidLoadSources });
+  registerPrompts(context, { entries: async () => sources.known, crews: () => tree.known, connection: () => currentConnection(tree), documents: liveDocuments, onSourcesLoaded: sources.onDidLoadSources, onCrewsChanged: tree.onDidChangeTreeData });
   const loopMemory = new LoopMemory(context.workspaceState);
   const loop = registerLoop(context, {
     sources,

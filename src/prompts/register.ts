@@ -6,7 +6,7 @@ import type { SourceEntry } from '../source/service';
 import type { LiveDocuments } from '../views/liveDocuments';
 import { errorText } from '../views/errors';
 import { checkFiles } from './checks';
-import type { PromptFile } from './model';
+import { SCHEMA_SUFFIX, type PromptFile } from './model';
 import { previewOf } from './preview';
 import { readBase, readCluster, readLocal } from './read';
 import { crewItems, effectiveOf, type CrewPrompts, type PromptItem, type PromptOpen } from './tree';
@@ -17,7 +17,8 @@ export const CMD_EFFECTIVE = 'crewforge.prompts.showEffective';
 export const CMD_REFRESH = 'crewforge.prompts.refresh';
 const AGENT_CONTEXT = 'crewforge.promptAgent';
 const SOURCE_NAME = 'CrewForge (prompts)';
-const SCHEMA_FILE = '.schema.json';
+/** How long after the last change to the crews the view reads them again, so a burst of changes redraws once. */
+export const CREWS_DEBOUNCE_MS = 300;
 
 /** A crew the view lists: a chart of the workspace, or a Crew on the cluster. */
 export type CrewNode = { kind: 'crew'; key: string; label: string; where: string; entry?: SourceEntry; crew?: CrewSummary };
@@ -30,6 +31,8 @@ export interface PromptDeps {
   connection: () => Connection | undefined;
   documents: Pick<LiveDocuments, 'show'>;
   onSourcesLoaded: vscode.Event<unknown>;
+  /** Fires when the list of cluster crews changes; reading it again is the view's job and never reloads the crews. */
+  onCrewsChanged: vscode.Event<unknown>;
 }
 
 const agentsOf = (entry: SourceEntry): string[] => (entry.rendered ?? []).filter((r) => r.manifest.kind === 'Agent').map((r) => r.manifest.metadata.name);
@@ -46,13 +49,34 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   private readonly cache = new Map<string, Promise<CrewPrompts & { problem?: string }>>();
   private readonly diagnostics = vscode.languages.createDiagnosticCollection('crewforge-prompts');
   private reported: vscode.Uri[] = [];
+  private base?: Promise<PromptFile[]>;
+  private generation = 0;
+  private crewsTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly deps: PromptDeps) {}
 
+  /** Reads everything again: the chart files, the cluster, and the warnings of the prompt files that are open. */
   refresh(): void {
+    this.redraw();
+    this.checkSafely();
+  }
+
+  /** Redraws the rows from fresh reads, without checking any file. */
+  private redraw(): void {
     this.cache.clear();
+    this.base = undefined;
     this.changed.fire(undefined);
-    void this.check();
+  }
+
+  /** The list of cluster crews changed: redraws once the changes settle. Only reads what the crews view already holds. */
+  crewsChanged(): void {
+    clearTimeout(this.crewsTimer);
+    this.crewsTimer = setTimeout(() => this.redraw(), CREWS_DEBOUNCE_MS);
+  }
+
+  /** Checks the open prompt files; a failed check leaves the warnings as they were. */
+  checkSafely(): void {
+    this.check().catch(() => undefined);
   }
 
   async getChildren(node?: PromptNode): Promise<PromptNode[]> {
@@ -119,7 +143,13 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
     return { ...local, files: [...base, ...local.files] };
   }
 
-  private async baseLayer(): Promise<PromptFile[]> {
+  /** The cluster's base layer, read once for all the charts until the next refresh; empty when it cannot be read. */
+  private baseLayer(): Promise<PromptFile[]> {
+    this.base ??= this.readBaseLayer();
+    return this.base;
+  }
+
+  private async readBaseLayer(): Promise<PromptFile[]> {
     try {
       const connection = this.deps.connection();
       return connection ? await readBase(connection.client) : [];
@@ -136,8 +166,8 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
     if (open.kind === 'skill') return this.openFile(open.skill.path);
     const { file } = open;
     if (file.source.kind === 'file') return this.openFile(file.source.path);
-    const language = file.file.endsWith(SCHEMA_FILE) ? 'json' : 'markdown';
-    await this.deps.documents.show({ kind: 'text', path: `/${file.source.namespace}/PromptModule/${file.source.name}/${file.file}`, text: file.text, language });
+    const language = file.file.endsWith(SCHEMA_SUFFIX) ? 'json' : 'markdown';
+    await this.deps.documents.show({ kind: 'text', path: `/${[file.source.namespace, 'PromptModule', file.source.name, file.file].map(encodeURIComponent).join('/')}`, text: file.text, language });
   }
 
   private async openFile(file: string): Promise<void> {
@@ -152,14 +182,22 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
     await this.deps.documents.show({ kind: 'text', path: `/${node.scope.replaceAll(':', '/')}/effective/${node.item.agent}.md`, text, language: 'markdown' });
   }
 
-  /** Shows the warnings for each workspace chart's own files, replacing the last ones. */
+  /**
+   * Shows the warnings for the files of each workspace chart that has a prompt file open. Runs are serialized by a counter: a
+   * run that a newer one overtook writes nothing, so an old read never replaces newer warnings.
+   */
   async check(): Promise<void> {
+    const run = ++this.generation;
+    const open = vscode.workspace.textDocuments.map((d) => d.uri.fsPath).filter(isPromptPath);
+    const found: PromptFile[][] = [];
+    for (const entry of await this.deps.entries()) {
+      if (!open.some((f) => f.startsWith(entry.source.root))) continue;
+      found.push((await this.load({ kind: 'crew', key: `source:${entry.source.root}`, label: entry.source.label, where: '', entry })).files);
+    }
+    if (run !== this.generation) return;
     for (const uri of this.reported) this.diagnostics.delete(uri);
     this.reported = [];
-    for (const entry of await this.deps.entries()) {
-      const loaded = await this.load({ kind: 'crew', key: `source:${entry.source.root}`, label: entry.source.label, where: '', entry });
-      this.show(loaded.files);
-    }
+    for (const files of found) this.show(files);
   }
 
   private show(files: PromptFile[]): void {
@@ -178,6 +216,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   }
 
   dispose(): void {
+    clearTimeout(this.crewsTimer);
     this.diagnostics.dispose();
     this.changed.dispose();
   }
@@ -197,6 +236,8 @@ export function registerPrompts(context: vscode.ExtensionContext, deps: PromptDe
     vscode.commands.registerCommand(CMD_EFFECTIVE, (node?: PromptNode) => (node ? layers.showEffective(node) : undefined)),
     vscode.commands.registerCommand(CMD_REFRESH, () => layers.refresh()),
     deps.onSourcesLoaded(() => layers.refresh()),
+    deps.onCrewsChanged(() => layers.crewsChanged()),
+    vscode.workspace.onDidOpenTextDocument((doc) => (isPromptPath(doc.uri.fsPath) ? layers.checkSafely() : undefined)),
     vscode.workspace.onDidSaveTextDocument((doc) => (isPromptPath(doc.uri.fsPath) ? layers.refresh() : undefined)),
   );
   return layers;

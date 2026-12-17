@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { KubeTransport } from '../src/k8s/request';
-import { chartFiles, readBase, readCluster, readLocal } from '../src/prompts/read';
+import { chartFiles, isReadable, MAX_FILE_BYTES, readBase, readCluster, readLocal } from '../src/prompts/read';
 
 let dir: string;
 beforeEach(() => {
@@ -22,7 +22,7 @@ describe('reading a chart', () => {
     write('prompts/agents/dev/AGENT.md', 'dev');
     write('.kubemoot/ratify.md', 'base');
     write('templates/x.yaml', 'not a prompt');
-    const files = await chartFiles(dir);
+    const files = (await chartFiles(dir)).files;
     expect(files.map((f) => f.rel).sort()).toEqual(['.kubemoot/ratify.md', 'prompts/agents/dev/AGENT.md', 'prompts/crew/CREW.md']);
     const local = await readLocal(dir, ['dev']);
     expect(local.files.map((f) => `${f.layer}:${f.file}`).sort()).toEqual(['agent:AGENT.md', 'base:ratify.md', 'crew:CREW.md']);
@@ -30,9 +30,9 @@ describe('reading a chart', () => {
   });
 
   it('has nothing for a chart without prompts, or too deep a tree', async () => {
-    expect(await chartFiles(dir)).toEqual([]);
+    expect(await chartFiles(dir)).toEqual({ files: [], skipped: [] });
     write('prompts/a/b/c/d/e/deep.md', 'x');
-    expect(await chartFiles(dir)).toEqual([]);
+    expect((await chartFiles(dir)).files).toEqual([]);
   });
 });
 
@@ -51,13 +51,39 @@ function transport(routes: Record<string, string | Error>, calls: string[] = [])
   } as KubeTransport;
 }
 
+describe('which files are read', () => {
+  it('reads only paths a layer or a skill uses', () => {
+    for (const rel of ['prompts/crew/CREW.md', 'prompts/MOOT.md', '.kubemoot/a.schema.json', 'prompts/skills/review/SKILL.md']) expect(isReadable(rel), rel).toBe(true);
+    for (const rel of ['prompts/crew/notes.txt', 'prompts/skills/review/other.md', 'prompts/skills/SKILL.md', 'prompts/crew/big.bin']) expect(isReadable(rel), rel).toBe(false);
+  });
+
+  it('skips a file over the size limit and a binary file, and says so, without reading others wrongly', async () => {
+    write('prompts/crew/CREW.md', 'ok');
+    write('prompts/crew/huge.md', 'x'.repeat(MAX_FILE_BYTES + 1));
+    fs.writeFileSync(path.join(dir, 'prompts/crew/binary.md'), Buffer.from([0x50, 0x00, 0x51]));
+    write('prompts/crew/ignored.txt', 'never read');
+    const read = await readLocal(dir, []);
+    expect(read.files.map((f) => f.file)).toEqual(['CREW.md']);
+    expect(read.problem).toMatch(/huge\.md is larger than 1 MB/);
+    expect(read.problem).toMatch(/binary\.md is a binary file/);
+  });
+
+  it('reads a symlink-free folder with an unreadable entry without failing', async () => {
+    fs.mkdirSync(path.join(dir, 'prompts/crew/dir.md'), { recursive: true });
+    expect((await readLocal(dir, [])).files).toEqual([]);
+  });
+});
+
 describe('reading the cluster', () => {
-  const all = JSON.stringify({ items: [mod('b', 'sys', { 'kubemoot.ai/layer': 'base' }, { file: 'ratify.md' }), mod('c', 'team', { 'kubemoot.ai/crew': 'c' }), mod('o', 'other', { 'kubemoot.ai/crew': 'c' })] });
+  const sys = JSON.stringify({ items: [mod('b', 'kubemoot', { 'kubemoot.ai/layer': 'base' }, { file: 'ratify.md' })] });
+  const team = JSON.stringify({ items: [mod('c', 'team', { 'kubemoot.ai/crew': 'c' }), mod('o', 'other', { 'kubemoot.ai/crew': 'c' })] });
+  const all = sys;
+  const lists = { '/namespaces/team/promptmodules': team, '/namespaces/kubemoot/promptmodules': sys };
   const agents = JSON.stringify({ items: [{ metadata: { name: 'dev', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: {} }, { metadata: { name: 'not-mine', namespace: 'team', labels: { 'kubemoot.ai/crew': 'z' } } }] });
 
   it('reads PromptModules and Agents only, and never a ConfigMap or a Secret', async () => {
     const calls: string[] = [];
-    const out = await readCluster(transport({ '/v1alpha1': KINDS, '/promptmodules': all, '/agents': agents }, calls), { name: 'c', namespace: 'team' });
+    const out = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents }, calls), { name: 'c', namespace: 'team' });
     expect(out.agents).toEqual(['dev']);
     expect(out.files.map((f) => f.file).sort()).toEqual(['c.md', 'ratify.md']);
     expect(out.problem).toBeUndefined();
@@ -65,11 +91,17 @@ describe('reading the cluster', () => {
     expect(calls.join()).not.toMatch(/configmap|secret/i);
   });
 
-  it('falls back to the namespace when the account cannot list across the cluster, and says so', async () => {
-    const namespaced = transport({ '/v1alpha1': KINDS, '/namespaces/team/promptmodules': all, '/promptmodules': new Error('forbidden'), '/agents': agents });
-    const out = await readCluster(namespaced, { name: 'c', namespace: 'team' });
-    expect(out.problem).toMatch(/base layer could not be read/);
-    expect(out.files.length).toBeGreaterThan(0);
+  it('says so when the operator namespace cannot be read, and still reads the crew namespace', async () => {
+    const routes = { '/v1alpha1': KINDS, '/namespaces/team/promptmodules': team, '/namespaces/kubemoot/promptmodules': new Error('forbidden'), '/agents': agents };
+    const out = await readCluster(transport(routes), { name: 'c', namespace: 'team' });
+    expect(out.problem).toMatch(/base layer could not be read from kubemoot/);
+    expect(out.files.map((f) => f.file)).toEqual(['c.md']);
+  });
+
+  it('reads a crew in the operator namespace with one list', async () => {
+    const calls: string[] = [];
+    await readCluster(transport({ '/v1alpha1': KINDS, '/namespaces/kubemoot/promptmodules': sys, '/agents': agents }, calls), { name: 'c', namespace: 'kubemoot' });
+    expect(calls.filter((c) => c.endsWith('/promptmodules'))).toHaveLength(1);
   });
 
   it('says when the cluster does not serve the kinds', async () => {
@@ -80,10 +112,10 @@ describe('reading the cluster', () => {
   });
 
   it('reads only base-layer modules for a local crew, and nothing when the kind is not served', async () => {
-    const base = await readBase(transport({ '/v1alpha1': KINDS, '/promptmodules': all }));
+    const base = await readBase(transport({ '/v1alpha1': KINDS, '/namespaces/kubemoot/promptmodules': all }));
     expect(base.map((f) => f.file)).toEqual(['ratify.md']);
     expect(await readBase(transport({ '/v1alpha1': JSON.stringify({ resources: [] }) }))).toEqual([]);
-    expect(await readBase(transport({ '/v1alpha1': KINDS, '/promptmodules': '{}' }))).toEqual([]);
+    expect(await readBase(transport({ '/v1alpha1': KINDS, '/namespaces/kubemoot/promptmodules': '{}' }))).toEqual([]);
   });
 
   it('copes with a list that has no items', async () => {

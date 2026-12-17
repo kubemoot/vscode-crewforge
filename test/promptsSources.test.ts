@@ -70,16 +70,27 @@ describe('moduleFile', () => {
   });
 });
 
+describe('a file name from spec.file', () => {
+  it.each(['../x.md', 'a/b.md', 'a\\b.md', '..', '.'])('refuses %s and uses the module name', (name) => {
+    const f = moduleFile(module('m', { file: name }));
+    expect(f.file).toBe('m.md');
+    expect(f.notes[0]).toMatch(/not a plain file name/);
+  });
+});
+
 describe('clusterPrompts', () => {
   const crew = { name: 'c', namespace: 'team' };
   const modules = [
-    module('base-ratify', { file: 'ratify.md' }, { 'kubemoot.ai/layer': 'base' }, 'kubemoot-system'),
+    module('base-ratify', { file: 'ratify.md' }, { 'kubemoot.ai/layer': 'base' }, 'kubemoot'),
     module('moot-rules', { file: 'MOOT.md' }, { 'kubemoot.ai/layer': 'moot' }),
     module('tone', { content: 'x' }),
     module('stray', { content: 'x' }),
     module('labelled', { content: 'x' }, { 'kubemoot.ai/crew': 'c' }),
     module('dev-extra', { file: 'AGENT.md' }, { 'kubemoot.ai/layer': 'agent', 'kubemoot.ai/agent': 'dev' }),
     module('other-agent', { file: 'AGENT.md' }, { 'kubemoot.ai/layer': 'agent', 'kubemoot.ai/agent': 'someone-else' }),
+    module('base-elsewhere', { file: 'x.md' }, { 'kubemoot.ai/layer': 'base' }, 'other-ns'),
+    module('orphan', { file: 'AGENT.md' }, { 'kubemoot.ai/layer': 'agent', 'kubemoot.ai/crew': 'c' }),
+    module('orphan-stray', { file: 'AGENT.md' }, { 'kubemoot.ai/layer': 'agent' }),
     module('elsewhere', { content: 'x' }, { 'kubemoot.ai/crew': 'c' }, 'other-ns'),
     module('moot-elsewhere', { file: 'MOOT.md' }, { 'kubemoot.ai/layer': 'moot' }, 'other-ns'),
   ];
@@ -87,7 +98,7 @@ describe('clusterPrompts', () => {
   it('takes the base layer from anywhere and the rest from the crew namespace', () => {
     const got = clusterPrompts(modules, [agent('dev', ['tone']), agent('qa', [])], crew);
     expect(got.agents).toEqual(['dev', 'qa']);
-    expect(got.files.map((f) => f.source.kind === 'module' ? f.source.name : '').sort()).toEqual(['base-ratify', 'dev-extra', 'labelled', 'moot-rules', 'tone']);
+    expect(got.files.map((f) => f.source.kind === 'module' ? f.source.name : '').sort()).toEqual(['base-ratify', 'dev-extra', 'labelled', 'moot-rules', 'orphan', 'tone']);
   });
 
   it('has nothing for no modules and no agents', () => {

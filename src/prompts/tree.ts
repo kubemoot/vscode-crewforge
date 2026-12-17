@@ -57,6 +57,14 @@ function agentGroup(agent: string, all: PromptFile[], scope: string): PromptItem
   return { id, label: agent, description: own.length ? `agent layer, ${plural(own.length, 'file')}` : 'no agent-layer files', tooltip: `Agent ${agent}`, icon: LAYER_ICON.agent, agent, children: [effective, ...own.map((f) => fileItem(f, all, scope))] };
 }
 
+/** Agent-layer files that name no agent: kept visible, with their note, since no agent reads them. */
+function unassigned(all: PromptFile[], scope: string): PromptItem[] {
+  const orphans = all.filter((f) => f.layer === 'agent' && !f.agent).sort(byLayerThenName);
+  if (orphans.length === 0) return [];
+  const title = 'Agent layer, no agent';
+  return [{ id: `${scope}/agent-none`, label: title, description: plural(orphans.length, 'file'), tooltip: 'Agent-layer files with no agent label: no agent reads them.', icon: LAYER_ICON.agent, children: orphans.map((f) => fileItem(f, all, scope)) }];
+}
+
 function skillGroup(skills: LocalSkill[], scope: string): PromptItem[] {
   if (skills.length === 0) return [];
   const children = skills.map((s): PromptItem => ({ id: `${scope}/skill/${s.name}`, label: s.name, description: s.description, tooltip: `${s.name}: a skill, loaded on demand, never merged.`, icon: 'tools', open: { kind: 'skill', skill: s } }));
@@ -71,7 +79,7 @@ export function crewItems(prompts: CrewPrompts, scope: string): PromptItem[] {
   const named = new Set([...prompts.agents, ...prompts.files.flatMap((f) => (f.layer === 'agent' && f.agent ? [f.agent] : []))]);
   const lower = LAYERS.filter((l) => l !== 'agent').flatMap((l) => layerGroup(l, prompts.files, prompts.files, scope));
   const agents = [...named].toSorted(byCodeUnits).map((a) => agentGroup(a, prompts.files, scope));
-  return [...lower, ...agents, ...skillGroup(prompts.skills, scope)];
+  return [...lower, ...agents, ...unassigned(prompts.files, scope), ...skillGroup(prompts.skills, scope)];
 }
 
 /** The effective prompt of an agent of a crew's prompts. */
