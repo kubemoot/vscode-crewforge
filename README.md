@@ -41,6 +41,15 @@ CrewForge writes only Kubemoot resources and Helm releases of them to the cluste
 3. Choose **Deploy to Moot...** on the new crew in **Crew Sources** and pick a Moot.
 4. Choose **Ask** on the deployed crew, type a question, and press Enter.
 
+## Prompt layers
+
+A crew's prompts are markdown files in layers: the Kubemoot base, the Moot, the crew, and each
+agent. The **Prompt Layers** view lists them by layer for each crew in your workspace and on the
+cluster, marks which file overrides a lower one, and opens an agent's **Effective prompt**, the
+merged result with the file and layer of each part. Warnings in the editor flag an override
+that changes placeholders or markers, an unknown `use`, and a `schema` that names an absent
+file. See [Prompt layers and the effective prompt](docs/prompt-layers.md).
+
 ## Learn more
 
 The full documentation is on kubemoot.org:
