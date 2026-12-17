@@ -41,7 +41,7 @@ describe('effectiveFor', () => {
   it('joins system files by order, then name, and adds new names', () => {
     const files = [mk('b.md', 'crew', 'B'), mk('a.md', 'base', 'A'), mk('c.md', 'agent', 'C', { agent: 'dev', declaredOrder: 1 }), mk('z.schema.json', 'base', '{}')];
     const out = effectiveFor(files, 'dev');
-    expect(out.system.map((f) => f.file)).toEqual(['c.md', 'a.md', 'b.md']);
+    expect(out.system.map((f) => f.file)).toEqual(['a.md', 'b.md', 'c.md']);
     expect(out.lookups.map((f) => f.file)).toEqual(['z.schema.json']);
   });
 
@@ -58,13 +58,25 @@ describe('effectiveFor', () => {
   });
 });
 
+describe('system order', () => {
+  it('joins by layer first, so MOOT, CREW and AGENT with the same order come out in that order after base', () => {
+    const files = [mk('AGENT.md', 'agent', 'A', { agent: 'dev' }), mk('CREW.md', 'crew', 'C'), mk('MOOT.md', 'moot', 'M'), mk('base.md', 'base', 'B')];
+    expect(effectiveFor(files, 'dev').system.map((f) => f.file)).toEqual(['base.md', 'MOOT.md', 'CREW.md', 'AGENT.md']);
+  });
+
+  it('orders by order within a layer, then by name', () => {
+    const files = [mk('b.md', 'crew'), mk('z.md', 'crew', 'x', { declaredOrder: 1 }), mk('a.md', 'crew')];
+    expect(effectiveFor(files, 'dev').system.map((f) => f.file)).toEqual(['z.md', 'a.md', 'b.md']);
+  });
+});
+
 describe('previewOf', () => {
-  it('marks each section with its file and layer, in order then name, and joins with blank lines', () => {
+  it('marks each section with its file and layer, by layer, and joins with blank lines', () => {
     const files = [mk('MOOT.md', 'moot', 'Moot text.'), mk('AGENT.md', 'agent', 'Agent text.', { agent: 'dev' }), mk('t.schema.json', 'base', '{"a": 1}'), mk('ratify.md', 'base', 'Ratify.', { declaredUse: 'turn' })];
     const text = previewOf(effectiveFor(files, 'dev'), 'my-crew');
     expect(text).toContain('# Effective prompt of dev in my-crew');
     expect(text).toContain(sectionMarker(files[0]));
-    expect(text.indexOf('Agent text.')).toBeLessThan(text.indexOf('Moot text.'));
+    expect(text.indexOf('Moot text.')).toBeLessThan(text.indexOf('Agent text.'));
     expect(text).toContain('### AGENT.md (agent layer, agent dev)');
     expect(text).toContain('```json\n{"a": 1}\n```');
     expect(text).toContain('Use: turn');
