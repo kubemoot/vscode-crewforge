@@ -399,6 +399,7 @@ export const CHANNEL_TIPS: Record<string, string> = {
 export const VIEW_DESCRIPTIONS = {
   crews: 'crews running on the cluster',
   sources: 'crew charts in this workspace',
+  prompts: 'prompt files by layer, and what each agent reads',
 } as const;
 
 /** What the status bar items say they are, ahead of their details. */
