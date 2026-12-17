@@ -21,6 +21,7 @@ import { FitnessCommands } from './fitness/commands';
 import { followDeployment, followRolloutCommand } from './gitops/commands';
 import { LiveCrewActions, sourceForCrew } from './deploy/liveCrew';
 import { registerLoop } from './loop/register';
+import { registerPrompts } from './prompts/register';
 import { agentSourceMap } from './source/declared';
 import { readAvailability } from './discussion/availability';
 import { Doors } from './discussion/door';
@@ -235,6 +236,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     details: (crew) => tree.detailsOf(crew),
     follow: (deployment) => followDeployment(deployment, () => tree.refresh()),
   });
+  // The last loaded sources: asking for a load here would fire the load event again.
+  registerPrompts(context, { entries: async () => sources.known, crews: () => tree.known, connection: () => currentConnection(tree), documents: liveDocuments, onSourcesLoaded: sources.onDidLoadSources });
   const loopMemory = new LoopMemory(context.workspaceState);
   const loop = registerLoop(context, {
     sources,

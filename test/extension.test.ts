@@ -64,7 +64,7 @@ describe('activate', () => {
   it('registers every command the manifest contributes, and the Moots view', () => {
     const declared = manifest.contributes.commands.map((c) => c.command).sort();
     expect([...recorded.commands.keys()].sort()).toEqual(declared);
-    expect(recorded.treeViews.map((v) => v.id)).toEqual(['crewforge.crews', 'crewforge.sources']);
+    expect(recorded.treeViews.map((v) => v.id)).toEqual(['crewforge.crews', 'crewforge.sources', 'crewforge.prompts']);
   });
 
   it('lists Moots with their crews until Show as a Flat List, remembers the choice, and switches the title bar toggle', async () => {
@@ -373,7 +373,7 @@ describe('the inner loop in the extension', () => {
   it('adds a status bar item and the Problems collection, and follows the active editor and saves', async () => {
     expect(recorded.statusBarItems).toHaveLength(2);
     expect(recorded.statusBarItems[1].command).toMatchObject({ command: 'crewforge.selectContext' });
-    expect(recorded.diagnostics.map((d) => d.name)).toEqual(['crewforge', 'crewforge-references']);
+    expect(recorded.diagnostics.map((d) => d.name)).toEqual(['crewforge-prompts', 'crewforge', 'crewforge-references']);
     await loadBundle();
     const source = await loadBundle();
     const provider = recorded.treeViews[1].options.treeDataProvider as { getTreeItem: (n: unknown) => { description?: string; contextValue?: string } };
@@ -386,7 +386,7 @@ describe('the inner loop in the extension', () => {
     recorded.editorListeners.forEach((l) => l(undefined));
     expect(recorded.statusBarItems[0].visible).toBe(false);
     // Two save listeners: the inner loop and the Moot being edited.
-    expect(recorded.saveListeners).toHaveLength(2);
+    expect(recorded.saveListeners).toHaveLength(3);
     expect(() => recorded.saveListeners.forEach((l) => l({ uri: Uri.file('/nowhere/x.yaml') }))).not.toThrow();
     // Closing a document that is no Moot being edited is none of the Moot command's business.
     expect(() => recorded.documentListeners.close.forEach((l) => l({ uri: Uri.file('/nowhere/x.yaml') }))).not.toThrow();
@@ -456,7 +456,7 @@ describe('the inner loop in the extension', () => {
 
   it('registers Add Crew and the title bars Collapse All, which the views no longer draw themselves', async () => {
     for (const id of ['crewforge.addCrew', 'crewforge.collapseCrews', 'crewforge.collapseSources', 'crewforge.createCrew', 'crewforge.addExistingCrew']) expect(recorded.commands.has(id), id).toBe(true);
-    expect(recorded.treeViews.map((v) => (v.options as { showCollapseAll?: boolean }).showCollapseAll)).toEqual([false, false]);
+    expect(recorded.treeViews.map((v) => (v.options as { showCollapseAll?: boolean }).showCollapseAll)).toEqual([false, false, true]);
     await run('crewforge.collapseCrews');
     await run('crewforge.collapseSources');
     expect(recorded.executed.map((e) => e.id)).toEqual(expect.arrayContaining(['workbench.actions.treeView.crewforge.crews.collapseAll', 'workbench.actions.treeView.crewforge.sources.collapseAll']));

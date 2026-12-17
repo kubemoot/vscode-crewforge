@@ -1,0 +1,78 @@
+import { byCodeUnits } from '../text';
+import { effectiveFor, replacedBy } from './merge';
+import { byLayerThenName, LAYERS, sourceName, type Layer, type PromptFile } from './model';
+import type { LocalSkill } from './sources';
+
+/** What a click on a row opens. */
+export type PromptOpen = { kind: 'file'; file: PromptFile } | { kind: 'effective'; agent: string } | { kind: 'skill'; skill: LocalSkill };
+
+/** One row of the Prompt Layers view, with the rows under it. */
+export interface PromptItem {
+  id: string;
+  label: string;
+  description?: string;
+  tooltip: string;
+  icon: string;
+  children?: PromptItem[];
+  open?: PromptOpen;
+  /** Set on an agent row: the agent the effective prompt is for. */
+  agent?: string;
+}
+
+/** What a crew's prompts are made of, from a chart or the cluster. */
+export interface CrewPrompts {
+  files: PromptFile[];
+  agents: string[];
+  skills: LocalSkill[];
+}
+
+const LAYER_TITLE: Record<Layer, string> = { base: 'Base (Kubemoot)', moot: 'Moot', crew: 'Crew', agent: 'Agent' };
+const LAYER_ICON: Record<Layer, string> = { base: 'library', moot: 'organization', crew: 'symbol-namespace', agent: 'person' };
+const EFFECTIVE_LABEL = 'Effective prompt';
+
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** One file as a row: its name, what it is for, and which lower file it replaces. */
+export function fileItem(f: PromptFile, all: PromptFile[], scope: string): PromptItem {
+  const replaced = replacedBy(all, f);
+  const overrides = replaced ? ` - overrides ${replaced.layer}` : '';
+  const tip = [`${f.file}: ${f.layer} layer, use ${f.use}.`, f.meta.description, replaced ? `It replaces ${replaced.file} of the ${replaced.layer} layer (${sourceName(replaced)}).` : undefined, f.meta.invalid ? `Frontmatter ignored: ${f.meta.invalid}.` : undefined, ...f.notes]
+    .filter(Boolean)
+    .join('\n');
+  return { id: `${scope}/${f.layer}/${f.agent ?? ''}/${f.file}/${sourceName(f)}`, label: f.file, description: `${f.use}${overrides}`, tooltip: tip, icon: replaced ? 'replace-all' : 'markdown', open: { kind: 'file', file: f } };
+}
+
+function layerGroup(layer: Layer, files: PromptFile[], all: PromptFile[], scope: string): PromptItem[] {
+  const own = files.filter((f) => f.layer === layer).sort(byLayerThenName);
+  if (own.length === 0) return [];
+  const id = `${scope}/${layer}`;
+  const tooltip = `${LAYER_TITLE[layer]} layer: ${plural(own.length, 'file')}.`;
+  return [{ id, label: LAYER_TITLE[layer], description: plural(own.length, 'file'), tooltip, icon: LAYER_ICON[layer], children: own.map((f) => fileItem(f, all, scope)) }];
+}
+
+function agentGroup(agent: string, all: PromptFile[], scope: string): PromptItem {
+  const own = all.filter((f) => f.layer === 'agent' && f.agent === agent).sort(byLayerThenName);
+  const id = `${scope}/agent/${agent}`;
+  const effective: PromptItem = { id: `${id}/effective`, label: EFFECTIVE_LABEL, description: 'merged, read-only', tooltip: `The merged prompt ${agent} reads, with the file and layer of each part.`, icon: 'eye', open: { kind: 'effective', agent }, agent };
+  return { id, label: agent, description: own.length ? `agent layer, ${plural(own.length, 'file')}` : 'no agent-layer files', tooltip: `Agent ${agent}`, icon: LAYER_ICON.agent, agent, children: [effective, ...own.map((f) => fileItem(f, all, scope))] };
+}
+
+function skillGroup(skills: LocalSkill[], scope: string): PromptItem[] {
+  if (skills.length === 0) return [];
+  const children = skills.map((s): PromptItem => ({ id: `${scope}/skill/${s.name}`, label: s.name, description: s.description, tooltip: `${s.name}: a skill, loaded on demand, never merged.`, icon: 'tools', open: { kind: 'skill', skill: s } }));
+  return [{ id: `${scope}/skills`, label: 'Skills', description: plural(skills.length, 'skill'), tooltip: 'Skills load on demand; they are listed here and are not part of the merge.', icon: 'tools', children }];
+}
+
+/**
+ * The rows under a crew: the base, Moot and crew layers that hold files, one row per agent (with its effective prompt and
+ * its own files), and the skills. A layer with no files has no row; an agent always has one.
+ */
+export function crewItems(prompts: CrewPrompts, scope: string): PromptItem[] {
+  const named = new Set([...prompts.agents, ...prompts.files.flatMap((f) => (f.layer === 'agent' && f.agent ? [f.agent] : []))]);
+  const lower = LAYERS.filter((l) => l !== 'agent').flatMap((l) => layerGroup(l, prompts.files, prompts.files, scope));
+  const agents = [...named].toSorted(byCodeUnits).map((a) => agentGroup(a, prompts.files, scope));
+  return [...lower, ...agents, ...skillGroup(prompts.skills, scope)];
+}
+
+/** The effective prompt of an agent of a crew's prompts. */
+export const effectiveOf = (prompts: CrewPrompts, agent: string) => effectiveFor(prompts.files, agent);
