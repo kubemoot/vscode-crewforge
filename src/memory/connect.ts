@@ -17,11 +17,16 @@ export interface MemoryConnection {
   operatorNamespace: string;
 }
 
+/** The namespace the Kubemoot operator runs in, from the `operatorNamespace` setting; Memory and Prompt Layers both read it here. */
+export function operatorNamespaceSetting(): string {
+  return vscode.workspace.getConfiguration('crewforge').get<string>('operatorNamespace', DEFAULT_OPERATOR_NAMESPACE).trim() || DEFAULT_OPERATOR_NAMESPACE;
+}
+
 /** Connects with the settings (kubeconfig, context, and the operator's namespace). */
 export function memoryConnection(parts?: RelayParts): MemoryConnection {
   const settings = vscode.workspace.getConfiguration('crewforge');
   const { config } = loadKubeconfig(settings.get<string>('kubeconfig', ''), settings.get<string>('context', ''));
-  const operatorNamespace = settings.get<string>('operatorNamespace', DEFAULT_OPERATOR_NAMESPACE).trim() || DEFAULT_OPERATOR_NAMESPACE;
+  const operatorNamespace = operatorNamespaceSetting();
   const client = new KubeClient(config);
   return { relay: new MemoryRelay(client, config, operatorNamespace, parts, undefined, callerSettings()), context: config.getCurrentContext(), config, client, operatorNamespace };
 }

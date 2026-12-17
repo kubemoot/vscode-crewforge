@@ -101,6 +101,12 @@ describe('clusterPrompts', () => {
     expect(got.files.map((f) => f.source.kind === 'module' ? f.source.name : '').sort()).toEqual(['base-ratify', 'dev-extra', 'labelled', 'moot-rules', 'orphan', 'tone']);
   });
 
+  it('takes base modules from the operator namespace given, and only from it', () => {
+    const ops = [module('o', { file: 'x.md' }, { 'kubemoot.ai/layer': 'base' }, 'ops'), module('k', { file: 'y.md' }, { 'kubemoot.ai/layer': 'base' }, 'kubemoot')];
+    expect(clusterPrompts(ops, [], crew, 'ops').files.map((f) => f.file)).toEqual(['x.md']);
+    expect(clusterPrompts(ops, [], crew).files.map((f) => f.file)).toEqual(['y.md']);
+  });
+
   it('has nothing for no modules and no agents', () => {
     expect(clusterPrompts([], [], crew)).toEqual({ files: [], agents: [] });
   });

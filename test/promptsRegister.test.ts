@@ -187,6 +187,49 @@ describe('checks', () => {
     expect([...(recorded.diagnostics[0]?.entries.values() ?? [])].flat()).toHaveLength(1);
   });
 
+  it('does not match a prompt file of a sibling folder that starts with the chart folder name', async () => {
+    write('prompts/crew/bad.md', '---\nuse: banana\n---\n');
+    recorded.textDocuments.push({ uri: Uri.file(`${dir}-2/prompts/crew/bad.md`), getText: () => '' });
+    const { layers } = make();
+    await layers.check();
+    expect([...(recorded.diagnostics[0]?.entries.values() ?? [])].flat()).toEqual([]);
+  });
+
+  it('writes nothing from a check that a redraw overtook', async () => {
+    write('prompts/crew/bad.md', '---\nuse: banana\n---\n');
+    openPromptFile('prompts/crew/bad.md');
+    vi.useFakeTimers();
+    try {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((r) => (release = r));
+      const { layers } = make(async () => {
+        await gate;
+        return [entry()];
+      });
+      const pending = layers.check();
+      layers.crewsChanged();
+      release();
+      await pending;
+      expect([...(recorded.diagnostics[0]?.entries.values() ?? [])].flat()).toEqual([]);
+      layers.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the base layer from the operator namespace the setting names', async () => {
+    recorded.settings.set('crewforge.operatorNamespace', 'ops');
+    const asked: string[] = [];
+    connection = { ...fakeConnection(), client: { request: async (_m: string, p: string) => {
+      asked.push(p);
+      return p.endsWith('/v1alpha1') ? KINDS : '{"items":[]}';
+    } } } as never;
+    const { layers } = make();
+    await kids(layers, (await kids(layers))[0]);
+    expect(asked.some((p) => p.includes('/namespaces/ops/promptmodules'))).toBe(true);
+    expect(asked.some((p) => p.includes('/namespaces/kubemoot/'))).toBe(false);
+  });
+
   it('lets a newer check win when an older one finishes late', async () => {
     write('prompts/crew/bad.md', '---\nuse: banana\n---\n');
     openPromptFile('prompts/crew/bad.md');

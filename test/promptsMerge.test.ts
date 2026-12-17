@@ -89,6 +89,14 @@ describe('previewOf', () => {
     expect(sectionMarker(f).endsWith(' -->')).toBe(true);
   });
 
+  it('neutralizes every double hyphen, so three hyphens and a bracket cannot close the comment', () => {
+    for (const name of ['a--->b.md', 'a---->b.md', 'x-->.md']) {
+      const marker = sectionMarker(mk(name, 'crew'));
+      expect(marker.slice(4, -4)).not.toMatch(/--/);
+      expect(marker.endsWith(' -->')).toBe(true);
+    }
+  });
+
   it('says when nothing applies, and carries the merge warnings', () => {
     const empty = previewOf(effectiveFor([], 'dev'), 'c');
     expect(empty).toContain('No system file applies');

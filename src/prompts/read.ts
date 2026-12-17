@@ -1,7 +1,8 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { KubeTransport } from '../k8s/request';
-import { CREW_LABEL, SYSTEM_NAMESPACE } from '../crew/related';
+import { CREW_LABEL } from '../crew/related';
+import { DEFAULT_OPERATOR_NAMESPACE } from '../memory/operatorTarget';
 import { discoverKinds, listKind, type KubemootKind } from '../source/live';
 import type { Manifest } from '../source/manifests';
 import { errorText } from '../views/errors';
@@ -16,7 +17,7 @@ const PROMPT_ROOTS = ['prompts', '.kubemoot'];
 const MAX_DEPTH = 4;
 /** The largest prompt file read; a prompt is kilobytes, so a bigger file is skipped and said. */
 export const MAX_FILE_BYTES = 1024 * 1024;
-const SKILLS = /^(prompts\/skills)\/[^/]+\/SKILL\.md$/;
+const SKILLS = /^prompts\/skills\/[^/]+\/SKILL\.md$/;
 
 /** Whether a path inside a chart is a file the layers read: a prompt file of some layer, or a skill. */
 export const isReadable = (rel: string): boolean => placeOf(rel) !== undefined || SKILLS.test(rel);
@@ -27,12 +28,15 @@ export interface ChartRead {
   skipped: string[];
 }
 
+const tooLarge = (rel: string): string => `${rel} is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB and was not read`;
+
 async function readOne(file: string, rel: string): Promise<{ file?: ChartFile; skipped?: string }> {
   const size = (await fs.stat(file).catch(() => undefined))?.size;
   if (size === undefined) return {};
-  if (size > MAX_FILE_BYTES) return { skipped: `${rel} is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB and was not read` };
+  if (size > MAX_FILE_BYTES) return { skipped: tooLarge(rel) };
   const bytes = await fs.readFile(file).catch(() => undefined);
   if (!bytes) return {};
+  if (bytes.length > MAX_FILE_BYTES) return { skipped: tooLarge(rel) };
   if (bytes.includes(0)) return { skipped: `${rel} is a binary file and was not read` };
   return { file: { rel, path: file, text: bytes.toString('utf8') } };
 }
@@ -68,14 +72,14 @@ export async function readLocal(root: string, agents: string[]): Promise<{ files
 const promptKind = async (client: KubeTransport): Promise<KubemootKind | undefined> => (await discoverKinds(client)).get(PROMPT_KIND);
 
 /** The base-layer files of the operator's namespace: the Kubemoot defaults, to compare a local crew's overrides against. */
-export async function readBase(client: KubeTransport): Promise<PromptFile[]> {
+export async function readBase(client: KubeTransport, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): Promise<PromptFile[]> {
   const kind = await promptKind(client);
   if (!kind) return [];
-  return (await listKind(client, kind, SYSTEM_NAMESPACE)).filter((m) => layerOf(m).layer === 'base').map(moduleFile);
+  return (await listKind(client, kind, operatorNamespace)).filter((m) => layerOf(m).layer === 'base').map(moduleFile);
 }
 
 /** Reads a live crew's prompts: PromptModule and Agent objects only, never a ConfigMap or a Secret. */
-export async function readCluster(client: KubeTransport, crew: { name: string; namespace: string }): Promise<ClusterCrew & { problem?: string }> {
+export async function readCluster(client: KubeTransport, crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): Promise<ClusterCrew & { problem?: string }> {
   const kinds = await discoverKinds(client);
   const moduleKind = kinds.get(PROMPT_KIND);
   const agentKind = kinds.get(AGENT_KIND);
@@ -83,9 +87,9 @@ export async function readCluster(client: KubeTransport, crew: { name: string; n
   const [own, agents, base] = await Promise.all([
     listKind(client, moduleKind, crew.namespace),
     listKind(client, agentKind, crew.namespace),
-    crew.namespace === SYSTEM_NAMESPACE ? Promise.resolve<Manifest[] | string>([]) : listKind(client, moduleKind, SYSTEM_NAMESPACE).catch((err: unknown) => `The base layer could not be read from ${SYSTEM_NAMESPACE} (${errorText(err)}).`),
+    crew.namespace === operatorNamespace ? Promise.resolve<Manifest[] | string>([]) : listKind(client, moduleKind, operatorNamespace).catch((err: unknown) => `The base layer could not be read from ${operatorNamespace} (${errorText(err)}).`),
   ]);
   const problem = typeof base === 'string' ? base : undefined;
   const modules = [...own, ...(typeof base === 'string' ? [] : base)];
-  return { ...clusterPrompts(modules, agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew.name), crew), problem };
+  return { ...clusterPrompts(modules, agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew.name), crew, operatorNamespace), problem };
 }

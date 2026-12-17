@@ -1,4 +1,6 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { operatorNamespaceSetting } from '../memory/connect';
 import type { Connection } from '../connection';
 import { VIEW_DESCRIPTIONS } from '../definitions';
 import type { CrewSummary } from '../k8s/crews';
@@ -63,6 +65,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
 
   /** Redraws the rows from fresh reads, without checking any file. */
   private redraw(): void {
+    this.generation += 1;
     this.cache.clear();
     this.base = undefined;
     this.changed.fire(undefined);
@@ -70,6 +73,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
 
   /** The list of cluster crews changed: redraws once the changes settle. Only reads what the crews view already holds. */
   crewsChanged(): void {
+    this.generation += 1;
     clearTimeout(this.crewsTimer);
     this.crewsTimer = setTimeout(() => this.redraw(), CREWS_DEBOUNCE_MS);
   }
@@ -130,7 +134,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
       if (node.entry) return await this.readSource(node.entry);
       const connection = this.deps.connection();
       if (!node.crew || !connection) return { files: [], agents: [], skills: [], problem: 'No cluster connection.' };
-      return { skills: [], ...(await readCluster(connection.client, node.crew)) };
+      return { skills: [], ...(await readCluster(connection.client, node.crew, operatorNamespaceSetting())) };
     } catch (err) {
       return { files: [], agents: [], skills: [], problem: errorText(err) };
     }
@@ -152,7 +156,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   private async readBaseLayer(): Promise<PromptFile[]> {
     try {
       const connection = this.deps.connection();
-      return connection ? await readBase(connection.client) : [];
+      return connection ? await readBase(connection.client, operatorNamespaceSetting()) : [];
     } catch {
       return [];
     }
@@ -178,8 +182,9 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   async showEffective(node: PromptNode): Promise<void> {
     if (node.kind !== 'item' || !node.item.agent) return;
     const prompts = await this.load(node.crew);
+    const agentFile = node.item.agent + '.md';
     const text = previewOf(effectiveOf(prompts, node.item.agent), node.crew.label);
-    await this.deps.documents.show({ kind: 'text', path: `/${node.scope.replaceAll(':', '/')}/effective/${node.item.agent}.md`, text, language: 'markdown' });
+    await this.deps.documents.show({ kind: 'text', path: `/${[...node.scope.split(':').flatMap((p) => p.split('/')).filter(Boolean), 'effective', agentFile].map(encodeURIComponent).join('/')}`, text, language: 'markdown' });
   }
 
   /**
@@ -191,7 +196,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
     const open = vscode.workspace.textDocuments.map((d) => d.uri.fsPath).filter(isPromptPath);
     const found: PromptFile[][] = [];
     for (const entry of await this.deps.entries()) {
-      if (!open.some((f) => f.startsWith(entry.source.root))) continue;
+      if (!open.some((f) => f.startsWith(entry.source.root + path.sep))) continue;
       found.push((await this.load({ kind: 'crew', key: `source:${entry.source.root}`, label: entry.source.label, where: '', entry })).files);
     }
     if (run !== this.generation) return;
