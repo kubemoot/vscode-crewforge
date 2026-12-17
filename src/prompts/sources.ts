@@ -1,5 +1,6 @@
 import type { Manifest } from '../source/manifests';
-import { CREW_LABEL, SYSTEM_NAMESPACE } from '../crew/related';
+import { CREW_LABEL } from '../crew/related';
+import { DEFAULT_OPERATOR_NAMESPACE } from '../memory/operatorTarget';
 import { byCodeUnits } from '../text';
 import { specOf, strings, text } from '../crew/values';
 import { AGENT_LABEL, LAYER_LABEL, LAYERS, makeFile, type Layer, type PromptFile } from './model';
@@ -114,20 +115,20 @@ export interface ClusterCrew {
 }
 
 /**
- * The prompt files a crew's agents compose: base-layer modules of the operator's namespace only, and, in the crew's
+ * The prompt files a crew's agents compose: base-layer modules of the operator's namespace (the `operatorNamespace` setting) only, and, in the crew's
  * namespace, moot-layer modules, crew-layer modules the crew's agents name or that carry the crew's label, and agent-layer
  * modules of the crew's agents (one with no agent label is kept, with its note, when the crew names it or carries the label). A module with a layer label we do not know is read as the crew layer.
  */
-export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { name: string; namespace: string }): ClusterCrew {
+export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): ClusterCrew {
   const agentNames = agents.map((a) => a.metadata.name).toSorted(byCodeUnits);
   const named = new Set(agents.flatMap((a) => strings(specOf(a).promptRefs)));
-  const files = modules.filter((m) => belongs(m, crew, agentNames, named)).map(moduleFile);
+  const files = modules.filter((m) => belongs(m, crew, agentNames, named, operatorNamespace)).map(moduleFile);
   return { files, agents: agentNames };
 }
 
-function belongs(m: Manifest, crew: { name: string; namespace: string }, agents: string[], named: Set<string>): boolean {
+function belongs(m: Manifest, crew: { name: string; namespace: string }, agents: string[], named: Set<string>, operatorNamespace: string): boolean {
   const { layer } = layerOf(m);
-  if (layer === 'base') return m.metadata.namespace === SYSTEM_NAMESPACE;
+  if (layer === 'base') return m.metadata.namespace === operatorNamespace;
   if (m.metadata.namespace !== crew.namespace) return false;
   if (layer === 'moot') return true;
   const owned = named.has(m.metadata.name) || m.metadata.labels?.[CREW_LABEL] === crew.name;

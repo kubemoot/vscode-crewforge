@@ -2,7 +2,7 @@ import { SCHEMA_USE, sourceName, type PromptFile } from './model';
 import type { Effective } from './merge';
 
 /** The marker above each section of a preview: which file it came from, and in which layer. */
-const inComment = (text: string): string => text.replaceAll('--', '-\u200B-');
+const inComment = (text: string): string => text.replaceAll('>', '&gt;').replaceAll(/-(?=-)/g, '-\u200B');
 export const sectionMarker = (f: PromptFile): string => `<!-- from ${inComment(f.file)}, ${f.layer} layer, ${inComment(sourceName(f))} -->`;
 
 function heading(f: PromptFile, level: string): string {

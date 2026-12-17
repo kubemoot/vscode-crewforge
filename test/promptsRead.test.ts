@@ -98,6 +98,15 @@ describe('reading the cluster', () => {
     expect(out.files.map((f) => f.file)).toEqual(['c.md']);
   });
 
+  it('reads the base layer from the operator namespace the setting names', async () => {
+    const custom = JSON.stringify({ items: [mod('b', 'ops', { 'kubemoot.ai/layer': 'base' }, { file: 'ratify.md' })] });
+    const routes = { '/v1alpha1': KINDS, '/namespaces/team/promptmodules': team, '/namespaces/ops/promptmodules': custom, '/agents': agents };
+    const out = await readCluster(transport(routes), { name: 'c', namespace: 'team' }, 'ops');
+    expect(out.files.map((f) => f.file).sort()).toEqual(['c.md', 'ratify.md']);
+    expect((await readBase(transport(routes), 'ops')).map((f) => f.file)).toEqual(['ratify.md']);
+    expect(await readBase(transport({ '/v1alpha1': KINDS, '/namespaces/kubemoot/promptmodules': '{}' }))).toEqual([]);
+  });
+
   it('reads a crew in the operator namespace with one list', async () => {
     const calls: string[] = [];
     await readCluster(transport({ '/v1alpha1': KINDS, '/namespaces/kubemoot/promptmodules': sys, '/agents': agents }, calls), { name: 'c', namespace: 'kubemoot' });
