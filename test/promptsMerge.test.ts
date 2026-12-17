@@ -83,6 +83,12 @@ describe('previewOf', () => {
     expect(text.endsWith('\n')).toBe(true);
   });
 
+  it('cannot be broken out of its comment by a file name', () => {
+    const f = mk('a-->b.md', 'crew');
+    expect(sectionMarker(f).slice(0, -3)).not.toContain('-->');
+    expect(sectionMarker(f).endsWith(' -->')).toBe(true);
+  });
+
   it('says when nothing applies, and carries the merge warnings', () => {
     const empty = previewOf(effectiveFor([], 'dev'), 'c');
     expect(empty).toContain('No system file applies');

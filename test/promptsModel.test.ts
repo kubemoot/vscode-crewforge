@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byLayerThenName, DEFAULT_ORDER, impliedUse, makeFile, parseFrontmatter, sourceName } from '../src/prompts/model';
+import { byLayerThenName, MAX_FRONTMATTER_LINES, DEFAULT_ORDER, impliedUse, makeFile, parseFrontmatter, sourceName } from '../src/prompts/model';
 
 const FILE_SOURCE = { kind: 'file', path: '/chart/prompts/crew/a.md' } as const;
 const RATIFY = 'ratify.md';
@@ -41,6 +41,19 @@ describe('parseFrontmatter', () => {
   it('handles an empty file and Windows line endings in the fence', () => {
     expect(parseFrontmatter('').body).toBe('');
     expect(parseFrontmatter('---\r\nuse: tool\r\n---\r\nBody').meta.use).toBe('tool');
+  });
+
+  it('reads frontmatter after a byte order mark', () => {
+    const { meta, body } = parseFrontmatter('\uFEFF---\nuse: tool\n---\nBody');
+    expect(meta.use).toBe('tool');
+    expect(body).toBe('Body');
+  });
+
+  it('does not read a frontmatter block longer than the limit', () => {
+    const long = `---\n${'a: 1\n'.repeat(MAX_FRONTMATTER_LINES + 1)}---\nBody`;
+    const { meta, body } = parseFrontmatter(long);
+    expect(meta.invalid).toMatch(/longer than 200 lines/);
+    expect(body).toBe(long);
   });
 
   it('ignores indented lines when it finds key lines', () => {

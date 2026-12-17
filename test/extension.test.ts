@@ -385,7 +385,7 @@ describe('the inner loop in the extension', () => {
     expect(provider.getTreeItem(source)).toMatchObject({ description: 'Not deployed', contextValue: 'source-bundle' });
     recorded.editorListeners.forEach((l) => l(undefined));
     expect(recorded.statusBarItems[0].visible).toBe(false);
-    // Two save listeners: the inner loop and the Moot being edited.
+    // Three save listeners: the inner loop, the Moot being edited, and the prompt files.
     expect(recorded.saveListeners).toHaveLength(3);
     expect(() => recorded.saveListeners.forEach((l) => l({ uri: Uri.file('/nowhere/x.yaml') }))).not.toThrow();
     // Closing a document that is no Moot being edited is none of the Moot command's business.

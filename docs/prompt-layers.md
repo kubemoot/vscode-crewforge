@@ -23,7 +23,9 @@ the merge leaves them out.
 
 On the cluster, each file is a PromptModule. Its `spec.file` is the file name and `spec.use` its
 use. The label `kubemoot.ai/layer` (`base`, `moot`, `crew`, `agent`) gives its layer, and
-`kubemoot.ai/agent` names the agent of an agent-layer module. A PromptModule written before
+`kubemoot.ai/agent` names the agent of an agent-layer module. CrewForge reads base-layer modules from the operator's Moot (`kubemoot`) only, so a module that
+claims the base layer elsewhere is not shown as one. A `spec.file` that holds a path separator or is
+`.` or `..` is refused and the module name is used instead. A PromptModule written before
 layers, with only `spec.content` and `spec.order`, is read as a crew-layer system file named
 after the module with `.md` added.
 
@@ -78,17 +80,23 @@ PromptModules CrewForge can read. The operator merges the real prompt, so the pr
 rules give, not what a pod runs. To see what a pod runs, read the agent's policy ConfigMap
 through `kubectl kmoot prompt show`, once your Kubemoot version has it.
 
+## What is read from a chart
+
+CrewForge opens only the files a layer or a skill uses, under `prompts/` and `.kubemoot/`. A file
+over 1 MB or a binary file is skipped, and the view says which. An agent-layer module with no
+`kubemoot.ai/agent` label appears under "Agent layer, no agent", since no agent reads it.
+
 ## Warnings
 
-CrewForge marks these in the editor and the Problems panel as warnings, on the files of your
-workspace. The operator's admission webhook is the authority and may refuse a change that
+CrewForge marks these in the editor and the Problems panel as warnings, on the files of a
+workspace chart that has a prompt file open, and again when you save one. The operator's admission webhook is the authority and may refuse a change that
 CrewForge only warns about.
 
 - An override whose `placeholders` or `marker` differ from the file it replaces.
 - A `use` that is not `system`, `turn`, `tool` or `schema`.
 - A `schema` that names a file none of the layers the file reads from holds. This check runs
   when the base layer is loaded, since most schemas live there.
-- Frontmatter that cannot be read (bad YAML, or no closing `---`). The file is read as all body.
+- Frontmatter that cannot be read (bad YAML, no closing `---`, or a block over 200 lines). The file is read as all body.
 
 ## Permissions
 

@@ -1,4 +1,5 @@
 import type { Manifest } from '../source/manifests';
+import { CREW_LABEL, SYSTEM_NAMESPACE } from '../crew/related';
 import { byCodeUnits } from '../text';
 import { specOf, strings, text } from '../crew/values';
 import { AGENT_LABEL, LAYER_LABEL, LAYERS, makeFile, type Layer, type PromptFile } from './model';
@@ -77,21 +78,32 @@ export function layerOf(module: Manifest): { layer: Layer; note?: string } {
   return known ? { layer: known } : { layer: DEFAULT_LAYER, note: `The label ${LAYER_LABEL}=${label} is not one of ${LAYERS.join(', ')}; read as the ${DEFAULT_LAYER} layer.` };
 }
 
+/** A file name with no path in it: no separator, and not `.` or `..`. */
+const isPlainName = (name: string): boolean => !/[\\/]/.test(name) && name !== '.' && name !== '..';
+
+/** The file name of a module: its spec.file when that is a plain name, else the module's name with `.md`; a refused name is said. */
+function fileNameOf(module: Manifest, given: string | undefined): { file: string; note?: string } {
+  if (given === undefined) return { file: `${module.metadata.name}${MARKDOWN}` };
+  if (isPlainName(given)) return { file: given };
+  return { file: `${module.metadata.name}${MARKDOWN}`, note: `spec.file ${JSON.stringify(given)} is not a plain file name; the module name is used instead.` };
+}
+
 /** One PromptModule as a prompt file. An old module (only spec.content and spec.order) is a crew-layer system file named after the module. */
 export function moduleFile(module: Manifest): PromptFile {
   const spec = specOf(module);
   const { layer, note } = layerOf(module);
   const agent = layer === 'agent' ? text(module.metadata.labels?.[AGENT_LABEL]) : undefined;
-  const notes = [note, layer === 'agent' && !agent ? `An agent-layer module without the ${AGENT_LABEL} label belongs to no agent.` : undefined].filter((n): n is string => n !== undefined);
+  const name = fileNameOf(module, text(spec.file));
+  const orphan = layer === 'agent' && !agent ? `An agent-layer module without the ${AGENT_LABEL} label belongs to no agent.` : undefined;
   return makeFile({
-    file: text(spec.file) ?? `${module.metadata.name}${MARKDOWN}`,
+    file: name.file,
     layer,
     agent,
     text: typeof spec.content === 'string' ? spec.content : '',
     declaredUse: text(spec.use),
     declaredOrder: typeof spec.order === 'number' ? spec.order : undefined,
     source: { kind: 'module', name: module.metadata.name, namespace: module.metadata.namespace ?? '' },
-    notes,
+    notes: [note, name.note, orphan].filter((n): n is string => n !== undefined),
   });
 }
 
@@ -102,9 +114,9 @@ export interface ClusterCrew {
 }
 
 /**
- * The prompt files a crew's agents compose: base-layer modules from anywhere (the operator's namespace), and, in the crew's
+ * The prompt files a crew's agents compose: base-layer modules of the operator's namespace only, and, in the crew's
  * namespace, moot-layer modules, crew-layer modules the crew's agents name or that carry the crew's label, and agent-layer
- * modules of the crew's agents. A module with a layer label we do not know is read as the crew layer.
+ * modules of the crew's agents (one with no agent label is kept, with its note, when the crew names it or carries the label). A module with a layer label we do not know is read as the crew layer.
  */
 export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { name: string; namespace: string }): ClusterCrew {
   const agentNames = agents.map((a) => a.metadata.name).toSorted(byCodeUnits);
@@ -115,9 +127,11 @@ export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { 
 
 function belongs(m: Manifest, crew: { name: string; namespace: string }, agents: string[], named: Set<string>): boolean {
   const { layer } = layerOf(m);
-  if (layer === 'base') return true;
+  if (layer === 'base') return m.metadata.namespace === SYSTEM_NAMESPACE;
   if (m.metadata.namespace !== crew.namespace) return false;
   if (layer === 'moot') return true;
-  if (layer === 'agent') return agents.includes(text(m.metadata.labels?.[AGENT_LABEL]) ?? '');
-  return named.has(m.metadata.name) || m.metadata.labels?.['kubemoot.ai/crew'] === crew.name;
+  const owned = named.has(m.metadata.name) || m.metadata.labels?.[CREW_LABEL] === crew.name;
+  if (layer !== 'agent') return owned;
+  const agent = text(m.metadata.labels?.[AGENT_LABEL]);
+  return agent === undefined ? owned : agents.includes(agent);
 }

@@ -23,6 +23,13 @@ describe('crewItems', () => {
     expect(names(crewItems({ files: [mk('MOOT.md', 'moot')], agents: [], skills: [] }, SCOPE))).toEqual(['Moot']);
   });
 
+  it('keeps agent-layer files with no agent visible, with their note', () => {
+    const orphan = makeFile({ file: 'AGENT.md', layer: 'agent', text: '', source: { kind: 'module', name: 'o', namespace: 'n' }, notes: ['belongs to no agent'] });
+    const items = crewItems({ files: [orphan], agents: [], skills: [] }, SCOPE);
+    expect(names(items)).toEqual(['Agent layer, no agent']);
+    expect(items[0].children?.[0].tooltip).toContain('belongs to no agent');
+  });
+
   it('adds an agent known only from an agent-layer file', () => {
     expect(names(crewItems({ files: [mk('A.md', 'agent', 'x', 'ghost')], agents: [], skills: [] }, SCOPE))).toEqual(['ghost']);
   });

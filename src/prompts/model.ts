@@ -15,7 +15,10 @@ export const DEFAULT_ORDER = 100;
 
 export const LAYER_LABEL = 'kubemoot.ai/layer';
 export const AGENT_LABEL = 'kubemoot.ai/agent';
-const SCHEMA_SUFFIX = '.schema.json';
+export const SCHEMA_SUFFIX = '.schema.json';
+/** The longest frontmatter block read, in lines; a longer one is not frontmatter. */
+export const MAX_FRONTMATTER_LINES = 200;
+const BOM = '\uFEFF';
 const FENCE = '---';
 
 /** What a file's frontmatter says. `invalid` holds why it could not be read, when it could not. */
@@ -87,9 +90,11 @@ function fromParsed(parsed: unknown, lines: Record<string, number>): Frontmatter
 }
 
 /** Splits a file into its frontmatter and body. No frontmatter, or frontmatter that is not valid YAML, never throws: the file is read as all body, and `invalid` says why. */
-export function parseFrontmatter(text: string): { meta: Frontmatter; body: string } {
+export function parseFrontmatter(raw: string): { meta: Frontmatter; body: string } {
+  const text = raw.startsWith(BOM) ? raw.slice(1) : raw;
   const lines = text.split('\n');
   const end = closingFence(lines);
+  if (end > MAX_FRONTMATTER_LINES) return { meta: { ...NO_META(), invalid: `the frontmatter is longer than ${MAX_FRONTMATTER_LINES} lines` }, body: text };
   if (end < 0) {
     const open = lines[0]?.trimEnd() === FENCE;
     return { meta: { ...NO_META(), invalid: open ? 'the frontmatter has no closing ---' : undefined }, body: text };
