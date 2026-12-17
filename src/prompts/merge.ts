@@ -13,7 +13,7 @@ export function replacedBy(files: PromptFile[], f: PromptFile): PromptFile | und
 /** What an agent reads once the layers are merged. */
 export interface Effective {
   agent: string;
-  /** The system files in the order they join: `order`, then file name. */
+  /** The system files in the order they join: layer (base first), then `order`, then file name. */
   system: PromptFile[];
   /** The turn, tool and schema files, found by name, sorted by name. */
   lookups: PromptFile[];
@@ -34,7 +34,7 @@ export function effectiveFor(files: PromptFile[], agent: string): Effective {
     byName.set(f.file, f);
   }
   const winners = [...byName.values()];
-  const system = winners.filter((f) => f.use === SYSTEM_USE).sort((a, b) => a.order - b.order || byCodeUnits(a.file, b.file));
+  const system = winners.filter((f) => f.use === SYSTEM_USE).sort((a, b) => layerRank(a.layer) - layerRank(b.layer) || a.order - b.order || byCodeUnits(a.file, b.file));
   const lookups = winners.filter((f) => f.use !== SYSTEM_USE).sort((a, b) => byCodeUnits(a.file, b.file));
   return { agent, system, lookups, notes };
 }

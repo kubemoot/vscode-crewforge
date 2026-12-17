@@ -30,7 +30,8 @@ after the module with `.md` added.
 ## The merge rules
 
 - A file with the same name as a file in a lower layer replaces it. A new name adds.
-- `system` files join into the system prompt in `order`, then by file name, with a blank line
+- `system` files join into the system prompt by layer first (base, Moot, crew, agent, so the
+  more specific text comes later), then by `order`, then by file name, with a blank line
   between them. A file that sets no `order` has 100.
 - `turn`, `tool` and `schema` files are looked up by name.
 - Two files with one name in one layer cannot both be read. The one whose path or module name
@@ -47,7 +48,7 @@ A file may start with a YAML block between two `---` lines:
 | `placeholders` | The `${...}` names the file uses. |
 | `schema` | The JSON Schema file that describes the answer format. |
 | `marker` | Strings the runtime matches in the text, which an override must keep. |
-| `order` | Where a `system` file joins; the default is 100. |
+| `order` | Where a `system` file joins within its layer; the default is 100. |
 
 ## The view
 
