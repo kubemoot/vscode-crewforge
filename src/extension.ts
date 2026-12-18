@@ -67,6 +67,7 @@ import { ReferenceIndex } from './language/referenceIndex';
 import { registerReferenceLanguage } from './language/register';
 import { SourceTreeProvider, type SourceNode } from './views/sourceTree';
 import { YamlCommands, type YamlTarget } from './views/yamlCommands';
+import { CMD_COPY_REPORT, CMD_OPEN_ISSUE, copyReport, openIssue, useReportSource, type FailureReport } from './views/errorReport';
 import { showError, useErrorOutput, writeLine } from './views/notify';
 
 const REFRESH_MS = 30_000;
@@ -258,6 +259,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     if (isSourceNode(node)) return sourceFitness.choose(node);
     return liveFitness.choose(node?.kind === 'section' ? node : undefined);
   };
+  const reportVersion = (context.extension?.packageJSON as { version?: string } | undefined)?.version ?? 'dev';
   const dashboards = new Dashboards({
     extensionUri: context.extensionUri,
     crewforgeVersion: (context.extension?.packageJSON as { version?: string } | undefined)?.version ?? 'dev',
@@ -275,6 +277,7 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       if (node) await sourcesView.reveal(node, { select: true, focus: true, expand: true });
     },
   });
+  useReportSource(() => dashboards.status.latest, reportVersion);
   const definitions = new SourceDefinitions({
     askForm: (spec) => askForm(context.extensionUri, `form:${spec.title}`, spec),
     clusterNames: async (kind) => {
@@ -602,6 +605,8 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
     ),
     vscode.commands.registerCommand('crewforge.removeFromSource', (node?: SourceNode) => guard(() => definitions.remove(node))),
     vscode.commands.registerCommand('crewforge.refreshCrews', () => tree.refresh()),
+    vscode.commands.registerCommand(CMD_COPY_REPORT, (node?: { report?: FailureReport }) => (node?.report ? copyReport(node.report) : undefined)),
+    vscode.commands.registerCommand(CMD_OPEN_ISSUE, (node?: { report?: FailureReport }) => (node?.report ? openIssue(node.report) : undefined)),
     vscode.commands.registerCommand('crewforge.groupByNamespace', () => setGrouping(context, tree, true)),
     vscode.commands.registerCommand('crewforge.listFlat', () => setGrouping(context, tree, false)),
     vscode.commands.registerCommand('crewforge.askCrew', (node?: CrewNode) => commands.askCrew(node)),

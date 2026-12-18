@@ -158,6 +158,9 @@ export function parseFile(content: string): { meta: Frontmatter; body: string } 
   return { meta, body: cut.body.startsWith('\n') ? cut.body.slice(1) : cut.body };
 }
 
+/** A layer named for a person. */
+export const LAYER_TITLE: Record<Layer, string> = { base: 'Base (Kubemoot)', 'moot-archetype': 'Moot archetype', moot: 'Moot', 'crew-archetype': 'Crew archetype', crew: 'Crew', agent: 'Agent' };
+
 export const layerRank = (layer: Layer): number => LAYERS.indexOf(layer);
 
 /** The rank files are replaced by, as the operator's rankOf: the layer, then a file written for a role above one that names no role. */
