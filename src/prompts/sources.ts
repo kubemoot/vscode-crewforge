@@ -4,7 +4,7 @@ import { DEFAULT_OPERATOR_NAMESPACE } from '../memory/operatorTarget';
 import type { Manifest } from '../source/manifests';
 import { byCodeUnits } from '../text';
 import { archetypeModulesFor, archetypeSummary, roleNote, type Archetypes } from './archetype';
-import { AGENT_LABEL, ANSWERS_LABEL, ARCHETYPE_LABEL, DEFAULT_ORDER, impliedUse, LAYER_LABEL, LAYERS, parseFile, ROLE_LABEL, type Layer, type PromptFile } from './model';
+import { AGENT_LABEL, ANSWERS_LABEL, ARCHETYPE_LABEL, CREW_ARCHETYPE_LAYER, DEFAULT_ORDER, impliedUse, LAYER_LABEL, LAYERS, MOOT_ARCHETYPE_LAYER, parseFile, ROLE_LABEL, type Layer, type PromptFile } from './model';
 import { markRejections, resolveModule, type Module } from './resolve';
 
 const PROMPTS = 'prompts';
@@ -122,8 +122,8 @@ function fileOf(m: Manifest, operatorNamespace: string): string | undefined {
 /** The archetype a module of an archetype layer belongs to, and the role a crew-archetype file is written for; no other layer reads either label. */
 function archetypeLabels(m: Manifest, layer: Layer): { archetype?: string; role?: string } {
   const labels = m.metadata.labels;
-  if (layer === 'crew-archetype') return { archetype: text(labels?.[ARCHETYPE_LABEL]), role: text(labels?.[ROLE_LABEL]) };
-  return layer === 'moot-archetype' ? { archetype: text(labels?.[ARCHETYPE_LABEL]) } : {};
+  if (layer === CREW_ARCHETYPE_LAYER) return { archetype: text(labels?.[ARCHETYPE_LABEL]), role: text(labels?.[ROLE_LABEL]) };
+  return layer === MOOT_ARCHETYPE_LAYER ? { archetype: text(labels?.[ARCHETYPE_LABEL]) } : {};
 }
 
 /** One PromptModule as the merge sees it, scoped to the agents that read it. */

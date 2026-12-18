@@ -38,6 +38,12 @@ export interface PromptDeps {
   onCrewsChanged: vscode.Event<unknown>;
 }
 
+/** The archetype notes of a crew, then the role note of one agent when it has one. */
+const archetypeNotesFor = (prompts: CrewPrompts, agent: string): string[] => {
+  const roleNote = prompts.archetypes?.roleNotes[agent];
+  return [...(prompts.archetypes?.notes ?? []), ...(roleNote ? [roleNote] : [])];
+};
+
 const agentsOf = (entry: SourceEntry): string[] => (entry.rendered ?? []).filter((r) => r.manifest.kind === 'Agent').map((r) => r.manifest.metadata.name);
 
 const pathOf = (f: PromptFile): string => (f.source.kind === 'file' ? f.source.path : '');
@@ -192,7 +198,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
     if (node.kind !== 'item' || !node.item.agent) return;
     const prompts = await this.load(node.crew);
     const agentFile = node.item.agent + '.md';
-    const notes = [...(prompts.archetypes?.notes ?? []), ...(prompts.archetypes?.roleNotes[node.item.agent] ? [prompts.archetypes.roleNotes[node.item.agent]] : [])];
+    const notes = archetypeNotesFor(prompts, node.item.agent);
     const text = previewOf(effectiveOf(prompts, node.item.agent), node.crew.label, notes);
     await this.deps.documents.show({ kind: 'text', path: `/${[...node.scope.split(':').flatMap((p) => p.split('/')).filter(Boolean), 'effective', agentFile].map(encodeURIComponent).join('/')}`, text, language: 'markdown' });
   }

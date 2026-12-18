@@ -5,6 +5,10 @@ import { byCodeUnits } from '../text';
 export const LAYERS = ['base', 'moot-archetype', 'moot', 'crew-archetype', 'crew', 'agent'] as const;
 export type Layer = (typeof LAYERS)[number];
 
+/** The two archetype layers: the files of a MootArchetype and of a CrewArchetype. */
+export const MOOT_ARCHETYPE_LAYER = 'moot-archetype' as const;
+export const CREW_ARCHETYPE_LAYER = 'crew-archetype' as const;
+
 /** What a prompt file is for: `system` files join into the system prompt, the others are looked up by name. */
 export const USES = ['system', 'turn', 'tool', 'schema'] as const;
 export const SYSTEM_USE = 'system';

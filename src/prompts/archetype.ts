@@ -1,6 +1,6 @@
 import { objectOf, specOf, text } from '../crew/values';
 import type { Manifest } from '../source/manifests';
-import { ARCHETYPE_LABEL, LAYER_LABEL, ROLE_LABEL } from './model';
+import { ARCHETYPE_LABEL, CREW_ARCHETYPE_LAYER, LAYER_LABEL, MOOT_ARCHETYPE_LAYER, ROLE_LABEL } from './model';
 
 /**
  * The archetypes that apply to a crew, as the operator resolved them: the names are read from `Moot.status.archetype` and
@@ -41,17 +41,18 @@ export function rolesOf(archetype: Manifest | undefined): string[] {
 }
 
 /** What to say about one resource: the operator's own ArchetypeResolved message, or that it reports no archetype. */
-function noteFor(kind: string, m: Manifest | undefined): string {
+function noteFor(kind: string, m: Manifest | undefined, unread?: string): string {
+  if (unread) return `The ${m?.kind ?? 'resource'} could not be read (${unread}), so its ${kind} is unknown and no ${kind} files are shown.`;
   const message = conditionOf(m, RESOLVED)?.message;
   if (message) return message;
   return `The operator reports no ${kind} for this ${m?.kind ?? 'resource'} (status.archetype is empty): an older operator, or none resolves, so no ${kind} files are shown.`;
 }
 
 /** The archetypes of a crew from the status of its Moot and Crew (either may be unknown) and the installed CrewArchetypes. */
-export function resolveArchetypes(input: { crew?: Manifest; moot?: Manifest; crewArchetypes: Manifest[] }): Archetypes {
+export function resolveArchetypes(input: { crew?: Manifest; moot?: Manifest; crewArchetypes: Manifest[]; unread?: { crew?: string; moot?: string } }): Archetypes {
   const crew = archetypeOf(input.crew);
   const declared = input.crewArchetypes.find((a) => crew !== '' && a.metadata.name === crew);
-  return { moot: archetypeOf(input.moot), crew, roles: rolesOf(declared), notes: [noteFor('MootArchetype', input.moot ?? { kind: 'Moot' } as Manifest), noteFor('CrewArchetype', input.crew ?? { kind: 'Crew' } as Manifest)] };
+  return { moot: archetypeOf(input.moot), crew, roles: rolesOf(declared), notes: [noteFor('MootArchetype', input.moot ?? ({ kind: 'Moot' } as Manifest), input.unread?.moot), noteFor('CrewArchetype', input.crew ?? ({ kind: 'Crew' } as Manifest), input.unread?.crew)] };
 }
 
 /** A short name for the crew's archetypes, for a row: `commons / panel`, and `none` for a side the operator names none for. */
@@ -67,11 +68,12 @@ const roleOfAgent = (agent: Manifest): string | undefined => text(specOf(agent).
  */
 export function roleNote(a: Archetypes, agent: Manifest): string | undefined {
   const condition = conditionOf(agent, ROLE_CONDITION);
-  if (condition?.status === 'False' && condition.message) return condition.message;
   const role = roleOfAgent(agent);
-  if (condition || !role || a.crew === '' || a.roles.length === 0 || a.roles.includes(role)) return undefined;
-  return `CrewArchetype ${JSON.stringify(a.crew)} declares no role ${JSON.stringify(role)}, so the agent takes only the archetype's files that name no role.`;
+  if (condition) return condition.status === 'False' ? condition.message || undeclaredRole(a, role) : undefined;
+  return role && a.crew !== '' && a.roles.length > 0 && !a.roles.includes(role) ? undeclaredRole(a, role) : undefined;
 }
+
+const undeclaredRole = (a: Archetypes, role: string | undefined): string => `CrewArchetype ${JSON.stringify(a.crew)} declares no role ${JSON.stringify(role ?? '')}, so the agent takes only the archetype's files that name no role.`;
 
 /**
  * The PromptModules of the operator's namespace that make the two archetype layers for an agent: the files of the MootArchetype,
@@ -81,9 +83,9 @@ export function archetypeModulesFor(modules: Manifest[], operatorNamespace: stri
   const role = roleOfAgent(agent);
   const of = (layer: string, name: string): Manifest[] =>
     name === '' ? [] : modules.filter((m) => (m.metadata.namespace ?? '') === operatorNamespace && m.metadata.labels?.[LAYER_LABEL] === layer && m.metadata.labels?.[ARCHETYPE_LABEL] === name);
-  const crewFiles = of('crew-archetype', a.crew).filter((m) => {
+  const crewFiles = of(CREW_ARCHETYPE_LAYER, a.crew).filter((m) => {
     const own = m.metadata.labels?.[ROLE_LABEL] ?? '';
     return own === '' || own === role;
   });
-  return [...of('moot-archetype', a.moot), ...crewFiles];
+  return [...of(MOOT_ARCHETYPE_LAYER, a.moot), ...crewFiles];
 }
