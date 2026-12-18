@@ -23,11 +23,15 @@ export const KINDS: Record<string, string> = {
   NotificationSink: 'notificationsinks',
   Moot: 'moots',
   MootArchetype: 'mootarchetypes',
+  CrewArchetype: 'crewarchetypes',
+  Recruitment: 'recruitments',
+  RerankModel: 'rerankmodels',
+  BusAccess: 'busaccesses',
   KubemootConfig: 'kubemootconfigs',
 };
 
 /** The kinds the operator serves cluster-scoped. */
-export const CLUSTER_SCOPED = new Set(['Moot', 'MootArchetype', 'KubemootConfig']);
+export const CLUSTER_SCOPED = new Set(['Moot', 'MootArchetype', 'CrewArchetype', 'BusAccess', 'KubemootConfig']);
 
 /** The operator's reports API list of Moots. */
 export const REPORTS_MOOTS = '/apis/reports.kubemoot.ai/v1alpha1/moots';
@@ -161,7 +165,7 @@ const PROSE = 'You are a helpful coordinator. When a question arrives, answer it
 export function seedCrew(cluster: FakeCluster, namespace = 'team-a'): FakeCluster {
   const release = { 'app.kubernetes.io/instance': 'lab', 'app.kubernetes.io/managed-by': 'Helm', 'helm.sh/chart': 'lab-crew-0.4.0' };
   const member = { 'kubemoot.ai/crew': 'lab-ops' };
-  const crew = obj('Crew', 'lab-ops', namespace, { description: 'Answers lab questions' }, release);
+  const crew = obj('Crew', 'lab-ops', namespace, { description: 'Answers lab questions', archetype: { name: 'panel' } }, release);
   crew.metadata.annotations = { 'meta.helm.sh/release-name': 'lab', 'meta.helm.sh/release-namespace': namespace };
   crew.metadata.managedFields = [{ manager: 'helm' }];
   crew.status = { ready: true, phase: 'Ready', agentCount: 2 };
@@ -184,7 +188,7 @@ export function seedCrew(cluster: FakeCluster, namespace = 'team-a'): FakeCluste
     kube,
     obj('MCPServer', 'web', namespace, {}, release),
     obj('MCPServer', 'unrelated', namespace, {}),
-    obj('CrewSchedulingPolicy', 'lab-ops', namespace, { crewRef: 'lab-ops', archetypeRef: 'consent-3' }),
+    obj('CrewSchedulingPolicy', 'lab-ops', namespace, { crewRef: 'lab-ops' }),
   );
 }
 
@@ -192,7 +196,7 @@ export function seedCrew(cluster: FakeCluster, namespace = 'team-a'): FakeCluste
  * What a crew uses beyond its members, as a cluster holds it: a Model of the crew and one
  * of another crew, the ModelServer they run on in the system namespace, a RAGSource the
  * coordinator names with its EmbeddingModel, the namespace's MCPGateway with a quality
- * policy, a NotificationSink, a fitness suite, the consent-3 archetype, and the
+ * policy, a NotificationSink, a fitness suite, the panel CrewArchetype, a Recruitment, and the
  * operator's KubemootConfig. The gateway's tool catalog answers through the service proxy.
  */
 export function seedInfrastructure(cluster: FakeCluster, namespace = 'team-a'): FakeCluster {
@@ -202,7 +206,7 @@ export function seedInfrastructure(cluster: FakeCluster, namespace = 'team-a'): 
   const other = obj('Model', 'big', namespace, { model: 'qwen3:32b', serverRef: 'ollama', contextLength: 32768 }, { 'kubemoot.ai/crew': 'other', latencyClass: 'high' });
   const server = obj('ModelServer', 'ollama', 'kubemoot', { type: 'ollama', endpoint: 'http://ollama:11434', scheduling: { weight: 100 } });
   server.status = { ready: true, phase: 'Ready' };
-  const rag = obj('RAGSource', 'docs', namespace, { source: { type: 'git', git: { url: 'https://example.com/docs.git', branch: 'main', paths: ['docs/'] } }, embeddingModelRef: 'nomic', vectorStore: { type: 'pgvector', endpoint: 'pg:5432/v', collection: 'docs' }, chunking: { chunkSize: 800 } }, release);
+  const rag = obj('RAGSource', 'docs', namespace, { source: { type: 'git', git: { url: 'https://example.com/docs.git', branch: 'main', paths: ['docs/'] } }, embeddingModelRef: 'nomic', chunking: { chunkSize: 800 } }, release);
   rag.status = { ready: true, phase: 'Ready', indexingStats: { lastIndexed: '2026-09-30T08:00:00Z', documentCount: 12 } };
   const gateway = obj('MCPGateway', 'lab-gateway', namespace, { implementation: 'kubemoot', qualityPolicyRef: 'lab-quality' }, release);
   gateway.status = { ready: true, mcpServers: ['kubernetes', 'helm-tools'] };
@@ -223,7 +227,9 @@ export function seedInfrastructure(cluster: FakeCluster, namespace = 'team-a'): 
     obj('MCPQualityPolicy', 'lab-quality', namespace, { allowing: [{}], considering: { enabled: true } }, release),
     obj('NotificationSink', 'pager', namespace, { webhook: { url: 'https://ntfy.example.com/secret-topic' } }),
     obj('CrewFitnessSuite', 'lab-ops-smoke', namespace, { crewRef: 'lab-ops', iterations: 1, scripts: [{ testRef: 'hello' }] }, { 'kubemoot.ai/crew': 'lab-ops' }),
-    { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'consent-3' }, spec: { phases: [{ name: 'triage' }, { name: 'mulling' }, { name: 'synthesis' }] } },
+    { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'commons' }, spec: { description: 'Crews ask each other and the Moot for help.' } },
+    { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'CrewArchetype', metadata: { name: 'panel' }, spec: { phases: [{ name: 'triage' }, { name: 'mulling' }, { name: 'synthesis' }], roles: [{ name: 'coordinator' }] } },
+    obj('Recruitment', 'lab-ops-r1', namespace, { crew: 'lab-ops', requestId: 'r1', scope: 'agent', purpose: 'Needs a reviewer' }),
     { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'KubemootConfig', metadata: { name: 'default' }, spec: {} },
   );
 }

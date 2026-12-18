@@ -136,7 +136,7 @@ describe('the Contents of a crew', () => {
   it("counts every group of the live crew, and links each to the tree", async () => {
     const v = await gatherVitals({ entry }, deps({ declarations }));
     expect(v.contentsFrom).toBe('live');
-    expect(v.contents.map((c) => `${c.group}:${c.count}`)).toEqual(['agents:2', 'prompts:0', 'skills:0', 'models:0', 'rag:0', 'tools:0', 'policies:0', 'notifications:0', 'fitness:0', 'deployment:1']);
+    expect(v.contents.map((c) => `${c.group}:${c.count}`)).toEqual(['agents:2', 'prompts:0', 'skills:0', 'models:0', 'rag:0', 'tools:0', 'policies:0', 'archetypes:0', 'notifications:0', 'recruitments:0', 'fitness:0', 'deployment:1']);
     const html = renderCrewPage(v);
     expect(html).toMatch(/<h2[^>]*>Contents<\/h2>/);
     // A group with nothing in it is not in the tree, so its name is text, not a link; Models still is (it names the cluster's catalog).

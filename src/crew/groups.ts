@@ -1,7 +1,7 @@
 import type { CrewDetails } from './details';
 
 /** The groups a crew's objects are shown in, in both trees and on the crew dashboard, in this order. */
-export const GROUP_ORDER = ['agents', 'prompts', 'skills', 'models', 'rag', 'mcp', 'tools', 'policies', 'notifications', 'fitness', 'deployment'] as const;
+export const GROUP_ORDER = ['agents', 'prompts', 'skills', 'models', 'rag', 'mcp', 'tools', 'policies', 'archetypes', 'notifications', 'recruitments', 'fitness', 'deployment'] as const;
 
 export type Group = (typeof GROUP_ORDER)[number];
 
@@ -43,13 +43,55 @@ export const GROUPS: Record<Group, GroupInfo> = {
   },
   tools: { label: 'Tools', icon: 'tools', rule: "What the crew's agents can use. MCP servers are one kind of tool; each lists the MCP tools the agents use from it." },
   policies: { label: 'Policies', icon: 'law', rule: 'The CrewSchedulingPolicy whose crewRef names the crew.' },
+  archetypes: {
+    label: 'Archetypes',
+    icon: 'workflow',
+    rule: "The CrewArchetype the crew runs on (its roles, phases and signals) and the MootArchetype its Moot runs on, as the operator resolved them (status.archetype), else as the Crew and the Moot name them (spec.archetype).",
+  },
   notifications: { label: 'Notifications', icon: 'bell', rule: "NotificationSinks in the crew's Moot that fire for its agents." },
+  recruitments: {
+    label: 'Recruitments',
+    icon: 'live-share',
+    rule: 'The Recruitments of the crew: each request for help it made (a seat at its table, or a sub-crew), with the phase the operator reached and whether its conversation ended. The operator makes them; CrewForge only shows them.',
+  },
   fitness: {
     label: 'Fitness',
     icon: 'beaker',
     rule: 'The fitness scenarios deployed with the crew (its ConfigMaps labeled kubemoot.ai/fitness-kind=scenarios), which runs from here always use, then the CrewFitnessSuites and CrewFitness runs whose crewRef names the crew.',
   },
   deployment: { label: 'Deployment', icon: 'package', rule: "How the crew was deployed, and the operator's defaults it runs with." },
+};
+
+/**
+ * The group each Kubemoot kind is shown in, in the crew tree and the crew dashboard. Every kind has one: a kind added to Kubemoot
+ * without a group fails the test that reads the CRD fixture. A Moot and the Crew itself are in Deployment: the Moot the crew runs in
+ * and the Crew whose labels say how it was deployed.
+ */
+export const KIND_GROUP: Record<string, Group> = {
+  Agent: 'agents',
+  PromptModule: 'prompts',
+  Skill: 'skills',
+  Model: 'models',
+  ModelServer: 'models',
+  EmbeddingModel: 'rag',
+  RerankModel: 'rag',
+  RAGSource: 'rag',
+  MCPServer: 'mcp',
+  MCPGateway: 'mcp',
+  MCPQualityPolicy: 'mcp',
+  MCPCatalog: 'mcp',
+  MCPServerReport: 'mcp',
+  CrewSchedulingPolicy: 'policies',
+  CrewArchetype: 'archetypes',
+  MootArchetype: 'archetypes',
+  NotificationSink: 'notifications',
+  Recruitment: 'recruitments',
+  CrewFitness: 'fitness',
+  CrewFitnessSuite: 'fitness',
+  Crew: 'deployment',
+  Moot: 'deployment',
+  BusAccess: 'deployment',
+  KubemootConfig: 'deployment',
 };
 
 /** Objects that are not the crew's own are marked so; a tooltip says who owns them. */
@@ -69,16 +111,13 @@ export const COUNTS: Record<Group, (d: CrewDetails) => number> = {
   rag: (d) => d.related.rag.length,
   mcp: (d) => d.mcpServers.length + d.related.mcp.length,
   tools: (d) => d.tools.length,
-  policies: (d) => d.related.policies.filter(isShownPolicy).length,
+  policies: (d) => d.related.policies.length,
+  archetypes: (d) => d.related.archetypes.length,
   notifications: (d) => d.related.notifications.length,
+  recruitments: (d) => d.related.recruitments.length,
   fitness: (d) => (d.scenarios?.length ?? 0) + d.related.fitness.length,
   deployment: () => 1,
 };
-
-/** A MootArchetype is a pattern chosen at creation, not a resource of the crew; the crew tree does not show it. */
-export function isShownPolicy(r: { kind: string }): boolean {
-  return r.kind !== 'MootArchetype';
-}
 
 /** Whether the tree has rows to show under a group: its count, and for Tools also the MCP servers it expands into. The page shows the count alone. */
 export function hasRows(group: Group, d: CrewDetails): boolean {

@@ -136,17 +136,67 @@ describe('policy, notification, fitness, and operator facts', () => {
   it('say what a scheduling policy governs, and mark one that failed validation', () => {
     const csp = factsOf(related(obj('CrewSchedulingPolicy', 'p', NS, { crewRef: 'c', rules: [{ phase: 'mulling' }, { phase: 'triage' }], qualityBias: { reasoning: '0.7', odd: { x: 1 } } })));
     expect(csp.description).toBe('rules for mulling, triage');
-    expect(csp.lines).toContain('Archetype: consent-3');
+    expect(csp.lines.join('\n')).not.toContain('Archetype');
     expect(csp.lines).toContain('Quality bias: reasoning 0.7, odd ');
     expect(csp.ready).toBeUndefined();
-    const bad = factsOf(related(withStatus(obj('CrewSchedulingPolicy', 'p', NS, {}), { validationError: 'phase vote is not in consent-3' })));
+    const bad = factsOf(related(withStatus(obj('CrewSchedulingPolicy', 'p', NS, {}), { validationError: 'phase vote is not in panel' })));
     expect(bad).toMatchObject({ description: 'rules for no phases · invalid', ready: false });
   });
 
-  it('give an archetype its phases in order', () => {
-    const facts = factsOf(related({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'consent-3' }, spec: { phases: [{ name: 'triage' }, { name: 'synthesis' }], description: 'Sociocracy' } } as Obj));
+  it('give a CrewArchetype its description, roles, signals, phases in order, files and conditions', () => {
+    const archetype = withStatus(
+      obj('CrewArchetype', 'panel', '', {
+        description: 'Sociocracy',
+        phases: [{ name: 'triage' }, { name: 'synthesis' }],
+        roles: [{ name: 'coordinator', description: 'Settles the turn' }, { name: 'tooler' }],
+        signals: [{ name: 'agree', meaning: 'Your finding stands' }],
+      }),
+      { valid: true, files: [{ files: ['participation.md'] }, { role: 'coordinator', files: ['opening.md', 'decision.md'] }], conditions: [{ type: 'SignalsDeclared', status: 'False', reason: 'UndeclaredSignal', message: 'opening.md lists vote' }] },
+    );
+    const facts = factsOf(related(archetype));
     expect(facts.description).toBe('triage, synthesis');
-    expect(facts.lines).toContain('Sociocracy');
+    expect(facts).toMatchObject({ icon: 'workflow', ready: true });
+    expect(facts.lines).toEqual(
+      expect.arrayContaining([
+        'Sociocracy',
+        'Phases: triage, synthesis',
+        'Role coordinator: Settles the turn',
+        'Role tooler',
+        'Signal agree: Your finding stands',
+        'Files: participation.md, coordinator/opening.md, coordinator/decision.md',
+        'Condition SignalsDeclared: False (UndeclaredSignal) opening.md lists vote',
+      ]),
+    );
+    expect(factsOf(related(withStatus(obj('CrewArchetype', 'p', '', { phases: [] }), { valid: false }))).lines).toContain('Files: none resolved');
+  });
+
+  it('give a MootArchetype its description, recruit limits, files and validity', () => {
+    const facts = factsOf(related(withStatus(obj('MootArchetype', 'commons', '', { description: 'Crews ask each other', recruit: { scope: 'both', maxPerDiscussion: 2 } }), { valid: false, files: ['asking-a-crew.md'], message: 'no such file' })));
+    expect(facts.description).toBe('Crews ask each other · invalid');
+    expect(facts.ready).toBe(false);
+    expect(facts.lines).toEqual(expect.arrayContaining(['Recruit scope: both', 'Recruit per discussion: 2', 'Files: asking-a-crew.md', 'Valid: false', 'Message: no such file']));
+  });
+
+  it('give a Recruitment its phase, scope, purpose and whether its conversation ended', () => {
+    const ended = withStatus(obj('Recruitment', 'lab-r1', NS, { crew: 'lab', scope: 'agent', purpose: 'Needs a reviewer' }), { phase: 'Retired', conversationEnded: true, agents: ['lab-helper'], decision: { outcome: 'approve' } });
+    const facts = factsOf(related(ended));
+    expect(facts.description).toBe('Retired · agent · conversation ended');
+    expect(facts.lines).toEqual(expect.arrayContaining(['Needs a reviewer', 'Phase: Retired', 'Conversation ended: true', 'Agents made: lab-helper', 'Decision: approve']));
+    const open = factsOf(related(withStatus(obj('Recruitment', 'lab-r2', NS, { crew: 'lab', scope: 'crew' }), { phase: 'Ready' })));
+    expect(open).toMatchObject({ description: 'Ready · crew', ready: true });
+    expect(open.lines).toContain('Conversation ended: false');
+    expect(factsOf(related(obj('Recruitment', 'r', NS, {}))).description).toBe('Pending');
+  });
+
+  it('give a Moot, a BusAccess and a RerankModel their facts', () => {
+    const moot = factsOf(related(withStatus(obj('Moot', 'team', '', { archetype: { name: 'commons' } }), { namespace: 'team-a', doorAddress: 'door:8080' })));
+    expect(moot.description).toBe('team-a · commons');
+    expect(moot.lines).toEqual(expect.arrayContaining(['Space: team-a', 'Archetype: commons', 'Door: door:8080']));
+    const access = factsOf(related(withStatus(obj('BusAccess', 'ba', '', { namespace: 'team-a', write: true, duration: '15m', reason: 'debugging a stuck thread' }), { phase: 'Active', expiresAt: '2026-12-17T10:00:00Z' })));
+    expect(access.description).toBe('Active · team-a');
+    expect(access.lines).toEqual(expect.arrayContaining(['Moot space: team-a', 'Write access: true', 'Expires: 2026-12-17T10:00:00Z']));
+    const rerank = factsOf(related(withStatus(obj('RerankModel', 'bge', NS, { model: 'bge-reranker', serverRef: 'vllm', protocol: 'tei' }), { state: 'Available', ready: true })));
+    expect(rerank).toMatchObject({ description: 'bge-reranker · Available', ready: true });
   });
 
   it("say where a sink sends concerns by host only, since the rest of its URL may be a secret", () => {

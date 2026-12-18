@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  archetypeOf,
   bundleObjects,
   loadCrewDetails,
   mcpServersOf,
@@ -11,6 +10,7 @@ import {
   toolsOf,
   toSkill,
 } from '../src/crew/details';
+import { archetypeNameOf } from '../src/crew/related';
 import { KubeError } from '../src/k8s/request';
 import { discoverKinds } from '../src/source/live';
 import { FakeCluster, obj, seedCrew } from './fakeCluster';
@@ -116,10 +116,13 @@ describe('mcpServersOf and toolsOf', () => {
     ]);
   });
 
-  it('finds the archetype of the policy for this crew only', () => {
-    expect(archetypeOf('c', [obj('CrewSchedulingPolicy', 'p', 'n', { crewRef: 'other', archetypeRef: 'x' }), obj('CrewSchedulingPolicy', 'q', 'n', { crewRef: 'c', archetypeRef: 'consent-3' })])).toBe('consent-3');
-    expect(archetypeOf('c', [obj('CrewSchedulingPolicy', 'q', 'n', { crewRef: 'c' })])).toBeUndefined();
-    expect(archetypeOf('c', [])).toBeUndefined();
+  it("names the crew's archetype from what the operator resolved, else from what the Crew names, and none when neither says", () => {
+    const named = obj('Crew', 'c', 'n', { archetype: { name: 'panel' } });
+    expect(archetypeNameOf(named)).toBe('panel');
+    named.status = { archetype: 'ring' };
+    expect(archetypeNameOf(named)).toBe('ring');
+    expect(archetypeNameOf(obj('Crew', 'c', 'n', {}))).toBeUndefined();
+    expect(archetypeNameOf(undefined)).toBeUndefined();
   });
 });
 
@@ -132,7 +135,7 @@ describe('loadCrewDetails', () => {
     expect(details.skills.map((s) => s.name)).toEqual(['runbook']);
     expect(details.mcpServers.map((s) => s.name)).toEqual(['kubernetes', 'web']);
     expect(details.tools.map((t) => t.name)).toEqual(['helm_list', 'pods_list']);
-    expect(details.archetype).toBe('consent-3');
+    expect(details.archetype).toBe('panel');
     expect(details.problems).toEqual([]);
   });
 

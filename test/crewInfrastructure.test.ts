@@ -31,7 +31,8 @@ describe('a live crew with its infrastructure', () => {
     await details();
     const paths = cluster.calls.map((c) => c.path);
     expect(paths).toContain('/apis/kubemoot.ai/v1alpha1/namespaces/kubemoot/modelservers');
-    expect(paths).toContain('/apis/kubemoot.ai/v1alpha1/mootarchetypes');
+    for (const plural of ['mootarchetypes', 'crewarchetypes', 'moots', 'busaccesses']) expect(paths).toContain(`/apis/kubemoot.ai/v1alpha1/${plural}`);
+    for (const plural of ['recruitments', 'rerankmodels']) expect(paths).toContain(`/apis/kubemoot.ai/v1alpha1/namespaces/${NS}/${plural}`);
     expect(paths).toContain('/apis/kubemoot.ai/v1alpha1/kubemootconfigs');
     expect(paths).toContain(`/apis/kubemoot.ai/v1alpha1/namespaces/${NS}/notificationsinks`);
     expect(cluster.calls.every((c) => c.method === 'GET')).toBe(true);
@@ -63,23 +64,28 @@ describe('a live crew with its infrastructure', () => {
     expect(servers.map((v) => `${v.label}|${v.description ?? ''}`)).toEqual(['helm-tools|', 'kubernetes|ready · 2 tools', 'web|']);
     expect(servers[0].tooltip).toContain("registered with the agents' gateway");
     expect(shown(leaves(d, 'deployment')).filter((x) => /^lab-(gateway|quality)\|/.test(x))).toEqual(['lab-gateway|MCPGateway · kubemoot · 2 servers', 'lab-quality|MCPQualityPolicy · 1 allowed · 0 blocked · AI review on']);
-    // MootArchetype is not shown anywhere in a crew's tree.
     expect(shown(leaves(d, 'policies'))).toEqual(['lab-ops|CrewSchedulingPolicy · rules for no phases']);
+    // The CrewArchetype the Crew names, with its phases; this cluster has no Moot, so no MootArchetype is named.
+    expect(shown(leaves(d, 'archetypes'))).toEqual(['panel|CrewArchetype · shared · triage, mulling, synthesis']);
+    expect(shown(leaves(d, 'recruitments'))).toEqual(['r1|Recruitment · Pending · agent']);
     expect(shown(leaves(d, 'notifications'))).toEqual(['pager|NotificationSink · shared · ntfy.example.com · every agent']);
     expect(shown(leaves(d, 'fitness'))).toEqual(['lab-ops-smoke|CrewFitnessSuite · 1 scenario, 1 each']);
     expect(shown(leaves(d, 'deployment')).at(-1)).toBe('default|KubemootConfig · shared · operator defaults');
     expect(d.gateway?.metadata.name).toBe('lab-gateway');
-    expect((sectionsOf(summary, d) as Section[]).map((s) => sectionItem(s).description)).toEqual(['Not all ready', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    expect((sectionsOf(summary, d) as Section[]).map((s) => sectionItem(s).description)).toEqual(['Not all ready', ...Array<undefined>(11).fill(undefined)]);
   });
 
   it('marks a named object that is missing, and one a namespace account cannot read', async () => {
     cluster.failures.set('/apis/kubemoot.ai/v1alpha1/namespaces/kubemoot/modelservers', new KubeError('forbidden', 403));
-    cluster.failures.set('/apis/kubemoot.ai/v1alpha1/mootarchetypes', new KubeError('forbidden', 403));
+    cluster.failures.set('/apis/kubemoot.ai/v1alpha1/crewarchetypes', new KubeError('forbidden', 403));
     const d = await details();
     expect(d.problems).toEqual([]);
     const server = leaves(d, 'models')[2];
     expect(server.view).toMatchObject({ description: 'ModelServer · shared · ModelServer · not found', icon: 'warning', ref: undefined });
     expect(server.view.tooltip).toContain('a Model runs on it; this account cannot read it');
+    expect(d.related.archetypes[0]).toMatchObject({ kind: 'CrewArchetype', name: 'panel' });
+    expect(d.related.archetypes[0].object).toBeUndefined();
+    expect(d.related.archetypes[0].reason).toContain('this account cannot read it');
     expect(missingText(new Set())('Model')).toBe('not found');
   });
 
@@ -105,11 +111,11 @@ describe('a live crew with its infrastructure', () => {
     kube.status = { ready: true, tools: [{ description: 'no name' }, null, { name: 'pods_list', description: 'List pods' }, { name: 'pods_list' }] };
     cluster.objects.find((o) => o.kind === 'MCPServer' && o.metadata.name === 'web')!.status = { tools: 'not a list' };
     cluster.bodies.set('/apis/kubemoot.ai/v1alpha1/kubemootconfigs', '{}');
-    cluster.bodies.set('/apis/kubemoot.ai/v1alpha1/mootarchetypes', JSON.stringify({ items: [{ metadata: { name: 'consent-3' } }] }));
+    cluster.bodies.set('/apis/kubemoot.ai/v1alpha1/crewarchetypes', JSON.stringify({ items: [{ metadata: { name: 'panel' } }] }));
     const d = await details();
     expect(d.tools.find((t) => t.name === 'pods_list')).toMatchObject({ server: 'kubernetes', description: 'List pods' });
     expect(d.related.operator).toEqual([]);
-    expect(d.related.policies[1].object).toMatchObject({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype' });
+    expect(d.related.archetypes[0].object).toMatchObject({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'CrewArchetype' });
   });
 
   it('shows a related object without readiness in its own icon', () => {
@@ -204,11 +210,11 @@ describe('the Tools group of a live crew', () => {
 describe('live documents of cluster-scoped objects and of text', () => {
   it('reads a cluster-scoped object by its cluster path, and names its document under cluster', async () => {
     const kinds = await discoverKinds(cluster);
-    expect(livePath({ kind: 'MootArchetype', name: 'consent-3', namespace: '' }, kinds)).toBe('/apis/kubemoot.ai/v1alpha1/mootarchetypes/consent-3');
-    expect(liveUri({ kind: 'object', ref: { kind: 'MootArchetype', name: 'consent-3', namespace: '' } }).toString()).toBe('crewforge-live:/cluster/MootArchetype/consent-3.yaml');
+    expect(livePath({ kind: 'MootArchetype', name: 'commons', namespace: '' }, kinds)).toBe('/apis/kubemoot.ai/v1alpha1/mootarchetypes/commons');
+    expect(liveUri({ kind: 'object', ref: { kind: 'MootArchetype', name: 'commons', namespace: '' } }).toString()).toBe('crewforge-live:/cluster/MootArchetype/commons.yaml');
     const documents = new LiveDocuments(() => ({ source: '/k', context: 'lab', client: cluster as unknown as KubeClient }));
-    await documents.show({ kind: 'object', ref: { kind: 'MootArchetype', name: 'consent-3', namespace: '' } });
-    expect(await documents.provideTextDocumentContent(Uri.parse('crewforge-live:/cluster/MootArchetype/consent-3.yaml') as never)).toContain('name: consent-3');
+    await documents.show({ kind: 'object', ref: { kind: 'MootArchetype', name: 'commons', namespace: '' } });
+    expect(await documents.provideTextDocumentContent(Uri.parse('crewforge-live:/cluster/MootArchetype/commons.yaml') as never)).toContain('name: commons');
   });
 
   it('shows a page of text as given, in its language', async () => {

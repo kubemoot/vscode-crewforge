@@ -105,7 +105,7 @@ describe('the scenarios a crew carries', () => {
 
 /** Details with these scenarios and runs, the rest empty. */
 function details(scenarios: DeployedScenario[], runs: ReturnType<typeof obj>[] = [], changed?: boolean): CrewDetails {
-  const empty = { models: [], rag: [], mcp: [], policies: [], notifications: [], operator: [] };
+  const empty = { models: [], rag: [], mcp: [], policies: [], archetypes: [], recruitments: [], notifications: [], operator: [] };
   const fitness = runs.map((o) => ({ kind: o.kind, name: o.metadata.name, namespace: 'crew-test', object: o, reason: 'its crewRef names this crew' }));
   return { crew: obj('Crew', 'test', 'crew-test'), agents: [], skills: [], promptModules: [], mcpServers: [], tools: [], related: { ...empty, fitness }, problems: [], scenarios, scenariosChanged: changed } as CrewDetails;
 }

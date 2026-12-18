@@ -36,8 +36,10 @@ CrewForge writes only Kubemoot resources and Helm releases of them to the cluste
 ## Your first crew
 
 1. Click the Kubemoot mark (the round table) in the activity bar. **Moots** lists the Moots you may view.
-2. Right-click a folder in the Explorer and choose **New Kubemoot Crew Here**. It scaffolds a
-   small working crew: a coordinator and 1 to 5 specialists that answer questions about what runs in their Moot, read-only.
+2. Right-click a folder in the Explorer and choose **New Kubemoot Crew Here**. Pick the
+   CrewArchetype the crew runs on (the cluster's list, `panel` unless you choose another). It scaffolds a
+   small working crew that answers questions about what runs in their Moot, read-only, and names its
+   archetype in `Crew.spec.archetype`. See [Create a crew and its agents](docs/creating-crews.md).
 3. Choose **Deploy to Moot...** on the new crew in **Crew Sources** and pick a Moot.
 4. Choose **Ask** on the deployed crew, type a question, and press Enter.
 
@@ -49,6 +51,14 @@ cluster, shows which archetypes the operator reports for the crew, marks which f
 merged result with the file and layer of each part. Warnings in the editor flag an override
 that changes placeholders or markers, an unknown `use`, and a `schema` that names an absent
 file. See [Prompt layers and the effective prompt](docs/prompt-layers.md).
+
+## Every Kubemoot kind
+
+Each crew in **Moots** lists everything it is made of and runs on, a group for each kind: Agents, Prompts, Skills,
+Models, RAG Sources, Tools, Policies, **Archetypes** (its CrewArchetype and its Moot's MootArchetype, with
+roles, signals, phases and files), Notifications, **Recruitments** (each request for help, with its phase and whether its
+conversation ended), Fitness, and Deployment (the Moot, bus access, and the operator's defaults). A test fails the
+build when a Kubemoot kind has no view. See [Every Kubemoot kind](docs/kinds.md).
 
 ## Learn more
 

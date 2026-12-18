@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { agentLine, agentTooltip, lines, missingPromptTooltip, promptLine, promptTooltip, usersText } from '../crew/describe';
 import type { AgentInfo, CrewDetails, McpServerInfo, PromptModuleInfo, SkillInfo, ToolInfo } from '../crew/details';
 import { shortName } from '../crew/displayName';
-import { emptyLine, hasRows, GROUPS, isShownPolicy, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
+import { emptyLine, hasRows, GROUPS, LIVE_ORDER, SHARED, sharedLine, type Group } from '../crew/groups';
 import { catalogModels, factsOf, readyOf } from '../crew/kindFacts';
 import { CATALOG_REASON, type Related } from '../crew/related';
 import { parameters, toolOrigin, type ToolCatalog } from '../crew/toolCatalog';
@@ -73,8 +73,10 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   rag: (crew, d) => d.related.rag.map((r) => relatedView(r, crew.name)),
   mcp: (crew, d) => [...d.mcpServers.map((s) => serverView(crew, s)), ...d.related.mcp.map((r) => relatedView(r, crew.name))],
   tools: () => [],
-  policies: (crew, d) => d.related.policies.filter(isShownPolicy).map((r) => relatedView(r, crew.name)),
+  policies: (crew, d) => d.related.policies.map((r) => relatedView(r, crew.name)),
+  archetypes: (crew, d) => d.related.archetypes.map((r) => relatedView(r, crew.name)),
   notifications: (crew, d) => d.related.notifications.map((r) => relatedView(r, crew.name)),
+  recruitments: (crew, d) => d.related.recruitments.map((r) => relatedView(r, crew.name)),
   fitness: (_crew, d) => [...(d.scenarios ?? []).map(scenarioView), ...d.related.fitness.map(fitnessRunView)],
   deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.map((r) => relatedView(r))],
 };

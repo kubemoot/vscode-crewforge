@@ -42,7 +42,7 @@ describe('crew sections', () => {
   it('lists every group in order, each with a summary, an id, and its relationship rule', async () => {
     const sections = sectionsOf(summary, await details()) as Section[];
     // The groups this crew has nothing in (RAG Sources, Notifications, Fitness) are not in the tree.
-    expect(sections.map((s) => s.section)).toEqual(['agents', 'prompts', 'skills', 'models', 'tools', 'policies', 'deployment']);
+    expect(sections.map((s) => s.section)).toEqual(['agents', 'prompts', 'skills', 'models', 'tools', 'policies', 'archetypes', 'deployment']);
     expect(GROUP_ORDER).toContain('mcp');
     expect(LIVE_ORDER).not.toContain('mcp');
     const items = sections.map(sectionItem);
@@ -53,6 +53,7 @@ describe('crew sections', () => {
       "Models|the cluster's model catalog",
       'Tools|',
       'Policies|',
+      'Archetypes|',
       'Deployment|',
     ]);
     expect(items[0]).toMatchObject({ contextValue: 'crewSection-agents', id: 'section:team-a/lab-ops:agents', collapsibleState: TreeItemCollapsibleState.Collapsed });

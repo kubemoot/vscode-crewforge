@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATALOG_REASON,
+  archetypeNameOf,
+  archetypesOf,
   fitnessOf,
   liveOwn,
   mcpInfraOf,
@@ -11,6 +13,7 @@ import {
   ownerOf,
   policiesOf,
   ragOf,
+  recruitmentsOf,
   relatedOf,
   type Obj,
   type RelationInput,
@@ -167,23 +170,50 @@ describe('MCP infrastructure', () => {
 });
 
 describe('policies, notifications, fitness, and the operator', () => {
-  it("lists the crew's scheduling policy as its own and the archetype it runs, the default one when it names none", () => {
-    const archetype: Obj = { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'consent-3' } };
+  it("lists the crew's scheduling policies as its own, and no archetype: a policy names none", () => {
     const items = policiesOf(
       input([
         obj('CrewSchedulingPolicy', 'sched', NS, { crewRef: 'lab-ops' }),
-        obj('CrewSchedulingPolicy', 'robert', NS, { crewRef: 'lab-ops', archetypeRef: 'roberts-rules' }),
+        obj('CrewSchedulingPolicy', 'second', NS, { crewRef: 'lab-ops' }),
         obj('CrewSchedulingPolicy', 'theirs', NS, { crewRef: 'other' }),
-        archetype,
+        { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'commons' } },
       ]),
     );
-    expect(summary(items)).toEqual([
-      'CrewSchedulingPolicy/robert|own|its crewRef names this crew|found',
-      'CrewSchedulingPolicy/sched|own|its crewRef names this crew|found',
-      'MootArchetype/consent-3|the cluster|the scheduling policy runs it|found',
-      'MootArchetype/roberts-rules|the cluster|the scheduling policy runs it; not found|missing',
-    ]);
+    expect(summary(items)).toEqual(['CrewSchedulingPolicy/sched|own|its crewRef names this crew|found', 'CrewSchedulingPolicy/second|own|its crewRef names this crew|found']);
     expect(policiesOf(input([]))).toEqual([]);
+  });
+
+  it('names an archetype from the status the operator wrote, else from the spec', () => {
+    expect(archetypeNameOf(obj('Crew', 'c', NS, { archetype: { name: 'panel' } }))).toBe('panel');
+    expect(archetypeNameOf({ ...obj('Crew', 'c', NS, { archetype: { name: 'panel' } }), status: { archetype: 'ring' } })).toBe('ring');
+    expect(archetypeNameOf({ ...obj('Moot', 'm', ''), status: { archetype: '' } })).toBeUndefined();
+  });
+
+  it("lists the CrewArchetype the Crew runs on, then the MootArchetype of its Moot, each missing when it is not installed", () => {
+    const crewObject = obj('Crew', 'lab-ops', NS, { archetype: { name: 'panel' } });
+    const moot = { ...obj('Moot', 'team', '', { archetype: { name: 'commons' } }), status: { namespace: NS } };
+    const panel: Obj = { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'CrewArchetype', metadata: { name: 'panel' } };
+    expect(summary(archetypesOf(input([moot, panel], { crewObject })))).toEqual(['CrewArchetype/panel|the cluster|the crew runs on it|found', "MootArchetype/commons|the cluster|the crew's Moot runs on it; not found|missing"]);
+    expect(archetypesOf(input([], { crewObject: obj('Crew', 'lab-ops', NS, {}) }))).toEqual([]);
+    expect(archetypesOf(input([moot]))).toHaveLength(1);
+  });
+
+  it('lists the Recruitments the crew asked for or that formed it, and not another crew\'s', () => {
+    const items = recruitmentsOf(
+      input([
+        obj('Recruitment', 'lab-ops-r1', NS, { crew: 'lab-ops' }),
+        { ...obj('Recruitment', 'sub-r2', NS, { crew: 'other' }), status: { crew: 'lab-ops' } },
+        obj('Recruitment', 'other-r3', NS, { crew: 'other' }),
+        obj('Recruitment', 'lab-ops-elsewhere', 'elsewhere', { crew: 'lab-ops' }),
+      ]),
+    );
+    expect(summary(items)).toEqual(['Recruitment/lab-ops-r1|own|the crew asked for help|found', 'Recruitment/sub-r2|own|it formed this crew|found']);
+  });
+
+  it("lists the operator's side of a crew: its defaults, its Moot, and the bus access for its Moot", () => {
+    const moot = { ...obj('Moot', 'team', ''), status: { namespace: NS } };
+    const items = operatorOf(input([obj('KubemootConfig', 'default', ''), moot, obj('BusAccess', 'ba-1', '', { namespace: NS }), obj('BusAccess', 'ba-2', '', { namespace: 'elsewhere' })]));
+    expect(summary(items)).toEqual(['KubemootConfig/default|the Kubemoot operator|the defaults every crew runs with|found', 'Moot/team|the Kubemoot operator|the Moot the crew runs in|found', 'BusAccess/ba-1|the Kubemoot operator|a grant of access to the bus of the Moot the crew runs in|found']);
   });
 
   it('lists sinks that fire for the crew: no agent filter, a filter naming its agent, or its own', () => {

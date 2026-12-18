@@ -1,7 +1,7 @@
 import { byCodeUnits } from '../text';
 import { abilityOfLabel, LEGACY_LATENCY_LABEL, SIZE_LABEL, sizeClassFor } from './sizes';
 import { objectOf, strings, text } from './values';
-import type { Obj, Related } from './related';
+import { archetypeNameOf, type Obj, type Related } from './related';
 
 /** What a tree shows for one related object: a short line, the hover lines, an icon, and its readiness when the object says. */
 export interface KindFacts {
@@ -184,6 +184,7 @@ function ragSource(o: Obj): KindFacts {
       `Indexes ${indexes(o.spec)}`,
       `Chunking: ${chunkingText(o.spec)}`,
       fact('Embedding model', o.spec?.embeddingModelRef),
+      fact('Rerank model', obj(o.spec?.rerank).modelRef),
       fact('Vector store', line(text(store.type), text(store.collection))),
       `Last indexed: ${last ?? 'not yet'}`,
       fact('Documents', stats.documentCount),
@@ -256,7 +257,6 @@ function schedulingPolicy(o: Obj): KindFacts {
     description: line(`rules for ${phases.join(', ') || 'no phases'}`, error && 'invalid'),
     lines: [
       'Governs which Model each phase of the Moot runs on: required and preferred Model labels, and the speed or quality lean per capability.',
-      fact('Archetype', o.spec?.archetypeRef ?? 'consent-3'),
       fact('Phases with rules', phases.join(', ')),
       fact('Quality bias', bias.join(', ')),
       fact('Validation error', error),
@@ -266,12 +266,123 @@ function schedulingPolicy(o: Obj): KindFacts {
   };
 }
 
+/** One line per condition: its type, status, reason and message. */
+function conditionLines(o: Obj): string[] {
+  return list(o.status?.conditions)
+    .map(obj)
+    .map((c) => {
+      const reason = text(c.reason);
+      const said = [text(c.status), reason && '(' + reason + ')', text(c.message)].filter(Boolean).join(' ');
+      return `Condition ${text(c.type) ?? ''}: ${said}`;
+    });
+}
+
+/** The names of the objects in a list, each with the field that describes it when it has one: `name: description`. */
+function namedLines(items: unknown, describing: string): string[] {
+  return list(items)
+    .map(obj)
+    .filter((i) => text(i.name))
+    .map((i) => [text(i.name), text(i[describing])].filter(Boolean).join(': '));
+}
+
+/** The files an archetype resolved, from its status: a CrewArchetype lists them by role, a MootArchetype as a list of names. */
+function archetypeFiles(o: Obj): string[] {
+  return list(o.status?.files).flatMap((f) => {
+    if (typeof f === 'string') return [f];
+    const entry = obj(f);
+    const role = text(entry.role);
+    return strings(entry.files).map((name) => (role ? `${role}/${name}` : name));
+  });
+}
+
+/** The lines the two archetype kinds share: the files the operator resolved, whether the resource is valid, and its conditions. */
+function archetypeStatus(o: Obj): string[] {
+  const files = archetypeFiles(o);
+  return [files.length ? `Files: ${files.join(', ')}` : 'Files: none resolved', fact('Valid', o.status?.valid), fact('Message', o.status?.message), ...conditionLines(o)].filter(defined);
+}
+
 function archetype(o: Obj): KindFacts {
-  const phases = list(o.spec?.phases).map((p) => text(obj(p).name)).filter(defined);
+  const recruit = obj(o.spec?.recruit);
   return {
-    description: phases.join(', '),
-    lines: ['Governs how the coordinator runs the Moot: its phases and their order.', fact('Phases', phases.join(', ')), text(o.spec?.description)].filter(defined),
+    description: line(text(o.spec?.description), o.status?.valid === false && 'invalid'),
+    lines: [
+      'Governs how the crews of a Moot work together: how a crew asks another crew and the Moot for help.',
+      text(o.spec?.description),
+      fact('Recruit scope', recruit.scope),
+      fact('Recruit per discussion', recruit.maxPerDiscussion),
+      ...archetypeStatus(o),
+    ].filter(defined),
     icon: 'workflow',
+    ready: o.status?.valid === undefined ? undefined : o.status.valid === true,
+  };
+}
+
+function crewArchetype(o: Obj): KindFacts {
+  const phases = list(o.spec?.phases).map((p) => text(obj(p).name)).filter(defined);
+  const roles = namedLines(o.spec?.roles, 'description');
+  const signals = namedLines(o.spec?.signals, 'meaning');
+  return {
+    description: line(phases.join(', '), o.status?.valid === false && 'invalid'),
+    lines: [
+      'Governs how the agents of a crew work together: the roles they take, the phases a discussion passes through, and the signals they record.',
+      text(o.spec?.description),
+      fact('Phases', phases.join(', ')),
+      ...roles.map((r) => `Role ${r}`),
+      ...signals.map((g) => `Signal ${g}`),
+      ...archetypeStatus(o),
+    ].filter(defined),
+    icon: 'workflow',
+    ready: o.status?.valid === undefined ? undefined : o.status.valid === true,
+  };
+}
+
+function recruitment(o: Obj): KindFacts {
+  const spec = obj(o.spec);
+  const status = obj(o.status);
+  const ended = status.conversationEnded === true;
+  return {
+    description: line(text(status.phase) ?? 'Pending', text(spec.scope), ended && 'conversation ended'),
+    lines: [
+      "One request for help from a crew, as the operator recorded it: a seat at the crew's table, or a sub-crew.",
+      text(spec.purpose),
+      fact('Phase', status.phase),
+      fact('Reason', status.reason),
+      fact('Scope', spec.scope),
+      fact('Asked by crew', spec.crew),
+      fact('Sub-crew', status.crew),
+      fact('Agents made', strings(status.agents).join(', ')),
+      fact('Conversation ended', status.conversationEnded ?? false),
+      fact('Approval', obj(status.approval).mode),
+      fact('Decision', obj(status.decision).outcome),
+      fact('Message', status.message),
+    ].filter(defined),
+    icon: 'live-share',
+    ready: text(status.phase) === 'Ready' ? true : undefined,
+  };
+}
+
+function moot(o: Obj): KindFacts {
+  return {
+    description: line(text(o.status?.namespace), archetypeNameOf(o)),
+    lines: ['The Moot: the space its crews meet in, with its bus, memory and door.', fact('Space', o.status?.namespace), fact('Archetype', archetypeNameOf(o)), fact('Door', o.status?.doorAddress), ...conditionLines(o)].filter(defined),
+    icon: 'organization',
+  };
+}
+
+function busAccess(o: Obj): KindFacts {
+  return {
+    description: line(text(o.status?.phase), text(o.spec?.namespace)),
+    lines: ['A grant of access to a Moot bus for a person, for a limited time.', fact('Moot space', o.spec?.namespace), fact('Phase', o.status?.phase), fact('Write access', o.spec?.write ?? false), fact('Duration', o.spec?.duration), fact('Expires', o.status?.expiresAt), fact('Reason', o.spec?.reason)].filter(defined),
+    icon: 'key',
+  };
+}
+
+function rerankModel(o: Obj): KindFacts {
+  return {
+    description: line(text(o.spec?.model), text(o.status?.state)),
+    lines: ['A model that reorders what a RAG source retrieved, by how well each passage answers the question.', fact('Model', o.spec?.model), fact('Server', o.spec?.serverRef), fact('Protocol', o.spec?.protocol), fact('State', o.status?.state), fact('Endpoint', o.status?.endpoint)].filter(defined),
+    icon: 'sort-precedence',
+    ready: readyOf(o),
   };
 }
 
@@ -328,7 +439,11 @@ function config(o: Obj): KindFacts {
   };
 }
 
-const FACTS: Record<string, (o: Obj) => KindFacts> = {
+/** The kinds whose rows are made by the member views of the trees (agents, prompts, skills, MCP servers, the crew), not from these facts. */
+export const OWN_VIEW_KINDS: readonly string[] = ['Agent', 'PromptModule', 'Skill', 'MCPServer', 'Crew'];
+
+/** The kinds that have facts here: every other kind of a crew's objects. */
+export const FACTS: Record<string, (o: Obj) => KindFacts> = {
   Model: model,
   ModelServer: server,
   EmbeddingModel: embeddingModel,
@@ -339,6 +454,11 @@ const FACTS: Record<string, (o: Obj) => KindFacts> = {
   MCPServerReport: report,
   CrewSchedulingPolicy: schedulingPolicy,
   MootArchetype: archetype,
+  CrewArchetype: crewArchetype,
+  Recruitment: recruitment,
+  Moot: moot,
+  BusAccess: busAccess,
+  RerankModel: rerankModel,
   NotificationSink: sink,
   CrewFitnessSuite: suite,
   CrewFitness: fitness,

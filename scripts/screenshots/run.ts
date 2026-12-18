@@ -74,7 +74,7 @@ function deployedCrew(chart: string): FakeCluster {
   return cluster.add(...fitnessRuns(), ...sharedInfrastructure());
 }
 
-/** What the cluster shares with every crew: the ModelServer whose model catalog the crew selects from, and the consent-3 archetype. */
+/** What the cluster shares with every crew: the ModelServer whose model catalog the crew selects from, and the two archetypes a Moot and a crew run on, commons and panel. */
 function sharedInfrastructure(): Manifest[] {
   const server = obj('ModelServer', 'ollama', 'kubemoot', { type: 'ollama', endpoint: 'http://ollama.kubemoot:11434' });
   server.status = {
@@ -85,8 +85,20 @@ function sharedInfrastructure(): Manifest[] {
       { name: 'qwen3:8b', present: true, size: 'small', capabilities: ['tool-calling', 'reasoning'] },
     ],
   };
-  const archetype: Manifest = { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'consent-3' }, spec: { phases: [{ name: 'triage' }, { name: 'mulling' }, { name: 'synthesis' }] } };
-  return [server, archetype];
+  const mootArchetype: Manifest = { apiVersion: 'kubemoot.ai/v1alpha1', kind: 'MootArchetype', metadata: { name: 'commons' }, spec: { description: 'How crews ask each other and the Moot for help.' } };
+  const crewArchetype: Manifest = {
+    apiVersion: 'kubemoot.ai/v1alpha1',
+    kind: 'CrewArchetype',
+    metadata: { name: 'panel' },
+    spec: {
+      description: 'A coordinator opens the turn, the specialists whose lane it is answer, and the coordinator settles it.',
+      roles: [{ name: 'coordinator', description: 'Settles the turn and writes the answer.' }, { name: 'tooler', description: 'Gathers facts with its tools.' }],
+      phases: [{ name: 'triaging' }, { name: 'mulling' }, { name: 'triage' }, { name: 'evaluating' }, { name: 'synthesis' }],
+      signals: [{ name: 'agree', meaning: 'Your finding stands.' }, { name: 'concern', meaning: 'A finding is wrong or unverified.' }],
+    },
+    status: { valid: true },
+  };
+  return [server, mootArchetype, crewArchetype];
 }
 
 function markDeployed(crew: Manifest): void {
