@@ -32,7 +32,8 @@ describe('a live crew with its infrastructure', () => {
     const paths = cluster.calls.map((c) => c.path);
     expect(paths).toContain('/apis/kubemoot.ai/v1alpha1/namespaces/kubemoot/modelservers');
     for (const plural of ['mootarchetypes', 'crewarchetypes', 'moots', 'busaccesses']) expect(paths).toContain(`/apis/kubemoot.ai/v1alpha1/${plural}`);
-    for (const plural of ['recruitments', 'rerankmodels']) expect(paths).toContain(`/apis/kubemoot.ai/v1alpha1/namespaces/${NS}/${plural}`);
+    expect(paths).toContain(`/apis/kubemoot.ai/v1alpha1/namespaces/${NS}/recruitments`);
+    expect(paths.join()).not.toContain('rerank');
     expect(paths).toContain('/apis/kubemoot.ai/v1alpha1/kubemootconfigs');
     expect(paths).toContain(`/apis/kubemoot.ai/v1alpha1/namespaces/${NS}/notificationsinks`);
     expect(cluster.calls.every((c) => c.method === 'GET')).toBe(true);

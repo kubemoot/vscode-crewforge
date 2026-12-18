@@ -184,7 +184,6 @@ function ragSource(o: Obj): KindFacts {
       `Indexes ${indexes(o.spec)}`,
       `Chunking: ${chunkingText(o.spec)}`,
       fact('Embedding model', o.spec?.embeddingModelRef),
-      fact('Rerank model', obj(o.spec?.rerank).modelRef),
       fact('Vector store', line(text(store.type), text(store.collection))),
       `Last indexed: ${last ?? 'not yet'}`,
       fact('Documents', stats.documentCount),
@@ -400,15 +399,6 @@ function busAccess(o: Obj): KindFacts {
   };
 }
 
-function rerankModel(o: Obj): KindFacts {
-  return {
-    description: line(text(o.spec?.model), text(o.status?.state)),
-    lines: ['A model that reorders what a RAG source retrieved, by how well each passage answers the question.', fact('Model', o.spec?.model), fact('Server', o.spec?.serverRef), fact('Protocol', o.spec?.protocol), fact('State', o.status?.state), fact('Endpoint', o.status?.endpoint)].filter(defined),
-    icon: 'sort-precedence',
-    ready: readyOf(o),
-  };
-}
-
 /** The host of a webhook URL; the rest of it may hold a secret topic or token. */
 export function hostOf(url: unknown): string | undefined {
   try {
@@ -481,7 +471,6 @@ export const FACTS: Record<string, (o: Obj) => KindFacts> = {
   Recruitment: recruitment,
   Moot: moot,
   BusAccess: busAccess,
-  RerankModel: rerankModel,
   NotificationSink: sink,
   CrewFitnessSuite: suite,
   CrewFitness: fitness,

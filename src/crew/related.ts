@@ -152,7 +152,7 @@ export function ragOf(input: RelationInput): Related[] {
   const sources = collect(input, 'RAGSource', refs, 'declared for this crew');
   const embedding = sources.map((s) => text(s.object?.spec?.embeddingModelRef)).filter((e): e is string => e !== undefined);
   const embeddings = collect(input, 'EmbeddingModel', named([...new Set(embedding)], 'a RAG source embeds with it'), 'declared for this crew');
-  return [...sources, ...embeddings, ...collect(input, 'RerankModel', new Map(), 'declared for this crew')];
+  return [...sources, ...embeddings];
 }
 
 /**

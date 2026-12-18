@@ -74,7 +74,6 @@ export const KIND_GROUP: Record<string, Group> = {
   Model: 'models',
   ModelServer: 'models',
   EmbeddingModel: 'rag',
-  RerankModel: 'rag',
   RAGSource: 'rag',
   MCPServer: 'mcp',
   MCPGateway: 'mcp',
