@@ -243,14 +243,14 @@ describe('declarationsOf', () => {
     const ns = 'default';
     const at = (manifest: Manifest, line: number): Located => ({ manifest, file: '/w/x/templates/all.yaml', line });
     const located: Located[] = [
-      at(obj('Crew', 'lab', ns), 0),
+      at(obj('Crew', 'lab', ns, { schedulingPolicyRef: 'lab-scheduling' }), 0),
       at(obj('Agent', 'k8s', ns, { enabledTools: ['pods_list'], ragSources: [{ name: 'docs' }] }), 5),
       at(obj('Agent', 'nodes', ns, { enabledTools: ['pods_list', 'nodes_top'] }), 9),
       at(obj('Model', 'qwen', ns, { model: 'qwen3:8b', serverRef: 'ollama', parameters: '8B' }), 14),
       at(obj('RAGSource', 'docs', ns, { source: { type: 'git', git: { url: 'https://x' } }, embeddingModelRef: 'gone' }), 20),
       at(obj('MCPGateway', 'gw', ns, { qualityPolicyRef: 'q' }), 30),
       at(obj('MCPQualityPolicy', 'q', ns), 34),
-      at(obj('CrewSchedulingPolicy', 'lab-scheduling', ns, { crewRef: 'lab', rules: [{ phase: 'mulling' }] }), 40),
+      at(obj('CrewSchedulingPolicy', 'lab-scheduling', ns, { rules: [{ phase: 'mulling' }] }), 40),
       at(obj('NotificationSink', 'pager', ns, { webhook: { url: 'https://ntfy.example.com/t' } }), 50),
     ];
     const { sections } = await declarationsOf(located, [], readText);

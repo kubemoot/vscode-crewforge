@@ -207,6 +207,7 @@ function gateway(o: Obj): KindFacts {
       fact('Servers', servers.join(', ')),
       fact('Quality policy', o.spec?.qualityPolicyRef),
       fact('Catalogs', strings(o.spec?.catalogRefs).join(', ')),
+      fact('Discovery crew', crewRefName(obj(obj(o.spec?.metaTools).discovery).crewRef)),
     ].filter(defined),
     icon: 'debug-disconnect',
     ready: readyOf(o),
@@ -218,6 +219,26 @@ export function gatewayPort(o: Obj): number {
   return num(o.spec?.port) || 8080;
 }
 
+/** The name of a crew a `crewRef` object names ({name, namespace?}), with its namespace when it names one; undefined when it names none. */
+export function crewRefName(ref: unknown): string | undefined {
+  const r = obj(ref);
+  const name = text(r.name);
+  const namespace = text(r.namespace);
+  return name && (namespace ? `${namespace}/${name}` : name);
+}
+
+/** The EvaluatorReachable condition of a quality policy, as the operator reports it: its status, reason and message. */
+function reachableOf(o: Obj): string | undefined {
+  const c = list(o.status?.conditions).map(obj).find((x) => x.type === 'EvaluatorReachable');
+  return c && [text(c.status), text(c.reason) && `(${text(c.reason)})`, text(c.message)].filter(Boolean).join(' ');
+}
+
+/** The default scheduling a CrewArchetype carries, as the phases it has rules for; undefined when it carries none. */
+function schedulingRules(scheduling: unknown): string | undefined {
+  const phases = list(obj(scheduling).rules).map((r) => text(obj(r).phase)).filter(defined);
+  return phases.length > 0 ? `rules for ${phases.join(', ')}; a Crew's schedulingPolicyRef overrides it` : undefined;
+}
+
 function qualityPolicy(o: Obj): KindFacts {
   const considering = obj(o.spec?.considering);
   const ai = considering.enabled === false ? 'off' : 'on';
@@ -227,7 +248,8 @@ function qualityPolicy(o: Obj): KindFacts {
       'Governs which discovered MCP servers a gateway admits: allowed, blocked, tested, then judged by an agent.',
       `Allowing: ${list(o.spec?.allowing).length}, blocking: ${list(o.spec?.blocking).length}`,
       fact('AI review', ai),
-      fact('Evaluator agent', considering.agentRef),
+      fact('Evaluator crew', crewRefName(considering.crewRef)),
+      fact('Evaluator reachable', reachableOf(o)),
     ].filter(defined),
     icon: 'shield',
   };
@@ -236,7 +258,7 @@ function qualityPolicy(o: Obj): KindFacts {
 function catalog(o: Obj): KindFacts {
   return {
     description: line(text(o.spec?.type), text(o.spec?.url)),
-    lines: ['Discovers MCP servers for a gateway to consider.', fact('Type', o.spec?.type), fact('URL', o.spec?.url), fact('Queries', strings(o.spec?.queries).join(', ')), fact('Sync interval', o.spec?.syncInterval)].filter(defined),
+    lines: ['Discovers MCP servers for a gateway to consider.', fact('Type', o.spec?.type), fact('URL', o.spec?.url), fact('Discovery crew', crewRefName(o.spec?.crewRef)), fact('Queries', strings(o.spec?.queries).join(', ')), fact('Sync interval', o.spec?.syncInterval)].filter(defined),
     icon: 'library',
   };
 }
@@ -256,7 +278,7 @@ function schedulingPolicy(o: Obj): KindFacts {
   return {
     description: line(`rules for ${phases.join(', ') || 'no phases'}`, error && 'invalid'),
     lines: [
-      'Governs which Model each phase of the Moot runs on: required and preferred Model labels, and the speed or quality lean per capability.',
+      'Governs which Model each phase of the Moot runs on: required and preferred Model labels, and the speed or quality lean per capability. It names no crew: a Crew names it in spec.schedulingPolicyRef.',
       fact('Phases with rules', phases.join(', ')),
       fact('Quality bias', bias.join(', ')),
       fact('Validation error', error),
@@ -327,6 +349,7 @@ function crewArchetype(o: Obj): KindFacts {
       'Governs how the agents of a crew work together: the roles they take, the phases a discussion passes through, and the signals they record.',
       text(o.spec?.description),
       fact('Phases', phases.join(', ')),
+      fact('Default scheduling', schedulingRules(o.spec?.scheduling)),
       ...roles.map((r) => `Role ${r}`),
       ...signals.map((g) => `Signal ${g}`),
       ...archetypeStatus(o),
@@ -473,5 +496,6 @@ function defined<T>(value: T | undefined): value is T {
 export function factsOf(r: Related): KindFacts {
   if (!r.object) return { description: `${r.kind} · not found`, lines: [r.reason], icon: 'warning' };
   const describe = FACTS[r.kind];
-  return describe ? describe(r.object) : { description: r.kind, lines: [], icon: 'symbol-misc' };
+  const facts = describe ? describe(r.object) : { description: r.kind, lines: [], icon: 'symbol-misc' };
+  return r.usedBy ? { ...facts, lines: [...facts.lines, `Used by crews: ${r.usedBy.join(', ') || 'none'}`] } : facts;
 }

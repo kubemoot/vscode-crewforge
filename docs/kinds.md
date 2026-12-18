@@ -10,18 +10,31 @@ CrewForge shows each Kubemoot kind, read-only where the operator owns it. A crew
 | Models | Model, ModelServer |
 | RAG Sources | RAGSource, EmbeddingModel, RerankModel |
 | Tools | the MCP tools the agents enable, by MCPServer |
-| Policies | CrewSchedulingPolicy |
-| Archetypes | CrewArchetype, MootArchetype |
+| Policies | CrewSchedulingPolicy, named by the crew in `spec.schedulingPolicyRef` |
+| Archetypes | MootArchetype, CrewArchetype (order follows containment: Moot, Crew, Agent) |
 | Notifications | NotificationSink |
 | Recruitments | Recruitment |
 | Fitness | CrewFitnessSuite, CrewFitness |
-| Deployment | Crew, Moot, BusAccess, KubemootConfig |
+| Deployment | Moot, Crew, BusAccess, KubemootConfig |
 
-Opening a row opens the object's page: its facts, its YAML and its JSON.
+Opening a row opens the object's page: its facts, its YAML and its JSON. Every kind is inspectable this way, read-only, in a
+crew of a Moot and in a crew source; a test fails the build for a kind whose row has no page. A crew source lists every object
+it declares, including a scheduling policy no Crew names and an archetype or ModelServer nothing refers to.
+
+## Policies and crew links
+
+A CrewSchedulingPolicy names no crew: the crew names it, in `spec.schedulingPolicyRef`. The **Policies** group of a crew
+shows the policy it names, with the operator's `SchedulingPolicyResolved` message (a name that matches no policy shows as
+missing), and the policy lists the crews that name it. A CrewArchetype page shows its default scheduling (`spec.scheduling`),
+which a crew's own policy overrides.
+
+An MCPQualityPolicy (`considering.crewRef`), an MCPCatalog (`crewRef`) and an MCPGateway (`metaTools.discovery.crewRef`) name
+the crew the operator asks; their pages show it as "Evaluator crew" or "Discovery crew", and a quality policy shows the
+operator's `EvaluatorReachable` condition.
 
 ## Archetypes
 
-The **Archetypes** group lists the CrewArchetype the crew runs on, then the MootArchetype of its Moot. The name is the
+The **Archetypes** group lists the MootArchetype of the crew's Moot, then the CrewArchetype the crew runs on (order follows containment: Moot, Crew, Agent). The name is the
 one the operator resolved (`status.archetype` of the Crew and of the Moot), else the one the object names in
 `spec.archetype`. CrewForge never resolves an archetype itself.
 

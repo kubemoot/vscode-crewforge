@@ -165,7 +165,7 @@ const PROSE = 'You are a helpful coordinator. When a question arrives, answer it
 export function seedCrew(cluster: FakeCluster, namespace = 'team-a'): FakeCluster {
   const release = { 'app.kubernetes.io/instance': 'lab', 'app.kubernetes.io/managed-by': 'Helm', 'helm.sh/chart': 'lab-crew-0.4.0' };
   const member = { 'kubemoot.ai/crew': 'lab-ops' };
-  const crew = obj('Crew', 'lab-ops', namespace, { description: 'Answers lab questions', archetype: { name: 'panel' } }, release);
+  const crew = obj('Crew', 'lab-ops', namespace, { description: 'Answers lab questions', archetype: { name: 'panel' }, schedulingPolicyRef: 'lab-ops' }, release);
   crew.metadata.annotations = { 'meta.helm.sh/release-name': 'lab', 'meta.helm.sh/release-namespace': namespace };
   crew.metadata.managedFields = [{ manager: 'helm' }];
   crew.status = { ready: true, phase: 'Ready', agentCount: 2 };
@@ -188,7 +188,7 @@ export function seedCrew(cluster: FakeCluster, namespace = 'team-a'): FakeCluste
     kube,
     obj('MCPServer', 'web', namespace, {}, release),
     obj('MCPServer', 'unrelated', namespace, {}),
-    obj('CrewSchedulingPolicy', 'lab-ops', namespace, { crewRef: 'lab-ops' }),
+    obj('CrewSchedulingPolicy', 'lab-ops', namespace, {}),
   );
 }
 

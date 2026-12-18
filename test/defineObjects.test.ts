@@ -148,7 +148,7 @@ describe('the Add <Kind> commands in the manifest', () => {
 });
 
 describe('the questions of Add <Kind>', () => {
-  const context: DefineContext = { crew: 'lab', objects: [obj('Agent', 'k8s', 'n', { enabledTools: ['b', 'a', 7] }), obj('PromptModule', 'rules', 'n'), obj('Model', 'm', 'n', { serverRef: 'gpu' }), obj('CrewSchedulingPolicy', 'lab-scheduling', 'n', { crewRef: 'lab' })] };
+  const context: DefineContext = { crew: 'lab', objects: [obj('Agent', 'k8s', 'n', { enabledTools: ['b', 'a', 7] }), obj('PromptModule', 'rules', 'n'), obj('Model', 'm', 'n', { serverRef: 'gpu' }), obj('Crew', 'lab', 'n', { schedulingPolicyRef: 'lab-scheduling' }), obj('CrewSchedulingPolicy', 'lab-scheduling', 'n', {})] };
 
   it('check names, lists, numbers, text, and URLs', () => {
     expect(newName('Agent')('k8s', context)).toBe('The source already declares Agent k8s.');
@@ -176,8 +176,9 @@ describe('the questions of Add <Kind>', () => {
     expect(toolsPrompt({ crew: 'lab', objects: [] })).toBe('The MCP tools the agent may call, comma-separated; empty for none.');
     expect(defaultOf('Model', 'server', context)).toBe('gpu');
     expect(defaultOf('Model', 'server', { crew: 'lab', objects: [] })).toBe('ollama');
-    expect(DEFINITIONS.CrewSchedulingPolicy.refuse?.(context)).toMatch(/already declares CrewSchedulingPolicy lab-scheduling/);
+    expect(DEFINITIONS.CrewSchedulingPolicy.refuse?.(context)).toMatch(/already names CrewSchedulingPolicy lab-scheduling in spec.schedulingPolicyRef/);
     expect(DEFINITIONS.CrewSchedulingPolicy.refuse?.({ crew: 'other', objects: context.objects })).toBeUndefined();
+    expect(DEFINITIONS.CrewSchedulingPolicy.refuse?.({ crew: 'lab', objects: context.objects.filter((o) => o.kind !== 'CrewSchedulingPolicy') })).toBeUndefined();
     expect(defaultOf('CrewSchedulingPolicy', 'name', context)).toBe('lab-scheduling');
     expect(defaultOf('RAGSource', 'embeddingModel', context)).toBe('nomic-embed-text');
   });
@@ -236,6 +237,8 @@ describe('Add <Kind> and Remove from Source', () => {
   let located: Located[];
   let forms: (FormAnswers | undefined)[];
 
+  /** The Crew as a source renders it when it names its scheduling policy, as every crew of a chart that has one does. */
+  const namingCrew = (): Located => ({ manifest: obj('Crew', 'lab', 'default', { schedulingPolicyRef: 'lab-scheduling' }), line: 0 });
   const entryAt = (dir: string, kind: 'helm' | 'bundle' = 'helm'): SourceEntry => ({ source: { kind, root: dir, label: path.basename(dir) }, identity: { id: dir }, crewName: 'lab' });
   const deps = () => ({
     service: { located: async () => located },
@@ -316,6 +319,18 @@ describe('Add <Kind> and Remove from Source', () => {
     expect(folderFor(entryAt(root, 'bundle'))).toBe(root);
   });
 
+  it("names a new scheduling policy in the Crew's file, since a policy names no crew, and says so when the Crew's file cannot be edited", async () => {
+    const crewFile = path.join(root, 'templates', 'crew.yaml');
+    await fs.writeFile(crewFile, 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: lab\nspec:\n  description: d\n');
+    located = [{ manifest: obj('Crew', 'lab', 'default'), file: crewFile, line: 0 }];
+    const file = await definitions().add('CrewSchedulingPolicy', section(entryAt(root)), { name: 'shared-scheduling' });
+    expect(await fs.readFile(file!, 'utf8')).not.toContain('crewRef');
+    expect(await fs.readFile(crewFile, 'utf8')).toContain('spec:\n  schedulingPolicyRef: "shared-scheduling"\n  description: d');
+    located = [{ manifest: obj('Crew', 'lab', 'default'), line: 0 }];
+    await definitions().add('CrewSchedulingPolicy', section(entryAt(root)), { name: 'second-scheduling' });
+    expect(recorded.warnings.at(-1)).toMatch(/add schedulingPolicyRef: second-scheduling to the spec of Crew lab/);
+  });
+
   it("offers the cluster's model servers in the Model form, and still asks when the cluster cannot be read", async () => {
     const specs: FormSpec[] = [];
     const ask = async (spec: FormSpec) => (specs.push(spec), undefined);
@@ -327,14 +342,16 @@ describe('Add <Kind> and Remove from Source', () => {
   });
 
   it('says why a second scheduling policy is refused when its answers are given up front', async () => {
-    located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab' }), line: 0 });
+    located[0] = namingCrew();
+    located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', {}), line: 0 });
     expect(await definitions().add('CrewSchedulingPolicy', section(entryAt(root)), { name: 'second' })).toBeUndefined();
-    expect(recorded.errors.at(-1)).toMatch(/already declares CrewSchedulingPolicy lab-scheduling/);
+    expect(recorded.errors.at(-1)).toMatch(/already names CrewSchedulingPolicy lab-scheduling in spec.schedulingPolicyRef/);
   });
 
   it('refuses a kind the source cannot take, a file that exists, and does nothing when cancelled or without a crew', async () => {
-    located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab' }), line: 0 });
-    // A crew has one policy: asking for another opens the one it has, as Edit Scheduling Needs (this one has no file to edit).
+    located[0] = namingCrew();
+    located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', {}), line: 0 });
+    // A crew names one policy: asking for another opens the one it has, as Edit Scheduling Needs (this one has no file to edit).
     expect(await definitions().add('CrewSchedulingPolicy', section(entryAt(root)))).toBeUndefined();
     expect(recorded.errors[0]).toMatch(/CrewSchedulingPolicy lab-scheduling is not in a file/);
     await fs.writeFile(path.join(root, 'templates', 'skill-restart.yaml'), 'taken');
@@ -377,7 +394,8 @@ describe('Add <Kind> and Remove from Source', () => {
     const withPolicy = async (text = fixture('kmoot/test/templates/crew.yaml')) => {
       await fs.writeFile(policyFile(), text);
       const line = text.split('\n').findIndex((l, i, all) => l.startsWith('apiVersion:') && all[i + 1] === 'kind: CrewSchedulingPolicy');
-      located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab', rules: [{ phase: 'mulling', require: { matchLabels: { 'capability/tool-calling': 'true' } } }, { phase: 'triage', preferFaster: 50 }] }), file: policyFile(), line });
+      located[0] = namingCrew();
+      located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { rules: [{ phase: 'mulling', require: { matchLabels: { 'capability/tool-calling': 'true' } } }, { phase: 'triage', preferFaster: 50 }] }), file: policyFile(), line });
     };
     const rulesIn = async () => (load((await fs.readFile(policyFile(), 'utf8')).split('---\n')[1]) as { spec: { rules: Record<string, unknown>[] } }).spec.rules;
 
@@ -428,6 +446,7 @@ describe('Add <Kind> and Remove from Source', () => {
           counted.reloads++;
           const file = path.join(root, 'templates', 'crewschedulingpolicy-lab-scheduling.yaml');
           const text = await fs.readFile(file, 'utf8').catch(() => '');
+          if (text && !located.some((l) => l.file === file)) located[0] = namingCrew();
           if (text && !located.some((l) => l.file === file)) located.push({ manifest: asRendered(text), file, line: text.split('\n').findIndex((l) => l.startsWith('apiVersion:')) });
           return [];
         },
@@ -435,7 +454,7 @@ describe('Add <Kind> and Remove from Source', () => {
       });
       recorded.infoAnswers.push(undefined);
       expect(await offering.editNeeds(models())).toBeUndefined();
-      expect(recorded.info).toEqual(['lab has no CrewSchedulingPolicy to state its scheduling needs in. Add one first?']);
+      expect(recorded.info).toEqual(['lab names no CrewSchedulingPolicy that this source declares, to state its scheduling needs in. Add one first?']);
       recorded.infoAnswers.push('Add CrewSchedulingPolicy');
       forms.push({ name: 'lab-scheduling' }, { phase: 'triage', another: '', capabilities: ['tool-calling'], size: 'small', preferFaster: '0' });
       const file = await offering.editNeeds(models());
@@ -451,9 +470,10 @@ describe('Add <Kind> and Remove from Source', () => {
     it('refuses a crew without a policy given preset needs, a policy outside a file, an unsaved file, and rules a template writes', async () => {
       const preset = { phase: 'triage', capabilities: '', size: '', preferFaster: '0' };
       expect(await definitions().editNeeds(models(), preset)).toBeUndefined();
-      expect(recorded.errors.at(-1)).toBe('CrewForge: lab has no CrewSchedulingPolicy in this source.');
+      expect(recorded.errors.at(-1)).toBe('CrewForge: lab names no CrewSchedulingPolicy that this source declares (spec.schedulingPolicyRef).');
       expect(recorded.info).toEqual([]);
-      located.push({ manifest: obj('CrewSchedulingPolicy', 'p', 'default', { crewRef: 'other' }), file: policyFile(), line: 0 }, { manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab' }), line: 0 });
+      located[0] = namingCrew();
+      located.push({ manifest: obj('CrewSchedulingPolicy', 'p', 'default', {}), file: policyFile(), line: 0 }, { manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', {}), line: 0 });
       expect(await definitions().editNeeds(models(), preset)).toBeUndefined();
       expect(recorded.errors.at(-1)).toBe('CrewForge: CrewSchedulingPolicy lab-scheduling is not in a file of this source.');
       located = located.slice(0, 2);

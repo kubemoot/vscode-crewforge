@@ -65,6 +65,9 @@ export function sectionsOf(crew: CrewSummary, details: CrewDetails): DetailNode[
   return LIVE_ORDER.filter((section) => hasRows(section, details) || GROUPS[section].empty !== undefined).map((section): DetailNode => ({ kind: 'section', crew, section, details }));
 }
 
+/** The Moot a crew runs in comes before the crew's own deployment facts: order follows containment. */
+const isMoot = (r: { kind: string }): boolean => r.kind === 'Moot';
+
 const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: ToolCatalog) => MemberView[]> = {
   agents: (crew, d) => d.agents.map((a) => agentView(crew, a)),
   prompts: (crew, d) => d.promptModules.map((m) => promptView(crew, m)),
@@ -78,7 +81,7 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   notifications: (crew, d) => d.related.notifications.map((r) => relatedView(r, crew.name)),
   recruitments: (crew, d) => d.related.recruitments.map((r) => relatedView(r, crew.name)),
   fitness: (_crew, d) => [...(d.scenarios ?? []).map(scenarioView), ...d.related.fitness.map(fitnessRunView)],
-  deployment: (crew, d) => [...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.map((r) => relatedView(r))],
+  deployment: (crew, d) => [...d.related.operator.filter(isMoot).map((r) => relatedView(r)), ...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.filter((r) => !isMoot(r)).map((r) => relatedView(r))],
 };
 
 /**
@@ -212,7 +215,7 @@ function runContext(run: FitnessRun): string {
 }
 
 /** The context value of a leaf: a live object, a shared one, a fitness run, a scenario, or a tool; none for a fact without an object. */
-function memberContext(view: MemberView): string | undefined {
+export function memberContext(view: MemberView): string | undefined {
   if (view.tool) return 'tool';
   if (view.scenario) return 'liveScenario';
   if (view.run) return `liveObject${runContext(view.run)}`;

@@ -70,17 +70,18 @@ export async function declarationsOf(located: Located[], fitness: Located[], rea
   const skills = ofKind('Skill').map(toSkill).sort((a, b) => a.order - b.order || byName(a, b));
   const related = sourceRelated(located, crew, agents.map((a) => a.object as Obj), skills.map((s) => s.object as Obj));
   const relatedItems = (r: Related[]) => r.map((x) => relatedItem(x, declared));
+  const withRest = (group: Related[], kinds: string[]) => [...group, ...declaredButUnnamed(located, kinds, group)];
   return {
     crew: crew && { label: crew.metadata.name, description: 'Crew', tooltip: lines(`Crew ${crew.metadata.name}`, text((crew as Obj).spec?.description)), icon: 'organization', ...at(crew) },
     sections: [
       { section: 'agents', items: agents.map((a) => ({ ...agentItem(a), ...declared(a.object) })) },
       { section: 'prompts', items: promptsOf(agents, ofKind('PromptModule')).map((m) => ({ ...promptItem(m), ...(m.object ? declared(m.object) : at()) })) },
       { section: 'skills', items: skills.map((s) => ({ label: s.name, description: `order ${s.order}`, tooltip: lines(`Skill ${s.name}`, `Order: ${s.order}`, s.description), icon: 'mortar-board', ...declared(s.object) })) },
-      { section: 'models', items: relatedItems(related.models) },
+      { section: 'models', items: relatedItems(withRest(related.models, ['ModelServer'])) },
       { section: 'rag', items: relatedItems(related.rag) },
       { section: 'tools', items: [...serversOf([...agents.map((a) => a.object as Obj), ...skills.map((s) => s.object as Obj)], ofKind('MCPServer'), declared), ...relatedItems(related.mcp), ...toolItems(agents, at)] },
-      { section: 'policies', items: relatedItems(related.policies) },
-      { section: 'archetypes', items: relatedItems(related.archetypes) },
+      { section: 'policies', items: relatedItems(withRest(related.policies, ['CrewSchedulingPolicy'])) },
+      { section: 'archetypes', items: relatedItems(withRest(related.archetypes, ['MootArchetype', 'CrewArchetype'])) },
       { section: 'notifications', items: relatedItems(related.notifications) },
       { section: 'fitness', items: [...(await scenariosOf(fitness, readText)), ...scripts.map(scriptItem)] },
     ],
@@ -100,6 +101,19 @@ function sourceRelated(located: Located[], crew: Manifest | undefined, agents: O
   const servers = (pool.get('MCPServer') ?? []).map((m) => m.metadata.name);
   const missing = (kind: string) => (INSTALLED_ELSEWHERE.has(kind) ? 'installed outside this source' : 'not in this source');
   return relatedOf({ crew: name, crewObject: crew as RelatedObj | undefined, namespace, agents, skills, servers, pool, own: () => true, missing });
+}
+
+/**
+ * The objects of these kinds a source declares that nothing in it names: a scheduling policy no Crew names (a policy names no
+ * crew, so any number of crews share one), an archetype or a ModelServer no object refers to. A source lists everything it
+ * declares, so each can be opened and read, with its YAML.
+ */
+function declaredButUnnamed(located: Located[], kinds: string[], listed: Related[]): Related[] {
+  const have = new Set(listed.map((r) => `${r.kind}/${r.name}`));
+  return kinds
+    .flatMap((kind) => locatedOfKind(located, kind))
+    .filter((l) => !have.has(`${l.manifest.kind}/${l.manifest.metadata.name}`))
+    .map((l) => ({ kind: l.manifest.kind, name: l.manifest.metadata.name, namespace: l.manifest.metadata.namespace, object: l.manifest as RelatedObj, reason: 'declared in this source; no object of the crew names it' }));
 }
 
 /** A related object as the source tree shows it: declared here (opens at its line), or named and installed elsewhere. */

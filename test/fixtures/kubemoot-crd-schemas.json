@@ -1428,6 +1428,10 @@
        },
        "type": "object"
       },
+      "schedulingPolicyRef": {
+       "maxLength": 253,
+       "type": "string"
+      },
       "workspace": {
        "properties": {
         "defaultAccess": {
@@ -1541,6 +1545,9 @@
         "name"
        ],
        "x-kubernetes-list-type": "map"
+      },
+      "archetype": {
+       "type": "string"
       },
       "conditions": {
        "items": {
@@ -1913,6 +1920,249 @@
         "name"
        ],
        "x-kubernetes-list-type": "map"
+      },
+      "scheduling": {
+       "properties": {
+        "abilityWeight": {
+         "format": "int32",
+         "maximum": 100,
+         "minimum": 0,
+         "type": "integer"
+        },
+        "placementPolicy": {
+         "enum": [
+          "algorithm",
+          "learned",
+          "shadow"
+         ],
+         "type": "string"
+        },
+        "qualityBias": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        },
+        "qualityEvidence": {
+         "properties": {
+          "exploreRate": {
+           "maxLength": 8,
+           "type": "string"
+          },
+          "minResults": {
+           "format": "int32",
+           "maximum": 1000,
+           "minimum": 1,
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        },
+        "rules": {
+         "items": {
+          "properties": {
+           "phase": {
+            "type": "string"
+           },
+           "prefer": {
+            "items": {
+             "properties": {
+              "expressions": {
+               "items": {
+                "properties": {
+                 "key": {
+                  "type": "string"
+                 },
+                 "operator": {
+                  "type": "string"
+                 },
+                 "values": {
+                  "items": {
+                   "type": "string"
+                  },
+                  "type": "array",
+                  "x-kubernetes-list-type": "atomic"
+                 }
+                },
+                "required": [
+                 "key",
+                 "operator"
+                ],
+                "type": "object"
+               },
+               "maxItems": 16,
+               "type": "array"
+              },
+              "selector": {
+               "properties": {
+                "matchExpressions": {
+                 "items": {
+                  "properties": {
+                   "key": {
+                    "type": "string"
+                   },
+                   "operator": {
+                    "type": "string"
+                   },
+                   "values": {
+                    "items": {
+                     "type": "string"
+                    },
+                    "type": "array",
+                    "x-kubernetes-list-type": "atomic"
+                   }
+                  },
+                  "required": [
+                   "key",
+                   "operator"
+                  ],
+                  "type": "object"
+                 },
+                 "type": "array",
+                 "x-kubernetes-list-type": "atomic"
+                },
+                "matchLabels": {
+                 "additionalProperties": {
+                  "type": "string"
+                 },
+                 "type": "object"
+                }
+               },
+               "type": "object",
+               "x-kubernetes-map-type": "atomic"
+              },
+              "weight": {
+               "format": "int32",
+               "maximum": 100,
+               "minimum": 1,
+               "type": "integer"
+              }
+             },
+             "required": [
+              "weight"
+             ],
+             "type": "object",
+             "x-kubernetes-validations": [
+              {
+               "message": "a preference needs a selector or expressions",
+               "rule": "has(self.selector) || (has(self.expressions) && size(self.expressions) > 0)"
+              }
+             ]
+            },
+            "type": "array"
+           },
+           "preferFaster": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+           },
+           "require": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array",
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": "object"
+              },
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": "string"
+              },
+              "type": "object"
+             }
+            },
+            "type": "object",
+            "x-kubernetes-map-type": "atomic"
+           },
+           "requireExpressions": {
+            "items": {
+             "properties": {
+              "key": {
+               "type": "string"
+              },
+              "operator": {
+               "type": "string"
+              },
+              "values": {
+               "items": {
+                "type": "string"
+               },
+               "type": "array",
+               "x-kubernetes-list-type": "atomic"
+              }
+             },
+             "required": [
+              "key",
+              "operator"
+             ],
+             "type": "object"
+            },
+            "maxItems": 16,
+            "type": "array"
+           }
+          },
+          "required": [
+           "phase"
+          ],
+          "type": "object"
+         },
+         "minItems": 1,
+         "type": "array"
+        },
+        "topologySpread": {
+         "properties": {
+          "phaseKeys": {
+           "items": {
+            "type": "string"
+           },
+           "minItems": 2,
+           "type": "array"
+          },
+          "topologyKey": {
+           "default": "server",
+           "type": "string"
+          },
+          "whenUnsatisfiable": {
+           "default": "ScheduleAnyway",
+           "enum": [
+            "DoNotSchedule",
+            "ScheduleAnyway"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "phaseKeys",
+          "topologyKey"
+         ],
+         "type": "object"
+        }
+       },
+       "required": [
+        "rules"
+       ],
+       "type": "object"
       },
       "signals": {
        "items": {
@@ -3571,9 +3821,6 @@
        "minimum": 0,
        "type": "integer"
       },
-      "crewRef": {
-       "type": "string"
-      },
       "placementPolicy": {
        "enum": [
         "algorithm",
@@ -3805,7 +4052,6 @@
       }
      },
      "required": [
-      "crewRef",
       "rules"
      ],
      "type": "object"
@@ -4568,15 +4814,29 @@
     },
     "spec": {
      "properties": {
-      "agentRef": {
-       "type": "string"
-      },
       "auth": {
        "properties": {
         "secretRef": {
          "type": "string"
         }
        },
+       "type": "object"
+      },
+      "crewRef": {
+       "properties": {
+        "name": {
+         "maxLength": 253,
+         "minLength": 1,
+         "type": "string"
+        },
+        "namespace": {
+         "maxLength": 63,
+         "type": "string"
+        }
+       },
+       "required": [
+        "name"
+       ],
        "type": "object"
       },
       "maxServers": {
@@ -4615,7 +4875,13 @@
       "type",
       "url"
      ],
-     "type": "object"
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "crewRef is required for type agent",
+       "rule": "self.type != 'agent' || has(self.crewRef)"
+      }
+     ]
     },
     "status": {
      "properties": {
@@ -5010,8 +5276,22 @@
        "properties": {
         "discovery": {
          "properties": {
-          "agentEndpoint": {
-           "type": "string"
+          "crewRef": {
+           "properties": {
+            "name": {
+             "maxLength": 253,
+             "minLength": 1,
+             "type": "string"
+            },
+            "namespace": {
+             "maxLength": 63,
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "type": "object"
           },
           "enabled": {
            "default": false,
@@ -5021,7 +5301,13 @@
          "required": [
           "enabled"
          ],
-         "type": "object"
+         "type": "object",
+         "x-kubernetes-validations": [
+          {
+           "message": "crewRef is required while enabled is true",
+           "rule": "!self.enabled || has(self.crewRef)"
+          }
+         ]
         },
         "enabled": {
          "default": false,
@@ -5439,12 +5725,26 @@
       },
       "considering": {
        "properties": {
-        "agentRef": {
-         "type": "string"
-        },
         "confidenceThreshold": {
          "default": "0.7",
          "type": "string"
+        },
+        "crewRef": {
+         "properties": {
+          "name": {
+           "maxLength": 253,
+           "minLength": 1,
+           "type": "string"
+          },
+          "namespace": {
+           "maxLength": 63,
+           "type": "string"
+          }
+         },
+         "required": [
+          "name"
+         ],
+         "type": "object"
         },
         "criteria": {
          "type": "string"
@@ -5477,15 +5777,20 @@
          "type": "string"
         },
         "timeoutSeconds": {
-         "default": 30,
+         "default": 300,
          "type": "integer"
         }
        },
        "required": [
-        "agentRef",
         "enabled"
        ],
-       "type": "object"
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "crewRef is required while enabled is true",
+         "rule": "!self.enabled || has(self.crewRef)"
+        }
+       ]
       },
       "tested": {
        "properties": {
@@ -9783,6 +10088,9 @@
         }
        },
        "type": "object"
+      },
+      "archetype": {
+       "type": "string"
       },
       "budget": {
        "properties": {

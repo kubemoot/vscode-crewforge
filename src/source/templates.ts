@@ -162,14 +162,14 @@ export function modelYaml(style: SourceStyle, a: Answers): string {
   ].join('\n');
 }
 
-/** A CrewSchedulingPolicy in the shape of the kubectl kmoot scaffold's: a quality bias per capability, and models that can call tools for mulling and triage, from the cluster's catalog. */
+/** A CrewSchedulingPolicy (which names no crew) in the shape of the kubectl kmoot scaffold's: a quality bias per capability, and models that can call tools for mulling and triage, from the cluster's catalog. */
 export function schedulingPolicyYaml(style: SourceStyle, a: Answers): string {
   return [
     ...head(style, 'CrewSchedulingPolicy', one(a, 'name')),
     'spec:',
-    `  crewRef: ${quoted(style.crew)}`,
-    "  # The crew names no model. These rules state what it needs, and the scheduler matches",
-    "  # them against the cluster's model catalog.",
+    "  # The policy names no crew: a Crew names it in spec.schedulingPolicyRef, and any number of",
+    "  # crews may share it. The crew names no model. These rules state what it needs, and the",
+    "  # scheduler matches them against the cluster's model catalog.",
     '  # Per-capability quality bias in [0,1]: lower -> speed-lean, higher -> quality-lean.',
     '  # It applies to a rule that states no preference of its own: mulling below.',
     '  qualityBias:',
