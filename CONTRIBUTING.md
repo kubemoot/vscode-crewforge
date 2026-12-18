@@ -55,7 +55,7 @@ and Open VSX (see the sections below).
 
 ## Verify before you push
 
-`npm run verify` runs what CI's short gate runs: the brand-copy check, the staging script
+`npm run verify` runs what CI's short gate runs: the brand-copy check, the pinned CRD schema check, the staging script
 tests, typecheck, lint and the unit tests with coverage thresholds (run `npm ci` once first). A pre-push hook runs it
 for you; enable it once per clone with `pre-commit install --hook-type pre-push` (install
 [pre-commit](https://pre-commit.com) with `pipx install pre-commit`). CI stays the authority.
@@ -276,3 +276,16 @@ are off; GitHub's Dependabot security alerts stay on.
   review and merge.
 - Renovate pull requests are exempt from the sign-off check, as Dependabot's are; a
   maintainer reviews what they merge.
+
+## Bump the pinned Kubemoot CRD schemas
+
+`test/fixtures/kubemoot-crd-schemas.json` holds the v1alpha1 schema of each Kubemoot kind (descriptions left out) and
+`test/fixtures/kubemoot-crd-schemas.pin` names the kubemoot/kubemoot revision it comes from. Never edit the JSON by hand.
+After a Kubemoot release that changes a CRD, run `node scripts/sync-crd-schemas.mjs --git <tag or commit>` (add
+`--repo <path>` for a local clone), commit the JSON and the pin together, and fix the tests that follow. To try an unmerged
+Kubemoot change, copy its `operator/config/crd/bases` files into one directory and run
+`node scripts/sync-crd-schemas.mjs --dir <directory> --ref <label>`; the pin then reads `dir:<label>` and
+`--check` has no git ref to compare until you re-pin with `--git` after the release. `node scripts/sync-crd-schemas.mjs
+--check` (part of `npm run verify`) exits 1 when the committed JSON differs from the pinned ref's CRDs. CrewForge reads the
+schemas of the connected cluster at run time, so the pin only drives the tests and the scaffold; ship CrewForge with or after
+the Kubemoot release whose CRDs it pins.
