@@ -30,6 +30,7 @@ const MOVE_TO_TRASH = 'Move to Trash';
 const DELETE_PERMANENTLY = 'Delete Permanently';
 const UNDEPLOY_THEN_RENAME = 'Undeploy, Then Rename';
 const RENAME_ONLY = 'Rename Only';
+const andMoving = (folders: string[]): string => (folders.length > 0 ? ` and moving ${folders.join(', ')}` : '');
 
 /**
  * What a crew source's menu does to the source itself: Undeploy (remove a deployment,
@@ -37,8 +38,6 @@ const RENAME_ONLY = 'Rename Only';
  * and Rename Crew (the chart, the Crew, and the names built on it). CrewForge removes
  * only Kubemoot objects and Helm releases of them; the operator cleans up the rest.
  */
-const andMoving = (folders: string[]): string => (folders.length > 0 ? ` and moving ${folders.join(', ')}` : '');
-
 export class SourceActions {
   constructor(private readonly deps: SourceActionDeps) {}
 
