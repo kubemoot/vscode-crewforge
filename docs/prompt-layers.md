@@ -16,7 +16,9 @@ From lowest to highest:
 | Layer | Where it comes from |
 | --- | --- |
 | Base | The Kubemoot defaults, shipped in the operator chart under `prompts/kubemoot/` (authored as `.kubemoot/`). On the cluster, PromptModules labelled `kubemoot.ai/layer: base` in the operator's Moot. |
+| Moot archetype | The files of the MootArchetype of the agent's Moot: how crews ask each other and the Moot for help. On the cluster, modules in the operator's Moot labelled `kubemoot.ai/layer: moot-archetype` and `kubemoot.ai/archetype: <name>`. |
 | Moot | `prompts/MOOT.md` of a Moot's install. On the cluster, modules labelled `moot` in the agent's Moot. |
+| Crew archetype | The files of the CrewArchetype of the agent's Crew: the discussion among its agents. The files that name no role come first, then the files of the agent's role (`kubemoot.ai/role`, taken from `Agent.spec.discussRole`). On the cluster, modules in the operator's Moot labelled `crew-archetype` and `kubemoot.ai/archetype: <name>`. |
 | Crew | `prompts/crew/`: `CREW.md` and any file that overrides a lower layer. On the cluster, only the modules in the agent's `spec.promptRefs`. |
 | Agent | `prompts/agents/<agent>/`: `AGENT.md` and any file that overrides a lower layer, for that agent only. On the cluster, modules labelled `agent` with `kubemoot.ai/agent` naming the agent. |
 
@@ -42,11 +44,32 @@ the operator does:
 - A `spec.file` with a path, `..`, a character outside letters, digits, `.`, `-` and `_`, or one of the
   names the operator writes itself (`system.txt`, `layers.json`, `model-binding.json`) makes the operator leave the module out.
 
+## Archetypes
+
+The two archetype layers come from the archetype each resource names, resolved as the operator resolves it:
+
+- A Crew's `spec.archetype` names its CrewArchetype, and a Moot's `spec.archetype` names its MootArchetype.
+- A name that is unset means the install default: `commons` for a Moot and `panel` for a crew, unless the operator chart sets
+  `archetypes.defaultMoot` or `archetypes.defaultCrew`. CrewForge cannot read the chart values, so the settings
+  `crewforge.defaultMootArchetype` and `crewforge.defaultCrewArchetype` carry them. The **Archetypes** row of the crew and
+  the preview say "install default" when a default was used.
+- A Moot's `spec.allowedCrewArchetypes` limits its crews. A crew that names an archetype outside the list runs on the Moot's
+  default: the install default when the list allows it, else the first one listed. The row says so.
+- An archetype that is not installed adds no files, and the row says so.
+- An agent whose `discussRole` the CrewArchetype does not declare takes only the role-less files. The agent row says "role not
+  declared by the archetype", and the preview repeats the operator's condition `ArchetypeRole` (reason `ArchetypeRoleUnknown`).
+- A file written for a role shows the role next to its layer, in the view and in the preview. In one archetype layer a role
+  file replaces a role-less file of the same name.
+- For a chart in your workspace, the archetype files come from the cluster (like the base layer), chosen by the Crew and
+  the agents' `discussRole` the chart renders. A chart has no Moot yet, so its Moot archetype and allow-list are the defaults.
+  Without a cluster connection a chart shows no archetype layers.
+- A cluster that does not serve the archetype kinds shows no archetype layers and no Archetypes row.
+
 ## The merge rules
 
 - A file with the same name as a file in a lower layer replaces it. A new name adds.
-- `system` files join into the system prompt by layer first (base, Moot, crew, agent, so the
-  more specific text comes later), then by `order`, then by module name, with a blank line
+- `system` files join into the system prompt by layer first (base, Moot archetype, Moot, crew archetype, crew, agent, so the
+  more specific text comes later; in an archetype layer a role file comes after the role-less ones), then by `order`, then by module name, with a blank line
   between them. A module that sets no `order` has 100.
 - `turn`, `tool` and `schema` files are looked up by name.
 - Two modules of one layer that give one file are an error: the operator builds no prompt for the
@@ -87,8 +110,8 @@ for a workspace chart it reads the cluster's base layer when a cluster can be re
 
 ## The view
 
-Each crew lists its layers that hold files, then one row per agent, then its skills. A file row
-shows its `use`, and "overrides base" (or moot or crew) when it replaces a lower file, or "left out
+Each crew lists an **Archetypes** row (the Moot archetype and crew archetype that apply, with the notes above in its tooltip), its layers that hold files, then one row per agent, then its skills. A file row
+shows its `use` (and its role, for a crew archetype file), and "overrides base" (or moot or crew) when it replaces a lower file, or "left out
 by the operator" with the reason in the tooltip.
 
 - Click a file of a workspace chart to open the real file in the editor. VS Code edits markdown
@@ -106,10 +129,11 @@ over 1 MB or a binary file is skipped, and the view says which.
 Under each agent, **Effective prompt** (or the eye button on the agent row) opens a read-only
 markdown document with the merged result:
 
+- The archetypes that apply, with the install default, not-installed, not-allowed and unknown-role notes.
 - The system prompt, one section per file, in the order the operator joins them.
 - The files looked up by name, with their use.
 - The modules the operator leaves out, with why.
-- Above each section, a comment and a heading that name the file, its layer, and the chart path
+- Above each section, a comment and a heading that name the file, its layer (and role), and the chart path
   or module it came from. A Kubemoot default says so.
 
 The operator merges the real prompt, so the preview shows what the same rules give from the files and
@@ -130,5 +154,5 @@ workspace chart that has a prompt file open, and again when you save one. The op
 
 ## Permissions
 
-The view reads PromptModule and Agent objects, and nothing else. It reads no ConfigMap and no Secret.
+The view reads PromptModule, Agent, Crew, Moot, MootArchetype and CrewArchetype objects, and nothing else. It reads no ConfigMap and no Secret.
 An account that cannot list PromptModules in the operator's Moot still sees the PromptModules of its own Moot, without the base layer.

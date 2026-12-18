@@ -3,7 +3,8 @@ import { objectOf, specOf, strings, text } from '../crew/values';
 import { DEFAULT_OPERATOR_NAMESPACE } from '../memory/operatorTarget';
 import type { Manifest } from '../source/manifests';
 import { byCodeUnits } from '../text';
-import { AGENT_LABEL, ANSWERS_LABEL, DEFAULT_ORDER, impliedUse, LAYER_LABEL, LAYERS, parseFile, type Layer, type PromptFile } from './model';
+import { archetypeModulesFor, archetypeNotes, archetypeSummary, roleNote, type Archetypes } from './archetype';
+import { AGENT_LABEL, ANSWERS_LABEL, ARCHETYPE_LABEL, DEFAULT_ORDER, impliedUse, LAYER_LABEL, LAYERS, parseFile, ROLE_LABEL, type Layer, type PromptFile } from './model';
 import { markRejections, resolveModule, type Module } from './resolve';
 
 const PROMPTS = 'prompts';
@@ -118,6 +119,13 @@ function fileOf(m: Manifest, operatorNamespace: string): string | undefined {
   return kind ? `answers-${kind}.md` : undefined;
 }
 
+/** The archetype a module of an archetype layer belongs to, and the role a crew-archetype file is written for; no other layer reads either label. */
+function archetypeLabels(m: Manifest, layer: Layer): { archetype?: string; role?: string } {
+  const labels = m.metadata.labels;
+  if (layer === 'crew-archetype') return { archetype: text(labels?.[ARCHETYPE_LABEL]), role: text(labels?.[ROLE_LABEL]) };
+  return layer === 'moot-archetype' ? { archetype: text(labels?.[ARCHETYPE_LABEL]) } : {};
+}
+
 /** One PromptModule as the merge sees it, scoped to the agents that read it. */
 export function moduleOf(m: Manifest, operatorNamespace: string, isDefault = false, scope?: string[]): Module {
   const spec = specOf(m);
@@ -129,6 +137,7 @@ export function moduleOf(m: Manifest, operatorNamespace: string, isDefault = fal
     order: typeof spec.order === 'number' ? spec.order : DEFAULT_ORDER,
     layer,
     agent: layer === 'agent' ? text(m.metadata.labels?.[AGENT_LABEL]) : undefined,
+    ...archetypeLabels(m, layer),
     scope,
     isDefault,
     content: typeof spec.content === 'string' ? spec.content : '',
@@ -141,12 +150,35 @@ export function moduleOf(m: Manifest, operatorNamespace: string, isDefault = fal
 export interface ClusterCrew {
   files: PromptFile[];
   agents: string[];
+  /** Which archetypes apply to the crew and what to tell a person about them; absent when the cluster serves no archetypes. */
+  archetypes?: ArchetypeInfo;
 }
+
+/** The archetypes of a crew as the view shows them: a row's text, the notes, and the note for each agent whose role the CrewArchetype does not declare. */
+export interface ArchetypeInfo {
+  summary: string;
+  notes: string[];
+  /** The note of each agent whose discussRole the CrewArchetype does not declare, by agent name. */
+  roleNotes: Record<string, string>;
+}
+
+/** The archetype text of a crew, and the role note of each of its agents that the CrewArchetype does not declare the role of. */
+export function archetypeInfo(a: Archetypes, agents: Manifest[]): ArchetypeInfo {
+  const roleNotes: Record<string, string> = {};
+  for (const agent of agents) {
+    const note = roleNote(a, roleOf(agent));
+    if (note) roleNotes[agent.metadata.name] = note;
+  }
+  return { summary: archetypeSummary(a), notes: archetypeNotes(a), roleNotes };
+}
+
+/** The discussion role of an Agent, from spec.discussRole. */
+export const roleOf = (agent: Manifest): string | undefined => text(specOf(agent).discussRole);
 
 const keyOf = (m: Manifest): string => `${m.metadata.namespace ?? ''}/${m.metadata.name}`;
 
 /** The modules one agent is given, in the order the operator gathers them: its promptRefs, the defaults of its internal kinds, then base, Moot and agent modules. */
-function gatherFor(agent: Manifest, modules: Manifest[], operatorNamespace: string, crewNamespace: string): { module: Manifest; isDefault: boolean }[] {
+function gatherFor(agent: Manifest, modules: Manifest[], operatorNamespace: string, crewNamespace: string, archetypes?: Archetypes): { module: Manifest; isDefault: boolean }[] {
   const inNamespace = (ns: string) => modules.filter((m) => (m.metadata.namespace ?? '') === ns);
   const own = strings(specOf(agent).promptRefs).flatMap((ref) => inNamespace(crewNamespace).filter((m) => m.metadata.name === ref).slice(0, 1));
   const defaults = internalKinds(agent)
@@ -156,6 +188,7 @@ function gatherFor(agent: Manifest, modules: Manifest[], operatorNamespace: stri
   const all = [
     ...own.map((module) => ({ module, isDefault: false })),
     ...defaults.map((module) => ({ module, isDefault: true })),
+    ...(archetypes ? archetypeModulesFor(modules, operatorNamespace, archetypes, roleOf(agent)) : []).map((module) => ({ module, isDefault: false })),
     ...[...labelled(operatorNamespace, 'base'), ...labelled(crewNamespace, 'moot'), ...labelled(crewNamespace, 'agent', agent.metadata.name)].map((module) => ({ module, isDefault: false })),
   ];
   const seen = new Set<string>();
@@ -163,16 +196,17 @@ function gatherFor(agent: Manifest, modules: Manifest[], operatorNamespace: stri
 }
 
 /**
- * The prompt files a crew's agents are given, gathered as the operator gathers them for each agent: the crew layer is the
+ * The prompt files a crew's agents are given, gathered as the operator gathers them for each agent: the two archetype layers
+ * are the operator namespace's modules of the archetypes that apply, the crew layer is the
  * agent's promptRefs only (a ref with a layer label takes that layer), the base layer is the operator namespace's, the Moot
  * and agent layers are the crew namespace's. A module that several agents read has no scope or the list of its readers.
  * Modules the operator would leave out carry the reason.
  */
-export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): ClusterCrew {
+export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE, archetypes?: Archetypes): ClusterCrew {
   const names = agents.map((a) => a.metadata.name).toSorted(byCodeUnits);
   const readers = new Map<string, { module: Manifest; isDefault: boolean; agents: string[] }>();
   for (const agent of agents) {
-    for (const g of gatherFor(agent, modules, operatorNamespace, crew.namespace)) {
+    for (const g of gatherFor(agent, modules, operatorNamespace, crew.namespace, archetypes)) {
       const key = `${keyOf(g.module)}|${g.isDefault}`;
       const known = readers.get(key) ?? { ...g, agents: [] };
       known.agents.push(agent.metadata.name);
@@ -180,6 +214,6 @@ export function clusterPrompts(modules: Manifest[], agents: Manifest[], crew: { 
     }
   }
   const files = [...readers.values()].map((r) => resolveModule(moduleOf(r.module, operatorNamespace, r.isDefault, r.agents.length === names.length ? undefined : r.agents.toSorted(byCodeUnits))));
-  return { files: markRejections(files), agents: names };
+  return { files: markRejections(files), agents: names, ...(archetypes ? { archetypes: archetypeInfo(archetypes, agents) } : {}) };
 }
 

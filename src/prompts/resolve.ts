@@ -10,6 +10,8 @@ export interface Module {
   order?: number;
   layer: Layer;
   agent?: string;
+  archetype?: string;
+  role?: string;
   scope?: string[];
   isDefault?: boolean;
   content: string;
@@ -18,7 +20,7 @@ export interface Module {
 }
 
 const failure = (m: Module, key: string, error: string): PromptFile => ({
-  file: key, layer: m.layer, agent: m.agent, scope: m.scope, module: m.name, isDefault: m.isDefault ?? false, use: SYSTEM_USE, order: m.order ?? DEFAULT_ORDER,
+  file: key, layer: m.layer, agent: m.agent, archetype: m.archetype, role: m.role, scope: m.scope, module: m.name, isDefault: m.isDefault ?? false, use: SYSTEM_USE, order: m.order ?? DEFAULT_ORDER,
   body: m.content, text: m.content, meta: NO_META(), source: m.source, notes: m.notes ?? [], error,
 });
 

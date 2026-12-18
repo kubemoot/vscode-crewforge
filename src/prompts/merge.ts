@@ -1,5 +1,5 @@
 import { byCodeUnits } from '../text';
-import { layerRank, SYSTEM_USE, type PromptFile } from './model';
+import { rankOf, SYSTEM_USE, type PromptFile } from './model';
 
 /** The files an agent reads: those with no scope, and those scoped to it. */
 export const filesFor = (files: PromptFile[], agent: string): PromptFile[] => files.filter((f) => !f.scope || f.scope.includes(agent));
@@ -7,8 +7,8 @@ export const filesFor = (files: PromptFile[], agent: string): PromptFile[] => fi
 /** The file `f` replaces: the highest lower layer's file of the same name that the same agents read, and that the operator keeps. */
 export function replacedBy(files: PromptFile[], f: PromptFile): PromptFile | undefined {
   const sharing = (o: PromptFile): boolean => !o.scope || !f.scope || o.scope.some((a) => f.scope?.includes(a));
-  const lower = files.filter((o) => !o.error && o.file === f.file && layerRank(o.layer) < layerRank(f.layer) && sharing(o));
-  return lower.toSorted((a, b) => layerRank(a.layer) - layerRank(b.layer)).at(-1);
+  const lower = files.filter((o) => !o.error && o.file === f.file && rankOf(o) < rankOf(f) && sharing(o));
+  return lower.toSorted((a, b) => rankOf(a) - rankOf(b)).at(-1);
 }
 
 /** What an agent reads once the layers are merged. */
@@ -25,11 +25,11 @@ export interface Effective {
 }
 
 /**
- * Whether `f` takes the place of `prev`, which was chosen first for the same file name: a higher layer wins; in one layer a
+ * Whether `f` takes the place of `prev`, which was chosen first for the same file name: a higher layer wins, and in one layer a file written for a role wins over one that names no role; in one rank a
  * Default yields to a module that is not one, of two Defaults the lower module name stays, and two plain modules conflict.
  */
 function takesPlace(prev: PromptFile, f: PromptFile): boolean | string {
-  if (f.layer !== prev.layer) return layerRank(f.layer) > layerRank(prev.layer);
+  if (rankOf(f) !== rankOf(prev)) return rankOf(f) > rankOf(prev);
   if (prev.isDefault && f.isDefault) return f.module < prev.module;
   if (prev.isDefault) return true;
   if (f.isDefault) return false;
@@ -37,7 +37,7 @@ function takesPlace(prev: PromptFile, f: PromptFile): boolean | string {
 }
 
 const lessSystem = (a: PromptFile, b: PromptFile): number =>
-  layerRank(a.layer) - layerRank(b.layer) || a.order - b.order || byCodeUnits(a.module, b.module) || byCodeUnits(a.file, b.file);
+  rankOf(a) - rankOf(b) || a.order - b.order || byCodeUnits(a.module, b.module) || byCodeUnits(a.file, b.file);
 
 /**
  * Merges the layers for one agent the way the operator does. The same file name in a higher layer replaces a lower one; a new
