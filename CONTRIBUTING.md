@@ -285,7 +285,7 @@ After a Kubemoot release that changes a CRD, run `node scripts/sync-crd-schemas.
 `--repo <path>` for a local clone), commit the JSON and the pin together, and fix the tests that follow. To try an unmerged
 Kubemoot change, copy its `operator/config/crd/bases` files into one directory and run
 `node scripts/sync-crd-schemas.mjs --dir <directory> --ref <label>`; the pin then reads `dir:<label>` and
-`--check` has no git ref to compare until you re-pin with `--git` after the release. `node scripts/sync-crd-schemas.mjs
+`--check` has no git ref to compare: it warns on a developer machine and fails when `CI` is set or a tag is built, until you re-pin with `--git` after the release. `node scripts/sync-crd-schemas.mjs
 --check` (part of `npm run verify`) exits 1 when the committed JSON differs from the pinned ref's CRDs. CrewForge reads the
 schemas of the connected cluster at run time, so the pin only drives the tests and the scaffold; ship CrewForge with or after
 the Kubemoot release whose CRDs it pins.
