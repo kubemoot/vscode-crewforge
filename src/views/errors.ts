@@ -1,5 +1,6 @@
 import { isConnectionProblem, KubeError } from '../k8s/request';
 import type { SourceLocation } from '../source/render';
+import type { FailureReport } from './errorReport';
 
 /** The text of any thrown value. */
 export function errorText(err: unknown): string {
@@ -53,7 +54,12 @@ export interface MessageNode {
   context?: string;
   /** The node the row stands for, which its menu commands act on. */
   target?: { kind: string };
+  /** For a row that says a read or an apply failed: what Copy report and Open an issue make their report from. */
+  report?: FailureReport;
 }
+
+/** The context value of a row that says a read or an apply failed: its menu offers Copy report and Open an issue. */
+export const ERROR_ROW = 'crewforge.errorRow';
 
 /**
  * A tree's items for a failure: its first sentence (the whole error and its raw detail on

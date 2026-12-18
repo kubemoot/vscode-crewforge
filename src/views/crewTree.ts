@@ -14,7 +14,8 @@ import { channelOf } from '../source/deployments';
 import { discoverKinds, type KubemootKind } from '../source/live';
 import { MEMORY_CONTEXT, mootContext } from '../actionModel';
 import { bucketTools, leafKind, memberItem, membersOf, readyIcon, sectionItem, sectionsOf, toolBucketItem, toolServerItem, toolsOfServer, type DetailNode } from './crewDetailsTree';
-import { errorDetail, errorItems, errorLabel, errorText, type MessageNode } from './errors';
+import { ERROR_ROW, errorDetail, errorLabel, errorText, type MessageNode } from './errors';
+import { errorRows, failureOf } from './errorReport';
 import { ReadingNotice } from './readingNotice';
 import { finishRow, crewDescription, crewTooltip, groupByNamespace, mootDescription, mootTooltip, sortCrews, type NamespaceGroup } from './treeModel';
 import { withDeadline } from './deadline';
@@ -232,10 +233,10 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
   private async loadCrew(crew: CrewSummary): Promise<CrewNode[]> {
     try {
       const details = await this.detailsOf(crew);
-      const problems = details.problems.map((p): CrewNode => ({ kind: 'message', text: errorLabel(`Cannot read ${p}`), detail: p }));
+      const problems = details.problems.map((p): CrewNode => ({ kind: 'message', text: errorLabel(`Cannot read ${p}`), detail: p, context: ERROR_ROW, report: failureOf(new Error(`Cannot read ${p}`)) }));
       return [...sectionsOf(crew, details), crewMemoryRow(crew), ...problems];
     } catch (err) {
-      return errorItems(err);
+      return errorRows(err);
     }
   }
 
@@ -257,9 +258,9 @@ export class CrewTreeProvider implements vscode.TreeDataProvider<CrewNode> {
         return [];
       }
       this.onLoaded('ready');
-      return errorItems(err);
+      return errorRows(err);
     }
-    const unread = failed.map(({ namespace, error }): CrewNode => ({ kind: 'message', text: `Cannot read ${namespace}: ${errorLabel(errorText(error))}`, detail: errorDetail(error) }));
+    const unread = failed.map(({ namespace, error }): CrewNode => ({ kind: 'message', text: `Cannot read ${namespace}: ${errorLabel(errorText(error))}`, detail: errorDetail(error), context: ERROR_ROW, report: failureOf(error) }));
     this.mootsServed = await mootsServed(this.connection.client);
     if (!this.mootsServed) this.sayNoMoots(this.connection.context);
     this.moots = this.mootsServed ? await listMoots(this.connection.client, mootNamespaces(this.connection, scope)).catch((): MootSummary[] => []) : [];

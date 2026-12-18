@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { isConnectionProblem } from '../k8s/request';
 import { redact } from '../redact';
 import { errorDetail, errorText, SELECT_CONTEXT } from './errors';
+import { COPY_REPORT, copyReport, failureOf, OPEN_ISSUE, openIssue } from './errorReport';
 
 const SHOW_OUTPUT = 'Show Output';
 
@@ -54,16 +55,20 @@ export function oneLine(text: string): string {
 
 /**
  * Shows an error as a one-line notification with Show Output, which opens the whole text in the output channel; one that means
- * the cluster could not be reached also offers Select Kubernetes Context. The returned promise settles once the notification is
+ * the cluster could not be reached also offers Select Kubernetes Context. Every error offers Copy report (the message, a likely
+ * reason and the versions CrewForge knows, with no token, kubeconfig content or Secret) and Open an issue on the CrewForge repository. The returned promise settles once the notification is
  * shown, not when it is answered: the answer is handled when it comes.
  */
 export function showError(err: unknown): Promise<void> {
   const text = errorText(err);
   output?.appendLine(`Error: ${redact(errorDetail(err))}`);
-  const actions = [...(output ? [SHOW_OUTPUT] : []), ...(isConnectionProblem(err) ? [SELECT_CONTEXT.title] : [])];
+  const actions = [...(output ? [SHOW_OUTPUT] : []), ...(isConnectionProblem(err) ? [SELECT_CONTEXT.title] : []), COPY_REPORT, OPEN_ISSUE];
+  const failure = failureOf(err);
   void Promise.resolve(showErrorText(`CrewForge: ${oneLine(text)}`, ...actions)).then((choice) => {
     if (choice === SHOW_OUTPUT) output?.show();
     if (choice === SELECT_CONTEXT.title) void vscode.commands.executeCommand(SELECT_CONTEXT.command);
+    if (choice === COPY_REPORT) void copyReport(failure);
+    if (choice === OPEN_ISSUE) void openIssue(failure);
   });
   return Promise.resolve();
 }
