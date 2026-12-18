@@ -681,6 +681,8 @@ export const authentication = {
   },
 };
 
+export const version = '1.100.0';
+
 export const env = {
   clipboard: {
     writeText(text: string) {

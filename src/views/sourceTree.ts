@@ -12,7 +12,8 @@ import { emptyLine, GROUPS, type GroupInfo } from '../crew/groups';
 import type { DeclaredItem, DeclaredSection } from '../source/declared';
 import { locationOf } from '../source/render';
 import { sourceOf, sourceTitle, type SourceEntry, type SourceService } from '../source/service';
-import { errorItems, errorText, type MessageNode } from './errors';
+import { errorText, type MessageNode } from './errors';
+import { errorRows } from './errorReport';
 import { ReadingNotice } from './readingNotice';
 import { finishRow, rowTip } from './treeModel';
 
@@ -468,12 +469,13 @@ function messageItem(node: Extract<SourceNode, { kind: 'message' }>): vscode.Tre
   item.tooltip = node.at ? `${node.detail ?? node.text}\n${node.at.file}:${node.at.line + 1}` : (node.detail ?? node.text);
   item.iconPath = new vscode.ThemeIcon(node.icon ?? 'warning');
   item.command = node.at ? openAt(node.at.file, node.at.line) : node.command;
+  if (node.context) item.contextValue = node.context;
   return item;
 }
 
 /** A failure as tree items: see errorItems; the file and line it points at, if any, open on a click. */
 function errorNodes(err: unknown, at = locationOf(err)): SourceNode[] {
-  return errorItems(err, at);
+  return errorRows(err, at);
 }
 
 /** What a declared row is: its object's kind, a scenario, or the crew itself. */

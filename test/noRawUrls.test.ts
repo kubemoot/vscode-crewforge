@@ -12,6 +12,7 @@ const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: tru
 const ALLOWED: { file: string; line: RegExp }[] = [
   { file: 'k8s/paths.ts', line: /NAMES_URL = / },
   { file: 'lint/lint.ts', line: /HELM_INSTALL = / },
+  { file: 'views/errorReport.ts', line: /ISSUE_URL = / },
   { file: 'identity/docs.ts', line: /IDENTITY_DOCS = / },
   { file: 'create/scaffold.ts', line: /KMOOT_RELEASES = / },
   { file: 'schema/kubemootSchema.ts', line: /json-schema\.org/ },
