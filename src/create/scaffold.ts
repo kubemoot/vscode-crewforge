@@ -29,10 +29,12 @@ export const DEFAULT_CREW_ARCHETYPE = 'panel';
  * server: its scheduling policy states what it needs, and the scheduler matches that
  * against the cluster's model catalog.
  */
+const takesMembers = (request: CreateCrewRequest, how: ScaffoldWay): boolean => !how.crewInit || (request.template ?? DEFAULT_TEMPLATE) === 'kubernetes-reader';
+
 export function createArgs(request: CreateCrewRequest, context?: string, how: ScaffoldWay = {}): string[] {
   const head = how.crewInit ? ['crew', 'init'] : ['create'];
-  // `crew init` writes one coordinator and takes no member count; the older `create` is asked for one specialist, as the starter crew has.
-  const size = ['--members', String(request.members)];
+  // --members sizes the kubernetes-reader starter (kmoot refuses it with the coordinator template), and the older `create` takes it always.
+  const size = takesMembers(request, how) ? ['--members', String(request.members)] : [];
   const folder = how.crewInit || how.dirFlag ? '--dir' : '-o';
   const args = [...head, request.name, '--display-name', request.displayName, '--chart', '--no-input', ...size, folder, request.parent];
   // `--template` is the scaffold shape and `--archetype` the CrewArchetype; a kmoot without `--template` is refused before it runs (kmootProblem).
@@ -50,7 +52,7 @@ export interface ScaffoldWay {
 /** The ways of scaffolding the installed kmoot offers, found by asking its help. */
 export async function scaffoldWay(exec: Exec): Promise<ScaffoldWay> {
   const init = await crewInitHelp(exec);
-  if (init !== undefined) return { crewInit: true, dirFlag: true, };
+  if (init !== undefined) return { crewInit: true, dirFlag: true };
   const help = await exec('kubectl-kmoot', ['create', '--help']).catch(() => undefined);
   return { dirFlag: help?.code === 0 && help.stdout.includes('--dir') };
 }

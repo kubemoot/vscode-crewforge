@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { load } from 'js-yaml';
 import { crewOf, parseManifests, type Manifest } from '../src/source/manifests';
 import { FormPage, type FormAnswers, type FormSpec } from '../src/create/formPage';
-import { crewYamlFiles, renameCrewFiles, renameCrewText } from '../src/source/rename';
+import { crewYamlFiles, renameCrewFiles, renameCrewText, renameFrontmatter, renameOrderText, renamedName } from '../src/source/rename';
 import type { SourceEntry } from '../src/source/service';
 import { SourceActions } from '../src/source/sourceActions';
 import type { DeploymentNode, SourceNode } from '../src/views/sourceTree';
@@ -132,6 +132,67 @@ describe('renameCrewText', () => {
   });
 });
 
+describe('renaming prompt files', () => {
+  it('renames the crew name and names built on it, and leaves lookalikes', () => {
+    expect(renamedName('lab', 'lab', 'x')).toBe('x');
+    expect(renamedName('lab-x', 'lab', 'x')).toBe('x-x');
+    expect(renamedName('laboratory', 'lab', 'x')).toBeUndefined();
+    expect(renamedName('xlab-x', 'lab', 'x')).toBeUndefined();
+  });
+
+  it('renames the frontmatter name only: CRLF kept, no frontmatter or a body line `name: lab` unchanged', () => {
+    expect(renameFrontmatter('---\nname: lab-x\nuse: system\n---\n\nname: lab\nDEFINE DOMAIN lab\n', 'lab', 'new')).toBe('---\nname: new-x\nuse: system\n---\n\nname: lab\nDEFINE DOMAIN lab\n');
+    expect(renameFrontmatter('---\r\nname: lab\r\n---\r\nbody\r\n', 'lab', 'new')).toBe('---\r\nname: new\r\n---\r\nbody\r\n');
+    expect(renameFrontmatter('name: lab\nbody\n', 'lab', 'new')).toBe('name: lab\nbody\n');
+    expect(renameFrontmatter('---\nname: laboratory\n---\n', 'lab', 'new')).toBe('---\nname: laboratory\n---\n');
+  });
+
+  it('renames the keys of order.yaml, plain or quoted, and not a comment, an indented line or a lookalike', () => {
+    const text = '# lab-x: 1\nlab: 10\r\n"lab-x": 30\n\'lab-y\': 30\nlaboratory: 5\nxlab-x: 6\n  lab-z: 7\n';
+    expect(renameOrderText(text, 'lab', 'new')).toBe('# lab-x: 1\nnew: 10\r\n"new-x": 30\n\'new-y\': 30\nlaboratory: 5\nxlab-x: 6\n  lab-z: 7\n');
+  });
+
+  it('is fine with no prompts folder or order.yaml', async () => {
+    const root = fs.mkdtempSync(path.join(work, 'bare-'));
+    fs.writeFileSync(path.join(root, 'Chart.yaml'), 'name: lab\n');
+    const moved: string[] = [];
+    expect(await renameCrewFiles(root, 'lab', 'new', [], [], moved)).toHaveLength(1);
+    expect(moved).toEqual([]);
+  });
+
+  it('refuses before changing anything when a target agent folder exists, and moves folders with a record otherwise', async () => {
+    const root = copyScaffold();
+    const agents = path.join(root, 'prompts', 'agents');
+    fs.mkdirSync(path.join(agents, 'lab-events'));
+    const changed: string[] = [];
+    await expect(renameCrewFiles(root, 'test', 'lab', [], changed)).rejects.toThrow(/lab-events already exists/);
+    expect(changed).toEqual([]);
+    expect(fs.existsSync(path.join(agents, 'test-events'))).toBe(true);
+    fs.rmdirSync(path.join(agents, 'lab-events'));
+    const moved: string[] = [];
+    await renameCrewFiles(root, 'test', 'lab', [], [], moved);
+    expect(moved.sort()).toEqual(['test-coordinator -> lab-coordinator', 'test-events -> lab-events', 'test-workloads -> lab-workloads']);
+  });
+
+  it('puts the folders back when a later step fails', async () => {
+    const root = copyScaffold();
+    const locked = path.join(root, 'templates', 'rbac.yaml');
+    fs.chmodSync(locked, 0o444);
+    const moved: string[] = [];
+    await expect(renameCrewFiles(root, 'test', 'lab', [], [], moved)).rejects.toThrow();
+    fs.chmodSync(locked, 0o644);
+    expect(moved).toEqual([]);
+    expect(fs.readdirSync(path.join(root, 'prompts', 'agents')).sort()).toEqual(['test-coordinator', 'test-events', 'test-workloads']);
+  });
+
+  it('raises a failure to read order.yaml that is not its absence', async () => {
+    const root = copyScaffold();
+    fs.rmSync(path.join(root, 'prompts', 'order.yaml'));
+    fs.mkdirSync(path.join(root, 'prompts', 'order.yaml'));
+    await expect(renameCrewFiles(root, 'test', 'lab')).rejects.toThrow(/EISDIR/);
+  });
+});
+
 describe('renameCrewFiles', () => {
   it('renames a kubectl kmoot scaffold consistently: every promptRef still resolves, and prose stays', async () => {
     const root = copyScaffold();
@@ -141,9 +202,9 @@ describe('renameCrewFiles', () => {
     expect(changed.map((f) => path.relative(root, f)).sort()).toEqual([
       'Chart.yaml',
       'fitness/fitness.yaml',
-      'prompts/agents/test-coordinator/AGENT.md',
-      'prompts/agents/test-events/AGENT.md',
-      'prompts/agents/test-workloads/AGENT.md',
+      'prompts/agents/lab-coordinator/AGENT.md',
+      'prompts/agents/lab-events/AGENT.md',
+      'prompts/agents/lab-workloads/AGENT.md',
       'prompts/crew/CREW.md',
       'prompts/order.yaml',
       'templates/agents.yaml',
@@ -392,7 +453,7 @@ describe('SourceActions.rename', () => {
     expect(fs.existsSync(moved)).toBe(true);
     expect(crewOf(objectsIn(moved))?.metadata.name).toBe('lab');
     expect(sources.reload).toHaveBeenCalledTimes(1);
-    expect(recorded.info).toEqual([`Renamed crew test to lab in 12 files and its folder to ${moved}. Redeploy to deploy it as lab.`]);
+    expect(recorded.info).toEqual([`Renamed crew test to lab in 12 files, moved the agent folders test-coordinator -> lab-coordinator, test-events -> lab-events, test-workloads -> lab-workloads and its folder to ${moved}. Redeploy to deploy it as lab.`]);
   });
 
   it('keeps the folder when its name is not the crew name or the new name is taken', async () => {
@@ -402,7 +463,7 @@ describe('SourceActions.rename', () => {
     recorded.inputs.push(' lab ');
     await renameKubernetesName(actions, entryAt(root));
     expect(fs.existsSync(root)).toBe(true);
-    expect(recorded.info[0]).toBe('Renamed crew test to lab in 12 files. Redeploy to deploy it as lab.');
+    expect(recorded.info[0]).toBe('Renamed crew test to lab in 12 files, moved the agent folders test-coordinator -> lab-coordinator, test-events -> lab-events, test-workloads -> lab-workloads. Redeploy to deploy it as lab.');
   });
 
   it('renames a bundle and the fitness folder beside it', async () => {
@@ -444,7 +505,7 @@ describe('SourceActions.rename', () => {
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
     expect(fs.existsSync(root)).toBe(true);
-    expect(recorded.info[0]).toBe('Renamed crew test to lab in 12 files. Redeploy to deploy it as lab.');
+    expect(recorded.info[0]).toBe('Renamed crew test to lab in 12 files, moved the agent folders test-coordinator -> lab-coordinator, test-events -> lab-events, test-workloads -> lab-workloads. Redeploy to deploy it as lab.');
   });
 
   it('says what it renamed when the folder cannot move, and reloads anyway', async () => {
@@ -453,7 +514,7 @@ describe('SourceActions.rename', () => {
     recorded.applyEditResult = false;
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
-    expect(recorded.errors[0]).toBe(`CrewForge: renaming test stopped after changing 12 files: could not move ${root} to ${path.join(work, 'lab')}. git checkout restores them.`);
+    expect(recorded.errors[0]).toBe(`CrewForge: renaming test stopped after changing 12 files and moving test-coordinator -> lab-coordinator, test-events -> lab-events, test-workloads -> lab-workloads: could not move ${root} to ${path.join(work, 'lab')}. git checkout restores them.`);
     expect(sources.reload).toHaveBeenCalledTimes(1);
   });
 
@@ -582,7 +643,7 @@ describe('SourceActions.rename, the display name', () => {
     const crew = crewOf(objectsIn(moved))!;
     expect(crew.metadata.name).toBe('lab');
     expect(crew.metadata.annotations?.['kubemoot.ai/display-name']).toBe('lab');
-    expect(recorded.info[0]).toBe(`Renamed crew test to lab in 12 files and its folder to ${moved}. Redeploy to deploy it as lab.`);
+    expect(recorded.info[0]).toBe(`Renamed crew test to lab in 12 files, moved the agent folders test-coordinator -> lab-coordinator, test-events -> lab-events, test-workloads -> lab-workloads and its folder to ${moved}. Redeploy to deploy it as lab.`);
     const kept = copyScaffold();
     const keptCrew = path.join(kept, 'templates', 'crew.yaml');
     fs.writeFileSync(keptCrew, fs.readFileSync(keptCrew, 'utf8').replace('display-name: "test"', 'display-name: "Test Crew"'));

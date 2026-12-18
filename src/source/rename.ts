@@ -171,7 +171,20 @@ export async function crewYamlFiles(root: string, top = root): Promise<string[]>
  * `extra` folders (the fitness folder beside a source). Each file that changes is added
  * to `changed` as it is written, so a failure partway still says what was renamed.
  */
-export async function renameCrewFiles(root: string, from: string, to: string, extra: string[] = [], changed: string[] = []): Promise<string[]> {
+export async function renameCrewFiles(root: string, from: string, to: string, extra: string[] = [], changed: string[] = [], moved: string[] = []): Promise<string[]> {
+  const moves = await folderMoves(root, from, to);
+  await moveFolders(moves, moved);
+  try {
+    await renameFiles(root, from, to, extra, changed);
+    await renamePromptText(root, from, to, changed);
+  } catch (err) {
+    await undoMoves(moves.filter((m) => moved.includes(m.label)), moved);
+    throw err;
+  }
+  return changed;
+}
+
+async function renameFiles(root: string, from: string, to: string, extra: string[], changed: string[]): Promise<void> {
   const others = await Promise.all(extra.map((folder) => crewYamlFiles(folder).catch(() => [] as string[])));
   for (const file of [...(await crewYamlFiles(root)), ...others.flat()]) {
     const before = await fs.readFile(file, 'utf8');
@@ -180,8 +193,6 @@ export async function renameCrewFiles(root: string, from: string, to: string, ex
     await fs.writeFile(file, after, 'utf8');
     changed.push(file);
   }
-  await renamePromptFiles(root, from, to, changed);
-  return changed;
 }
 
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/;
@@ -198,21 +209,32 @@ export function renamedName(name: string, from: string, to: string): string | un
   return name.startsWith(`${from}-`) ? `${to}${name.slice(from.length)}` : undefined;
 }
 
-/** prompts/order.yaml names each module as a key, which is not a key the YAML rename knows as a name. */
+/** prompts/order.yaml names each module as a key (plain or quoted); comments and indented lines are left alone. */
 export function renameOrderText(text: string, from: string, to: string): string {
   return text
     .split('\n')
     .map((line) => {
       const colon = line.indexOf(':');
-      const renamed = colon > 0 && !line.startsWith('#') && !line.startsWith(' ') ? renamedName(line.slice(0, colon), from, to) : undefined;
-      return renamed === undefined ? line : renamed + line.slice(colon);
+      if (colon <= 0 || line.startsWith('#') || line.startsWith(' ')) return line;
+      const key = line.slice(0, colon);
+      const quote = /^(['"]).*\1$/.test(key) ? key.charAt(0) : '';
+      const renamed = renamedName(quote ? key.slice(1, -1) : key, from, to);
+      return renamed === undefined ? line : quote + renamed + quote + line.slice(colon);
     })
     .join('\n');
 }
 
-/** Rewrites a file with `rewrite` and records it when it changed. */
-async function rewriteFile(file: string, rewrite: (text: string) => string, changed: string[]): Promise<void> {
-  const before = await fs.readFile(file, 'utf8');
+const isMissing = (err: unknown) => (err as NodeJS.ErrnoException)?.code === 'ENOENT';
+
+/** Rewrites a file with `rewrite` and records it when it changed. A file that does not exist is not an error when `optional`. */
+async function rewriteFile(file: string, rewrite: (text: string) => string, changed: string[], optional = false): Promise<void> {
+  let before: string;
+  try {
+    before = await fs.readFile(file, 'utf8');
+  } catch (err) {
+    if (optional && isMissing(err)) return;
+    throw err;
+  }
   const after = rewrite(before);
   if (after === before) return;
   await fs.writeFile(file, after, 'utf8');
@@ -221,24 +243,67 @@ async function rewriteFile(file: string, rewrite: (text: string) => string, chan
 
 const markdownFile = (dir: string, name: string): string[] => (name.endsWith('.md') ? [path.join(dir, name)] : []);
 
+/** The entries of a folder, none when it does not exist; any other failure is raised. */
+async function entriesOf(dir: string) {
+  return fs.readdir(dir, { withFileTypes: true }).catch((err: unknown) => {
+    if (isMissing(err)) return [];
+    throw err;
+  });
+}
+
 /** The Markdown files of a crew's prompts folder, at any depth. */
 async function promptMarkdown(dir: string): Promise<string[]> {
-  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-  const nested = await Promise.all(entries.map(async (e) => (e.isDirectory() ? promptMarkdown(path.join(dir, e.name)) : markdownFile(dir, e.name))));
+  const nested = await Promise.all((await entriesOf(dir)).map(async (e) => (e.isDirectory() ? promptMarkdown(path.join(dir, e.name)) : markdownFile(dir, e.name))));
   return nested.flat().sort(byCodeUnits);
 }
 
-/**
- * Renames the prompts of a chart that keeps them as files: the names in each file's frontmatter, the modules in
- * prompts/order.yaml, and each agent's folder under prompts/agents (`<crew>-workloads` becomes `<new>-workloads`).
- */
-async function renamePromptFiles(root: string, from: string, to: string, changed: string[]): Promise<void> {
+/** One agent folder to move under prompts/agents: its old and new paths and names. */
+interface FolderMove {
+  from: string;
+  to: string;
+  label: string;
+}
+
+/** The agent folders of prompts/agents that carry the crew's name, and where they go. Refuses when a target exists. */
+async function folderMoves(root: string, from: string, to: string): Promise<FolderMove[]> {
+  const agents = path.join(root, 'prompts', 'agents');
+  const moves: FolderMove[] = [];
+  for (const e of await entriesOf(agents)) {
+    const renamed = e.isDirectory() ? renamedName(e.name, from, to) : undefined;
+    if (renamed) moves.push({ from: path.join(agents, e.name), to: path.join(agents, renamed), label: `${e.name} -> ${renamed}` });
+  }
+  for (const m of moves) {
+    if (await fs.access(m.to).then(() => true, () => false)) throw new Error(`${path.relative(root, m.to)} already exists, so ${path.relative(root, m.from)} cannot move there`);
+  }
+  return moves;
+}
+
+/** Moves the folders, recording each; a failure puts the ones already moved back. */
+async function moveFolders(moves: FolderMove[], moved: string[]): Promise<void> {
+  const done: FolderMove[] = [];
+  try {
+    for (const m of moves) {
+      await fs.rename(m.from, m.to);
+      done.push(m);
+      moved.push(m.label);
+    }
+  } catch (err) {
+    await undoMoves(done, moved);
+    throw err;
+  }
+}
+
+/** Puts moved folders back, newest first, and drops them from the record. */
+async function undoMoves(done: FolderMove[], moved: string[]): Promise<void> {
+  for (const m of [...done].reverse()) {
+    await fs.rename(m.to, m.from);
+    moved.splice(moved.indexOf(m.label), 1);
+  }
+}
+
+/** The names in each prompt file's frontmatter and the modules in prompts/order.yaml, for a chart that keeps its prompts as files. */
+async function renamePromptText(root: string, from: string, to: string, changed: string[]): Promise<void> {
   const prompts = path.join(root, 'prompts');
   for (const file of await promptMarkdown(prompts)) await rewriteFile(file, (t) => renameFrontmatter(t, from, to), changed);
-  await rewriteFile(path.join(prompts, 'order.yaml'), (t) => renameOrderText(t, from, to), changed).catch(() => undefined);
-  const agents = path.join(prompts, 'agents');
-  for (const e of await fs.readdir(agents, { withFileTypes: true }).catch(() => [])) {
-    const renamed = e.isDirectory() ? renamedName(e.name, from, to) : undefined;
-    if (renamed) await fs.rename(path.join(agents, e.name), path.join(agents, renamed));
-  }
+  await rewriteFile(path.join(prompts, 'order.yaml'), (t) => renameOrderText(t, from, to), changed, true);
 }
