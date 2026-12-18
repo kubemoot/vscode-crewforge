@@ -37,6 +37,8 @@ const RENAME_ONLY = 'Rename Only';
  * and Rename Crew (the chart, the Crew, and the names built on it). CrewForge removes
  * only Kubemoot objects and Helm releases of them; the operator cleans up the rest.
  */
+const andMoving = (folders: string[]): string => (folders.length > 0 ? ` and moving ${folders.join(', ')}` : '');
+
 export class SourceActions {
   constructor(private readonly deps: SourceActionDeps) {}
 
@@ -172,14 +174,16 @@ export class SourceActions {
   /** Rewrites the files and moves the folder, saying what changed, or how far it got when something failed. */
   private async applyRename(entry: SourceEntry, from: string, to: string): Promise<void> {
     const changed: string[] = [];
+    const agentFolders: string[] = [];
     try {
-      await renameCrewFiles(entry.source.root, from, to, outsideFitness(entry), changed);
+      await renameCrewFiles(entry.source.root, from, to, outsideFitness(entry), changed, agentFolders);
       await this.followDisplayName(entry, from, to, changed);
       const moved = isWorkspaceFolder(entry.source.root) ? undefined : await renameFolder(entry.source.root, from, to);
       const folder = moved ? ` and its folder to ${moved}` : '';
-      void vscode.window.showInformationMessage(`Renamed crew ${from} to ${to} in ${files(new Set(changed).size)}${folder}. Redeploy to deploy it as ${to}.`);
+      const agents = agentFolders.length > 0 ? `, moved the agent folders ${agentFolders.join(', ')}` : '';
+      void vscode.window.showInformationMessage(`Renamed crew ${from} to ${to} in ${files(new Set(changed).size)}${agents}${folder}. Redeploy to deploy it as ${to}.`);
     } catch (err) {
-      void showErrorText(`CrewForge: renaming ${from} stopped after changing ${files(new Set(changed).size)}: ${errorText(err)}. git checkout restores them.`);
+      void showErrorText(`CrewForge: renaming ${from} stopped after changing ${files(new Set(changed).size)}${andMoving(agentFolders)}: ${errorText(err)}. git checkout restores them.`);
     } finally {
       await this.deps.sources.reload();
     }
