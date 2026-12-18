@@ -110,6 +110,29 @@ for a workspace chart it reads the cluster's base layer when a cluster can be re
 
 ## The view
 
+The view has three ways to list an agent's files, chosen with **View** in the view's title bar (the line under the title says
+which is on, and the filters). Order follows containment everywhere: base, Moot archetype, Moot, crew archetype, crew, agent.
+
+- **As sent** (the default): each agent's files in the order and the groups a call sends them.
+  - *Every call: the system prompt*: the system files, numbered 1 to N in exactly the order the operator joins them into the
+    agent's `system.txt` (base first, agent last; in a crew archetype the files that name no role before the role's files; then
+    `spec.order`, the module name, the file name), each with its layer, and "replaces" when it replaces a lower layer's file.
+  - *One per turn*: the turn files, each with the kind of turn that uses it (its file name without the extension).
+  - *With a tool* and *With an answer (schema)*: the tool and schema files.
+  - The last three groups say they are not part of the system prompt. Modules the operator leaves out and conflicts are listed
+    under the agent too.
+- **By layer**: the layers that hold files, then each agent with its own files, as in the rest of this page.
+- **Assembled system prompt**: each agent's one system prompt, the row **Effective prompt**, opened as a read-only document.
+
+Every file, group and agent shows an estimated token count. A top line over each agent's files reads "A call carries about X to
+Y tokens of instructions": the system prompt plus one turn file, from the smallest to the largest. Tool and schema files attach
+only to a call that uses them and are not counted. The numbers are estimates at four characters per token of what the agent
+receives (the text without its frontmatter); the exact count depends on the model Kubemoot picks for each call.
+
+**Filter** narrows what As sent and By layer list: replaced files only, files whose name contains a text, or files of one use
+(system, turn, tool, schema). The numbers of the system files stay, so a filtered list still says where each file sits in the
+system prompt.
+
 Each crew lists an **Archetypes** row (the Moot archetype and crew archetype that apply, with the notes above in its tooltip), its layers that hold files, then one row per agent, then its skills. A file row
 shows its `use` (and its role, for a crew archetype file), and "overrides base" (or moot or crew) when it replaces a lower file, or "left out
 by the operator" with the reason in the tooltip.

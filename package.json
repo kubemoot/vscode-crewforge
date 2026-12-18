@@ -733,6 +733,28 @@
         "title": "Show Effective Prompt",
         "category": "CrewForge",
         "icon": "$(eye)"
+      },
+      {
+        "command": "crewforge.copyErrorReport",
+        "title": "Copy Error Report",
+        "category": "CrewForge"
+      },
+      {
+        "command": "crewforge.openErrorIssue",
+        "title": "Open an Issue for This Error",
+        "category": "CrewForge"
+      },
+      {
+        "command": "crewforge.prompts.chooseView",
+        "title": "Prompt Layers: View...",
+        "category": "CrewForge",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "crewforge.prompts.filter",
+        "title": "Prompt Layers: Filter...",
+        "category": "CrewForge",
+        "icon": "$(filter)"
       }
     ],
     "menus": {
@@ -806,6 +828,16 @@
           "command": "crewforge.prompts.refresh",
           "when": "view == crewforge.prompts",
           "group": "navigation@0"
+        },
+        {
+          "command": "crewforge.prompts.chooseView",
+          "when": "view == crewforge.prompts",
+          "group": "navigation@1"
+        },
+        {
+          "command": "crewforge.prompts.filter",
+          "when": "view == crewforge.prompts",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -1458,6 +1490,26 @@
           "command": "crewforge.prompts.showEffective",
           "when": "view == crewforge.prompts && viewItem == crewforge.promptAgent",
           "group": "inline@0"
+        },
+        {
+          "command": "crewforge.copyErrorReport",
+          "when": "view == crewforge.crews && viewItem == crewforge.errorRow",
+          "group": "4_copy@0"
+        },
+        {
+          "command": "crewforge.openErrorIssue",
+          "when": "view == crewforge.crews && viewItem == crewforge.errorRow",
+          "group": "2_open@0"
+        },
+        {
+          "command": "crewforge.copyErrorReport",
+          "when": "view == crewforge.sources && viewItem == crewforge.errorRow",
+          "group": "4_copy@0"
+        },
+        {
+          "command": "crewforge.openErrorIssue",
+          "when": "view == crewforge.sources && viewItem == crewforge.errorRow",
+          "group": "2_open@0"
         }
       ],
       "editor/context": [
@@ -1830,6 +1882,14 @@
         },
         {
           "command": "crewforge.prompts.showEffective",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.copyErrorReport",
+          "when": "false"
+        },
+        {
+          "command": "crewforge.openErrorIssue",
           "when": "false"
         }
       ],

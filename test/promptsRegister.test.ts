@@ -43,7 +43,10 @@ const live: CrewSummary = { name: 'c', namespace: 'team', ready: true, phase: 'R
 function make(entries: () => Promise<SourceEntry[]> = async () => [entry()], connect: () => Connection | undefined = () => connection): { layers: PromptLayers; loaded: EventEmitter<unknown> } {
   const loaded = new EventEmitter<unknown>();
   const deps: PromptDeps = { entries, crews: () => crews, connection: connect, documents: { show: async (t) => void shown.push(t) }, onSourcesLoaded: loaded.event as never, onCrewsChanged: new EventEmitter<unknown>().event as never };
-  return { layers: new PromptLayers(deps), loaded };
+  const layers = new PromptLayers(deps);
+  // These tests read the layer listing; the default view, As sent, has tests of its own in promptsSent.test.ts.
+  layers.setView('by-layer');
+  return { layers, loaded };
 }
 
 /** A prompt file of the chart open in the editor, which is what makes its warnings worth computing. */

@@ -12,12 +12,16 @@ import { markRejections } from './resolve';
 import { SCHEMA_SUFFIX, type PromptFile } from './model';
 import { previewOf } from './preview';
 import { readBase, readCluster, readLocal } from './read';
+import { chooseFilter, chooseView } from './controls';
+import { DEFAULT_PROMPT_VIEW, filterText, isFiltered, NO_FILTER, VIEW_LABEL, type PromptFilter, type PromptViewMode } from './sent';
 import { crewItems, effectiveOf, type CrewPrompts, type PromptItem, type PromptOpen } from './tree';
 
 export const PROMPTS_VIEW = 'crewforge.prompts';
 export const CMD_OPEN = 'crewforge.prompts.open';
 export const CMD_EFFECTIVE = 'crewforge.prompts.showEffective';
 export const CMD_REFRESH = 'crewforge.prompts.refresh';
+export const CMD_VIEW = 'crewforge.prompts.chooseView';
+export const CMD_FILTER = 'crewforge.prompts.filter';
 const AGENT_CONTEXT = 'crewforge.promptAgent';
 const SOURCE_NAME = 'CrewForge (prompts)';
 /** How long after the last change to the crews the view reads them again, so a burst of changes redraws once. */
@@ -55,6 +59,12 @@ const pathOf = (f: PromptFile): string => (f.source.kind === 'file' ? f.source.p
 export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<PromptNode | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
+  private readonly stateChanged = new vscode.EventEmitter<void>();
+  /** Fires when the view or a filter changes, so the line under the view's title says it. */
+  readonly onDidChangeState = this.stateChanged.event;
+  /** How the files of each agent are listed: as a call sends them, unless the person chose another. */
+  view: PromptViewMode = DEFAULT_PROMPT_VIEW;
+  filter: PromptFilter = NO_FILTER;
   private readonly cache = new Map<string, Promise<CrewPrompts & { problem?: string }>>();
   private readonly diagnostics = vscode.languages.createDiagnosticCollection('crewforge-prompts');
   private reported: vscode.Uri[] = [];
@@ -65,6 +75,28 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   private crewsTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly deps: PromptDeps) {}
+
+  /** Lists the files another way; the rows are drawn again from what was read, without reading anything. */
+  setView(view: PromptViewMode): void {
+    this.view = view;
+    this.restyle();
+  }
+
+  /** Narrows the files shown; the rows are drawn again from what was read. */
+  setFilter(filter: PromptFilter): void {
+    this.filter = filter;
+    this.restyle();
+  }
+
+  private restyle(): void {
+    this.changed.fire(undefined);
+    this.stateChanged.fire();
+  }
+
+  /** The line under the view's title: the view chosen, and the filters that are on. */
+  stateText(): string {
+    return isFiltered(this.filter) ? `View: ${VIEW_LABEL[this.view]}. Filter: ${filterText(this.filter)}.` : `View: ${VIEW_LABEL[this.view]}.`;
+  }
 
   /** Reads everything again: the chart files, the cluster, and the warnings of the prompt files that are open. */
   refresh(): void {
@@ -97,7 +129,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
     if (!node) return this.roots();
     if (node.kind === 'item') return (node.item.children ?? []).map((item) => ({ kind: 'item', scope: node.scope, crew: node.crew, item }));
     const loaded = await this.load(node);
-    return crewItems(loaded, node.key).map((item) => ({ kind: 'item', scope: node.key, crew: node, item }));
+    return crewItems(loaded, node.key, { view: this.view, filter: this.filter }).map((item) => ({ kind: 'item', scope: node.key, crew: node, item }));
   }
 
   getTreeItem(node: PromptNode): vscode.TreeItem {
@@ -240,6 +272,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
     clearTimeout(this.crewsTimer);
     this.diagnostics.dispose();
     this.changed.dispose();
+    this.stateChanged.dispose();
   }
 }
 
@@ -250,7 +283,18 @@ export function registerPrompts(context: vscode.ExtensionContext, deps: PromptDe
   const layers = new PromptLayers(deps);
   const view = vscode.window.createTreeView(PROMPTS_VIEW, { treeDataProvider: layers, showCollapseAll: true });
   view.description = VIEW_DESCRIPTIONS.prompts;
+  const say = (): string => (view.message = layers.stateText());
+  say();
   context.subscriptions.push(
+    layers.onDidChangeState(say),
+    vscode.commands.registerCommand(CMD_VIEW, async () => {
+      const chosen = await chooseView(layers.view);
+      if (chosen) layers.setView(chosen);
+    }),
+    vscode.commands.registerCommand(CMD_FILTER, async () => {
+      const chosen = await chooseFilter(layers.filter);
+      if (chosen) layers.setFilter(chosen);
+    }),
     layers,
     view,
     vscode.commands.registerCommand(CMD_OPEN, (node?: PromptNode) => (node ? layers.open(node) : undefined)),

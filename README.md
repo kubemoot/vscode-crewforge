@@ -48,17 +48,29 @@ CrewForge writes only Kubemoot resources and Helm releases of them to the cluste
 A crew's prompts are markdown files in layers: the Kubemoot base, the Moot archetype, the Moot,
 the crew archetype (with the files of each agent's role), the crew, and each agent. The **Prompt Layers** view lists them by layer for each crew in your workspace and on the
 cluster, shows which archetypes the operator reports for the crew, marks which file overrides a lower one, and opens an agent's **Effective prompt**, the
-merged result with the file and layer of each part. Warnings in the editor flag an override
+merged result with the file and layer of each part. The view opens on **As sent**: each agent's files in the order and the
+groups a call sends them (the numbered system files, then the files of a turn, a tool or an answer), with estimated tokens and
+a top line of what one call carries. **View** switches to By layer or Assembled system prompt, and **Filter** narrows the
+files to the replaced ones, a name, or a use. Warnings in the editor flag an override
 that changes placeholders or markers, an unknown `use`, and a `schema` that names an absent
 file. See [Prompt layers and the effective prompt](docs/prompt-layers.md).
 
 ## Every Kubemoot kind
 
 Each crew in **Moots** lists everything it is made of and runs on, a group for each kind: Agents, Prompts, Skills,
-Models, RAG Sources, Tools, Policies, **Archetypes** (its CrewArchetype and its Moot's MootArchetype, with
+Models, RAG Sources, Tools, Policies (the one the crew names in `schedulingPolicyRef`), **Archetypes** (its Moot's MootArchetype and its CrewArchetype, with
 roles, signals, phases and files), Notifications, **Recruitments** (each request for help, with its phase and whether its
 conversation ended), Fitness, and Deployment (the Moot, bus access, and the operator's defaults). A test fails the
 build when a Kubemoot kind has no view. See [Every Kubemoot kind](docs/kinds.md).
+
+## When something fails
+
+A failed read or apply says so in one line, with **Show Output** for the whole text. Every error also offers **Copy report**
+and **Open an issue**. The report holds the message, a likely reason, the time, and the CrewForge, VS Code, Kubernetes and
+Kubemoot operator versions it knows; it never holds a token, the kubeconfig's content, its path, the context name, the server
+address or a Secret. **Open an issue** opens a new issue on the CrewForge repository with the report filled in, for you to read
+and edit before you send it. A failed row in the Moots or Crew Sources view offers the same two commands in its right-click
+menu, and the notice that a cluster cannot be reached offers Copy report.
 
 ## Learn more
 
