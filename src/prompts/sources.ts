@@ -3,7 +3,7 @@ import { objectOf, specOf, strings, text } from '../crew/values';
 import { DEFAULT_OPERATOR_NAMESPACE } from '../memory/operatorTarget';
 import type { Manifest } from '../source/manifests';
 import { byCodeUnits } from '../text';
-import { archetypeModulesFor, archetypeNotes, archetypeSummary, roleNote, type Archetypes } from './archetype';
+import { archetypeModulesFor, archetypeSummary, roleNote, type Archetypes } from './archetype';
 import { AGENT_LABEL, ANSWERS_LABEL, ARCHETYPE_LABEL, DEFAULT_ORDER, impliedUse, LAYER_LABEL, LAYERS, parseFile, ROLE_LABEL, type Layer, type PromptFile } from './model';
 import { markRejections, resolveModule, type Module } from './resolve';
 
@@ -166,14 +166,11 @@ export interface ArchetypeInfo {
 export function archetypeInfo(a: Archetypes, agents: Manifest[]): ArchetypeInfo {
   const roleNotes: Record<string, string> = {};
   for (const agent of agents) {
-    const note = roleNote(a, roleOf(agent));
+    const note = roleNote(a, agent);
     if (note) roleNotes[agent.metadata.name] = note;
   }
-  return { summary: archetypeSummary(a), notes: archetypeNotes(a), roleNotes };
+  return { summary: archetypeSummary(a), notes: a.notes, roleNotes };
 }
-
-/** The discussion role of an Agent, from spec.discussRole. */
-export const roleOf = (agent: Manifest): string | undefined => text(specOf(agent).discussRole);
 
 const keyOf = (m: Manifest): string => `${m.metadata.namespace ?? ''}/${m.metadata.name}`;
 
@@ -188,7 +185,7 @@ function gatherFor(agent: Manifest, modules: Manifest[], operatorNamespace: stri
   const all = [
     ...own.map((module) => ({ module, isDefault: false })),
     ...defaults.map((module) => ({ module, isDefault: true })),
-    ...(archetypes ? archetypeModulesFor(modules, operatorNamespace, archetypes, roleOf(agent)) : []).map((module) => ({ module, isDefault: false })),
+    ...(archetypes ? archetypeModulesFor(modules, operatorNamespace, archetypes, agent) : []).map((module) => ({ module, isDefault: false })),
     ...[...labelled(operatorNamespace, 'base'), ...labelled(crewNamespace, 'moot'), ...labelled(crewNamespace, 'agent', agent.metadata.name)].map((module) => ({ module, isDefault: false })),
   ];
   const seen = new Set<string>();
