@@ -9,7 +9,7 @@ import { errorText } from '../views/errors';
 import { mootOfNamespace, resolveArchetypes, type Archetypes } from './archetype';
 import type { PromptFile } from './model';
 import { resolveModule } from './resolve';
-import { clusterPrompts, layerOf, localPrompts, moduleOf, placeOf, type ChartFile, type ClusterCrew, type LocalSkill } from './sources';
+import { clusterPrompts, layerOf, type ArchetypeInfo, localPrompts, moduleOf, placeOf, type ChartFile, type ClusterCrew, type LocalSkill } from './sources';
 
 const PROMPT_KIND = 'PromptModule';
 const AGENT_KIND = 'Agent';
@@ -84,30 +84,47 @@ export async function readBase(client: KubeTransport, operatorNamespace = DEFAUL
   return (await listKind(client, kind, operatorNamespace)).filter((m) => layerOf(m).layer === 'base').map((m) => resolveModule(moduleOf(m, operatorNamespace)));
 }
 
+/** What reading the archetypes of a crew gave: them, or why they could not be read. Both absent when the cluster serves no archetype kinds. */
+export interface ArchetypeRead {
+  archetypes?: Archetypes;
+  problem?: string;
+}
+
 /**
  * Which archetypes apply to a crew, as the operator resolved them: the names in `status.archetype` of the Crew and of the Moot that
- * owns its namespace, and the roles of the CrewArchetype that names. The view resolves nothing itself. Undefined when the cluster
- * serves no archetype kinds or they cannot be read: the crew then has no archetype layers to show.
+ * owns its namespace, and the roles of the CrewArchetype that names. The view resolves nothing itself. A failed read of the
+ * archetypes comes back as a problem, and a failed read of the Moot or the Crew as a note on that side, never as an empty status.
  */
-export async function readArchetypes(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace: string }): Promise<Archetypes | undefined> {
+export async function readArchetypes(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace: string }): Promise<ArchetypeRead> {
   const crewArchetypeKind = kinds.get(CREW_ARCHETYPE_KIND);
-  if (!crewArchetypeKind || !kinds.get(MOOT_ARCHETYPE_KIND)) return undefined;
+  if (!crewArchetypeKind || !kinds.get(MOOT_ARCHETYPE_KIND)) return {};
   try {
     const [crewArchetypes, owners] = await Promise.all([listCluster(client, crewArchetypeKind), readOwners(client, kinds, where)]);
-    return resolveArchetypes({ crew: owners.crew, moot: owners.moot, crewArchetypes });
-  } catch {
-    return undefined;
+    return { archetypes: resolveArchetypes({ crew: owners.crew, moot: owners.moot, crewArchetypes, unread: owners.unread }) };
+  } catch (err) {
+    return { problem: `The archetypes could not be read (${errorText(err)}).` };
   }
 }
 
-const noObjects = (): Manifest[] => [];
-
-/** The Crew and the Moot of a crew's namespace, whose status says which archetypes apply. A read that fails leaves it unknown, so the status reads as reporting none. */
-async function readOwners(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace: string }): Promise<{ crew?: Manifest; moot?: Manifest }> {
+/** The Crew and the Moot of a crew's namespace, whose status says which archetypes apply, and why either could not be read. */
+async function readOwners(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace: string }): Promise<{ crew?: Manifest; moot?: Manifest; unread: { crew?: string; moot?: string } }> {
   const [mootKind, crewKind] = [kinds.get(MOOT_KIND), kinds.get(CREW_KIND)];
-  const [moots, crews] = await Promise.all([mootKind ? listCluster(client, mootKind).catch(noObjects) : [], crewKind ? listKind(client, crewKind, where.namespace).catch(noObjects) : []]);
-  return { crew: crews.find((c) => c.metadata.name === where.crew), moot: mootOfNamespace(moots, where.namespace) };
+  const unread: { crew?: string; moot?: string } = {};
+  const attempt = async (side: 'crew' | 'moot', read?: () => Promise<Manifest[]>): Promise<Manifest[]> => {
+    if (!read) return [];
+    try {
+      return await read();
+    } catch (err) {
+      unread[side] = errorText(err);
+      return [];
+    }
+  };
+  const [moots, crews] = await Promise.all([attempt('moot', mootKind && (() => listCluster(client, mootKind))), attempt('crew', crewKind && (() => listKind(client, crewKind, where.namespace)))]);
+  return { crew: crews.find((c) => c.metadata.name === where.crew), moot: mootOfNamespace(moots, where.namespace), unread };
 }
+
+/** The archetype info a crew shows when its archetypes could not be read: no layers, and the reason as the note. */
+const unreadInfo = (problem: string): ArchetypeInfo => ({ summary: 'not read', notes: [problem], roleNotes: {} });
 
 /** Reads a live crew's prompts: PromptModule and Agent objects only, never a ConfigMap or a Secret. */
 export async function readCluster(client: KubeTransport, crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): Promise<ClusterCrew & { problem?: string }> {
@@ -121,7 +138,8 @@ export async function readCluster(client: KubeTransport, crew: { name: string; n
     crew.namespace === operatorNamespace ? Promise.resolve<Manifest[] | string>([]) : listKind(client, moduleKind, operatorNamespace).catch((err: unknown) => `The base layer could not be read from ${operatorNamespace} (${errorText(err)}).`),
   ]);
   const problem = typeof base === 'string' ? base : undefined;
-  const archetypes = await readArchetypes(client, kinds, { crew: crew.name, namespace: crew.namespace });
+  const read = await readArchetypes(client, kinds, { crew: crew.name, namespace: crew.namespace });
   const modules = [...own, ...(typeof base === 'string' ? [] : base)];
-  return { ...clusterPrompts(modules, agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew.name), crew, operatorNamespace, archetypes), problem };
+  const found = clusterPrompts(modules, agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew.name), crew, operatorNamespace, read.archetypes);
+  return { ...found, ...(read.problem ? { archetypes: unreadInfo(read.problem) } : {}), problem: [problem, read.problem].filter(Boolean).join(' ') || undefined };
 }

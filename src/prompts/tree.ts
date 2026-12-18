@@ -1,6 +1,6 @@
 import { byCodeUnits } from '../text';
 import { effectiveFor, replacedBy } from './merge';
-import { byLayerThenName, LAYERS, sourceName, type Layer, type PromptFile } from './model';
+import { byLayerThenName, CREW_ARCHETYPE_LAYER, LAYERS, MOOT_ARCHETYPE_LAYER, sourceName, type Layer, type PromptFile } from './model';
 import type { ArchetypeInfo, LocalSkill } from './sources';
 
 /** What a click on a row opens. */
@@ -28,8 +28,8 @@ export interface CrewPrompts {
   archetypes?: ArchetypeInfo;
 }
 
-const LAYER_TITLE: Record<Layer, string> = { base: 'Base (Kubemoot)', 'moot-archetype': 'Moot archetype', moot: 'Moot', 'crew-archetype': 'Crew archetype', crew: 'Crew', agent: 'Agent' };
-const LAYER_ICON: Record<Layer, string> = { base: 'library', 'moot-archetype': 'extensions', moot: 'organization', 'crew-archetype': 'extensions', crew: 'symbol-namespace', agent: 'person' };
+const LAYER_TITLE: Record<Layer, string> = { base: 'Base (Kubemoot)', [MOOT_ARCHETYPE_LAYER]: 'Moot archetype', moot: 'Moot', [CREW_ARCHETYPE_LAYER]: 'Crew archetype', crew: 'Crew', agent: 'Agent' };
+const LAYER_ICON: Record<Layer, string> = { base: 'library', [MOOT_ARCHETYPE_LAYER]: 'extensions', moot: 'organization', [CREW_ARCHETYPE_LAYER]: 'extensions', crew: 'symbol-namespace', agent: 'person' };
 const EFFECTIVE_LABEL = 'Effective prompt';
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;

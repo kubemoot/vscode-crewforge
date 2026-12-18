@@ -60,8 +60,10 @@ The two archetype layers come from the archetypes the operator resolved. CrewFor
   resource declares.
 - A file written for a role shows the role next to its layer, in the view and in the preview. In one archetype layer a role
   file replaces a role-less file of the same name.
-- A workspace chart has no Crew on the cluster to report its archetypes, so it shows no archetype layers. Deploy the chart and
-  read the crew on the cluster.
+- A crew of a workspace chart shows no archetype layers: it has no Crew on the cluster whose status reports them. Deploy the
+  chart and read the crew on the cluster.
+- When the archetype resources, the Moot or the Crew cannot be read, the row says the read failed (and why) instead of
+  showing an archetype, and no archetype layer is shown for what could not be read.
 
 ## The merge rules
 
@@ -152,5 +154,5 @@ workspace chart that has a prompt file open, and again when you save one. The op
 
 ## Permissions
 
-The view reads PromptModule, Agent, Crew, Moot, MootArchetype and CrewArchetype objects, and nothing else. It reads no ConfigMap and no Secret.
+The view reads PromptModule, Agent, Crew, Moot and CrewArchetype objects (and lists the MootArchetype kind to know the cluster serves archetypes), and nothing else. It reads no ConfigMap and no Secret.
 An account that cannot list PromptModules in the operator's Moot still sees the PromptModules of its own Moot, without the base layer.

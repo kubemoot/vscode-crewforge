@@ -91,6 +91,11 @@ describe('notes', () => {
     expect(roleNote(resolveArchetypes({ crewArchetypes: [] }), rolePlay({ discussRole: 'poet' }))).toBeUndefined();
   });
 
+  it('falls back to the generic text when a False ArchetypeRole condition has no message', () => {
+    expect(roleNote(panel(), rolePlay({ discussRole: 'poet' }, [{ type: 'ArchetypeRole', status: 'False', message: '' }]))).toMatch(/declares no role "poet"/);
+    expect(roleNote(panel(), rolePlay({}, [{ type: 'ArchetypeRole', status: 'False' }]))).toMatch(/declares no role ""/);
+  });
+
   it('trusts a cleared condition: a present ArchetypeRole condition that is not False means the role is declared', () => {
     expect(roleNote(panel(), rolePlay({ discussRole: 'poet' }, [{ type: 'ArchetypeRole', status: 'True', message: 'ok' }]))).toBeUndefined();
   });
@@ -261,7 +266,7 @@ describe('reading the archetypes from the cluster', () => {
   it('follows the status: another archetype, and none when the operator names none', async () => {
     const other = full({ '/crews': list(crewNamed('debate')), '/crewarchetypes': list(crewArchetype('debate', [])) });
     const a = await readArchetypes(cluster(other), await discoverKinds(cluster(other)), { crew: 'c', namespace: NS });
-    expect(a).toMatchObject({ moot: 'commons', crew: 'debate', roles: [] });
+    expect(a.archetypes).toMatchObject({ moot: 'commons', crew: 'debate', roles: [] });
     const silent = full({ '/crews': list(obj('Crew', 'c', {}, {}, NS)), '/moots': list(obj('Moot', 'm', {}, { status: { namespace: NS } })) });
     const out = await readCluster(cluster(silent), crew, 'kubemoot');
     expect(out.files).toEqual([]);
@@ -269,16 +274,32 @@ describe('reading the archetypes from the cluster', () => {
     expect(out.archetypes?.notes[0]).toMatch(/older operator/);
   });
 
-  it('has no archetype layers when the cluster serves no archetype kinds, or the CrewArchetype list fails', async () => {
+  it('has no archetype layers and no problem when the cluster serves no archetype kinds', async () => {
     const old = { request: async (_m: string, p: string) => (p.endsWith('/v1alpha1') ? JSON.stringify({ resources: [{ name: 'promptmodules', kind: 'PromptModule', namespaced: true }, { name: 'agents', kind: 'Agent', namespaced: true }] }) : list()) } as KubeTransport;
-    expect(await readArchetypes(old, await discoverKinds(old), { crew: 'c', namespace: NS })).toBeUndefined();
-    const broken = cluster(full({ '/crewarchetypes': new Error('forbidden') }));
-    expect(await readArchetypes(broken, await discoverKinds(broken), { crew: 'c', namespace: NS })).toBeUndefined();
-    expect((await readCluster(broken, crew, 'kubemoot')).archetypes).toBeUndefined();
+    expect(await readArchetypes(old, await discoverKinds(old), { crew: 'c', namespace: NS })).toEqual({});
+    expect((await readCluster(old, crew, 'kubemoot')).archetypes).toBeUndefined();
   });
 
-  it('reads the status as empty when the Moot or Crew cannot be read', async () => {
-    const t = cluster(full({ '/moots': new Error('forbidden'), '/crews': new Error('forbidden') }));
-    expect(await readArchetypes(t, await discoverKinds(t), { crew: 'c', namespace: NS })).toMatchObject({ moot: '', crew: '' });
+  it('says so, as a problem and as the note of the row, when the CrewArchetype list cannot be read', async () => {
+    const broken = cluster(full({ '/crewarchetypes': new Error('forbidden') }));
+    const read = await readArchetypes(broken, await discoverKinds(broken), { crew: 'c', namespace: NS });
+    expect(read).toEqual({ problem: expect.stringContaining('could not be read (') });
+    const out = await readCluster(broken, crew, 'kubemoot');
+    expect(out.problem).toMatch(/archetypes could not be read.*forbidden/);
+    expect(out.archetypes).toMatchObject({ summary: 'not read', notes: [expect.stringContaining('forbidden')] });
+    expect(effectiveFor(out.files, 'boss').system.map((f) => f.file)).toEqual([]);
+  });
+
+  it('says a failed read of the Moot or the Crew failed, not that the operator reports none', async () => {
+    const t = cluster(full({ '/moots': new Error('moots forbidden'), '/crews': new Error('crews forbidden') }));
+    const read = await readArchetypes(t, await discoverKinds(t), { crew: 'c', namespace: NS });
+    expect(read.archetypes).toMatchObject({ moot: '', crew: '' });
+    expect(read.archetypes?.notes[0]).toMatch(/Moot could not be read \(moots forbidden\)/);
+    expect(read.archetypes?.notes[1]).toMatch(/Crew could not be read \(crews forbidden\)/);
+    expect(read.archetypes?.notes.join(' ')).not.toMatch(/older operator/);
+    const onlyMoot = cluster(full({ '/moots': new Error('x') }));
+    const mixed = await readArchetypes(onlyMoot, await discoverKinds(onlyMoot), { crew: 'c', namespace: NS });
+    expect(mixed.archetypes).toMatchObject({ moot: '', crew: 'panel' });
+    expect(mixed.archetypes?.notes[1]).toBe('CrewArchetype "panel" applies');
   });
 });
