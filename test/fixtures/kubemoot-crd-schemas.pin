@@ -1,4 +1,4 @@
 # The Kubemoot revision the pinned CRD schemas come from; written by scripts/sync-crd-schemas.mjs.
 repo: https://github.com/kubemoot/kubemoot.git
-ref: e27e72d0c
+ref: 799942aecc7b4c24ad235942a53f3b811fdd2910
 path: operator/config/crd/bases
