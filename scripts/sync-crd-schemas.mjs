@@ -65,33 +65,56 @@ const parse = (argv) => {
 
 const readPin = (file) => Object.fromEntries(fs.readFileSync(file, 'utf8').split('\n').filter((l) => /^\w+: /.test(l)).map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 2).trim()]));
 
+/** CI and a release build must not pass on a pin that names no git ref: that check would compare nothing. */
+const strictBuild = (env) => Boolean(env.CI) || env.GITHUB_REF_TYPE === 'tag';
+
+const paths = (o) => ({
+  out: o.out ?? path.join(root, 'test/fixtures/kubemoot-crd-schemas.json'),
+  pinFile: o.pin ?? path.join(root, 'test/fixtures/kubemoot-crd-schemas.pin'),
+});
+
+/** Where to read the CRDs from, and the pin it implies: a directory, a git ref, or (for --check) the pinned ref. */
+function sourceOf(o, pinFile, scratch) {
+  if (o.git) return { pin: { repo: o.repo ?? DEFAULT_REPO, ref: o.git }, dir: dirOfGit(o.git, o.repo ?? DEFAULT_REPO, scratch) };
+  if (o.dir) return { pin: { repo: o.repo ?? DEFAULT_REPO, ref: `dir:${o.ref ?? path.basename(path.resolve(o.dir))}` }, dir: o.dir };
+  if (!o.check) throw new Error('give --dir, --git or --check');
+  const pin = fs.existsSync(pinFile) ? readPin(pinFile) : {};
+  if (!pin.ref) throw new Error(`${pinFile} pins no ref: run scripts/sync-crd-schemas.mjs --git <ref>`);
+  if (pin.ref.startsWith('dir:')) return { pin, dir: undefined };
+  return { pin: { repo: pin.repo ?? DEFAULT_REPO, ref: pin.ref }, dir: dirOfGit(pin.ref, pin.repo ?? DEFAULT_REPO, scratch) };
+}
+
+/** --check against a pin that names a local directory: a warning on a developer machine, a failure in CI or on a release build. */
+function checkUnpinned(pin) {
+  const why = `the CRD schemas were written from a local directory (${pin.ref}), so --check compares nothing. Re-pin with --git <ref> after the Kubemoot release.`;
+  if (strictBuild(process.env)) {
+    console.error(`error: ${why}`);
+    process.exitCode = 1;
+  } else console.warn(`warning: ${why}`);
+}
+
+function compare(out, text, label) {
+  if (fs.readFileSync(out, 'utf8') === text) return console.log(`CRD schemas match ${label}`);
+  console.error(`${path.relative(root, out)} differs from the CRDs of ${label}: run scripts/sync-crd-schemas.mjs --git <ref>`);
+  process.exitCode = 1;
+  return undefined;
+}
+
+function write(out, pinFile, pin, text) {
+  fs.writeFileSync(out, text);
+  fs.writeFileSync(pinFile, `# The Kubemoot revision the pinned CRD schemas come from; written by scripts/sync-crd-schemas.mjs.\nrepo: ${pin.repo}\nref: ${pin.ref}\npath: ${CRD_PATH}\n`);
+  console.log(`wrote ${path.relative(root, out)} from ${pin.ref}`);
+}
+
 function main() {
   const o = parse(process.argv.slice(2));
-  const out = o.out ?? path.join(root, 'test/fixtures/kubemoot-crd-schemas.json');
-  const pinFile = o.pin ?? path.join(root, 'test/fixtures/kubemoot-crd-schemas.pin');
+  const { out, pinFile } = paths(o);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-crd-'));
   try {
-    let pin = o.check && fs.existsSync(pinFile) ? readPin(pinFile) : {};
-    let dir = o.dir;
-    if (o.check && !dir) {
-      if (!pin.ref) throw new Error(`${pinFile} pins no ref: run scripts/sync-crd-schemas.mjs --git <ref>`);
-      if (pin.ref.startsWith('dir:')) return console.log(`CRD schemas were written from a local directory (${pin.ref}); no git ref to check yet. Re-pin with --git <ref> after the Kubemoot release.`);
-      dir = dirOfGit(pin.ref, pin.repo ?? DEFAULT_REPO, scratch);
-    } else if (o.git) {
-      pin = { repo: o.repo ?? DEFAULT_REPO, ref: o.git };
-      dir = dirOfGit(o.git, pin.repo, scratch);
-    } else if (!dir) throw new Error('give --dir, --git or --check');
-    const text = schemasOf(dir);
-    if (o.check) {
-      if (fs.readFileSync(out, 'utf8') === text) return console.log(`CRD schemas match ${pin.ref ?? dir}`);
-      console.error(`${path.relative(root, out)} differs from the CRDs of ${pin.ref ?? dir}: run scripts/sync-crd-schemas.mjs --git <ref>`);
-      process.exitCode = 1;
-      return undefined;
-    }
-    fs.writeFileSync(out, text);
-    if (!o.git) pin = { repo: o.repo ?? DEFAULT_REPO, ref: `dir:${o.ref ?? path.basename(path.resolve(dir))}` };
-    fs.writeFileSync(pinFile, `# The Kubemoot revision the pinned CRD schemas come from; written by scripts/sync-crd-schemas.mjs.\nrepo: ${pin.repo}\nref: ${pin.ref}\npath: ${CRD_PATH}\n`);
-    return console.log(`wrote ${path.relative(root, out)} from ${pin.ref}`);
+    const source = sourceOf(o, pinFile, scratch);
+    if (!source.dir) return checkUnpinned(source.pin);
+    const text = schemasOf(source.dir);
+    return o.check ? compare(out, text, source.pin.ref.startsWith('dir:') ? source.dir : source.pin.ref) : write(out, pinFile, source.pin, text);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

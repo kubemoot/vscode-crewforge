@@ -8,7 +8,8 @@ const script = path.resolve(__dirname, '../scripts/sync-crd-schemas.mjs');
 const crds = path.resolve(__dirname, 'fixtures/crd-sync');
 const WIDGETS = 'kubemoot.ai_widgets.yaml';
 let work: string;
-const run = (...args: string[]) => spawnSync('node', [script, '--out', path.join(work, 'schemas.json'), '--pin', path.join(work, 'schemas.pin'), ...args], { encoding: 'utf8' });
+const run = (...args: string[]) => runIn({ CI: '', GITHUB_REF_TYPE: '' }, ...args);
+const runIn = (env: Record<string, string>, ...args: string[]) => spawnSync('node', [script, '--out', path.join(work, 'schemas.json'), '--pin', path.join(work, 'schemas.pin'), ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
 
 beforeEach(() => {
   work = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-sync-'));
@@ -59,6 +60,19 @@ describe('scripts/sync-crd-schemas.mjs', () => {
     expect(run('--dir', work).stderr).toContain('no kubemoot.ai_*.yaml CRD');
     expect(run('--check').stderr).toContain('pins no ref');
     fs.writeFileSync(path.join(work, 'schemas.pin'), 'repo: x\nref: dir:local\n');
-    expect(run('--check').stdout).toContain('no git ref to check yet');
+    const local = run('--check');
+    expect(local.status).toBe(0);
+    expect(local.stderr).toContain('warning:');
+    expect(local.stderr).toContain('compares nothing');
+  });
+
+  it('fails --check on a pin that names a local directory when CI is set or a tag is built, and says why', () => {
+    fs.writeFileSync(path.join(work, 'schemas.pin'), 'repo: x\nref: dir:local\n');
+    for (const env of [{ CI: 'true', GITHUB_REF_TYPE: '' }, { CI: '', GITHUB_REF_TYPE: 'tag' }]) {
+      const result = runIn(env, '--check');
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain('error:');
+      expect(result.stderr).toContain('Re-pin with --git <ref>');
+    }
   });
 });
