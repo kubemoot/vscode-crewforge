@@ -68,6 +68,9 @@ export function sectionsOf(crew: CrewSummary, details: CrewDetails): DetailNode[
 /** The Moot a crew runs in comes before the crew's own deployment facts: order follows containment. */
 const isMoot = (r: { kind: string }): boolean => r.kind === 'Moot';
 
+/** The Crew itself, a row like any other kind's: it opens the object page, with its YAML in the Source, Live and Diff tabs. */
+const crewView = (crew: CrewSummary, d: CrewDetails): MemberView => relatedView({ kind: 'Crew', name: crew.name, namespace: crew.namespace, object: d.crew, sharedBy: undefined, reason: 'the crew itself' });
+
 const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: ToolCatalog) => MemberView[]> = {
   agents: (crew, d) => d.agents.map((a) => agentView(crew, a)),
   prompts: (crew, d) => d.promptModules.map((m) => promptView(crew, m)),
@@ -81,7 +84,7 @@ const MEMBERS: Record<Section, (crew: CrewSummary, d: CrewDetails, catalog?: Too
   notifications: (crew, d) => d.related.notifications.map((r) => relatedView(r, crew.name)),
   recruitments: (crew, d) => d.related.recruitments.map((r) => relatedView(r, crew.name)),
   fitness: (_crew, d) => [...(d.scenarios ?? []).map(scenarioView), ...d.related.fitness.map(fitnessRunView)],
-  deployment: (crew, d) => [...d.related.operator.filter(isMoot).map((r) => relatedView(r)), ...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.filter((r) => !isMoot(r)).map((r) => relatedView(r))],
+  deployment: (crew, d) => [...d.related.operator.filter(isMoot).map((r) => relatedView(r)), crewView(crew, d), ...provenanceFacts(provenanceOf(crew)).map((f) => factView(crew, f)), ...d.related.mcp.map((r) => relatedView(r, crew.name)), ...d.related.operator.filter((r) => !isMoot(r)).map((r) => relatedView(r))],
 };
 
 /**
@@ -277,7 +280,7 @@ export function relatedView(r: Related, crew?: string): MemberView {
   const icon = r.object ? { icon: facts.icon, ...state } : { icon: 'warning', color: 'list.warningForeground' };
   return {
     label: relatedLabel(r, crew),
-    description: [shared ? `${r.kind} · ${SHARED}` : r.kind, facts.description].filter(Boolean).join(' · '),
+    description: [...new Set([shared ? `${r.kind} · ${SHARED}` : r.kind, facts.description])].filter(Boolean).join(' · '),
     status: relatedStatus(r, facts.ready, shared),
     tooltip: lines(`${r.kind} ${r.namespace ? r.namespace + '/' : ''}${r.name}`, `Why it is listed: ${r.reason}`, ...facts.lines, shared && sharedLine(r.sharedBy as string)),
     ...icon,

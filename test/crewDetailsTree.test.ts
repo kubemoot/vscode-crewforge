@@ -5,7 +5,7 @@ import { loadCrewDetails, type CrewDetails } from '../src/crew/details';
 import type { CrewSummary } from '../src/k8s/crews';
 import { discoverKinds } from '../src/source/live';
 import { GROUP_ORDER, LIVE_ORDER } from '../src/crew/groups';
-import { agentView, bucketTools, memberItem, membersOf, promptView, sectionItem, sectionsOf, serverView, serverWords, skillView, toolBucketItem, toolServerItem, type DetailNode } from '../src/views/crewDetailsTree';
+import { agentView, bucketTools, memberContext, memberItem, membersOf, promptView, sectionItem, sectionsOf, serverView, serverWords, skillView, toolBucketItem, toolServerItem, type DetailNode } from '../src/views/crewDetailsTree';
 import { FakeCluster, obj, seedCrew } from './fakeCluster';
 import { ThemeIcon, TreeItemCollapsibleState } from './vscodeFake';
 
@@ -103,9 +103,12 @@ describe('crew sections', () => {
 
     expect(leaves(2).map((i) => `${i.label}|${i.description}`)).toEqual(['runbook|undefined']);
     const deployment = (membersOf(sections.find((s) => s.section === 'deployment')!) as Member[]).map((m) => m.view);
-    expect(deployment.map((v) => `${v.label}: ${v.description}`)).toEqual(['Channel: GitOps (Flux)', 'Chart: lab-crew 0.4.0', 'Flux HelmRelease: flux-system/lab']);
+    expect(deployment.map((v) => `${v.label}: ${v.description}`)).toEqual(['lab-ops: Crew', 'Channel: GitOps (Flux)', 'Chart: lab-crew 0.4.0', 'Flux HelmRelease: flux-system/lab']);
+    // The Crew is a row like any kind's: it opens its object page (Source, Live and Diff tabs, read-only YAML).
     expect(deployment[0].ref).toEqual({ kind: 'Crew', name: 'lab-ops', namespace: 'team-a' });
-    expect(deployment[2].ref).toEqual({ kind: 'HelmRelease', name: 'lab', namespace: 'flux-system' });
+    expect(memberContext(deployment[0])).toBe('liveObject:Crew');
+    expect(deployment[1].ref).toEqual({ kind: 'Crew', name: 'lab-ops', namespace: 'team-a' });
+    expect(deployment[3].ref).toEqual({ kind: 'HelmRelease', name: 'lab', namespace: 'flux-system' });
   });
 });
 

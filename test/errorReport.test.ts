@@ -1,3 +1,4 @@
+import manifest from '../package.json';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectionInfo } from '../src/connectionInfo';
 import { ConnectionError, CredentialsError, KubeError, ResponseTooLargeError } from '../src/k8s/request';
@@ -115,5 +116,15 @@ describe('where the report is offered', () => {
     const refused = errorRows(new ConnectionError('No response from context c.'));
     expect(refused.map((r) => r.text)).toEqual(['No response from context c.', 'Select Kubernetes Context...']);
     expect(refused[1].report).toBeUndefined();
+  });
+});
+
+describe('the inline action on a failed row', () => {
+  it('shows Copy Error Report as an inline button on the failed rows of both views', () => {
+    const menus = manifest.contributes.menus['view/item/context'] as { command: string; when: string; group: string }[];
+    for (const view of ['crewforge.crews', 'crewforge.sources']) {
+      expect(menus.some((m) => m.command === 'crewforge.copyErrorReport' && m.group === 'inline@0' && m.when === `view == ${view} && viewItem == crewforge.errorRow`), view).toBe(true);
+    }
+    expect(manifest.contributes.commands.find((c) => c.command === 'crewforge.copyErrorReport')).toHaveProperty('icon');
   });
 });
