@@ -2,6 +2,7 @@ import { ABILITIES, SIZES, sizeClassFor } from '../crew/sizes';
 import { nameProblem } from '../k8s/paths';
 import { byCodeUnits } from '../text';
 import { specOf, splitList, strings } from '../crew/values';
+import { policyNameOf, policyOf } from './policyRef';
 import type { DeclaredSection } from './declared';
 import type { Manifest } from './manifests';
 import {
@@ -249,11 +250,11 @@ export function parametersCheck(v: string): string | undefined {
 const SCHEDULING_POLICY: KindDefinition = {
   kind: 'CrewSchedulingPolicy',
   section: 'policies',
-  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`)],
+  questions: [nameQuestion('CrewSchedulingPolicy', (c) => policyNameOf(c.objects, c.crew) ?? `${c.crew}-scheduling`)],
   yaml: schedulingPolicyYaml,
   refuse: (c) => {
-    const have = ofKind(c, 'CrewSchedulingPolicy').find((p) => specOf(p).crewRef === c.crew);
-    return have && `The source already declares CrewSchedulingPolicy ${have.metadata.name} for ${c.crew}; a crew has one. Edit it instead.`;
+    const have = policyOf(c.objects, c.crew);
+    return have && `The crew ${c.crew} already names CrewSchedulingPolicy ${have.metadata.name} in spec.schedulingPolicyRef, and the source declares it. Edit it instead.`;
   },
 };
 

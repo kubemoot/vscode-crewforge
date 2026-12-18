@@ -185,13 +185,13 @@ describe('the Crew Sources tree', () => {
     const crew = crewOf();
     const deployment = { namespace: 'team-a', crew, channel: 'helm' as const, release: 'lab', linked: true };
     const located = [
-      obj('Crew', 'lab-ops', 'team-a', { description: 'd' }),
+      obj('Crew', 'lab-ops', 'team-a', { description: 'd', schedulingPolicyRef: 'lab-ops' }),
       obj('Agent', 'coordinator', 'team-a', { discussRole: 'coordinator', capabilities: ['reasoning'], promptRefs: ['rules'], enabledTools: ['pods_list'], mcpServers: [{ name: 'kubernetes' }] }, { 'kubemoot.ai/crew': 'lab-ops' }),
       obj('PromptModule', 'rules', 'team-a', { order: 1, content: 'Be brief.' }),
       obj('Skill', 'runbook', 'team-a', { description: 'Restart', order: 1 }, { 'kubemoot.ai/crew': 'lab-ops' }),
       obj('MCPServer', 'kubernetes', 'team-a', {}),
       obj('NotificationSink', 'sink', 'team-a', {}),
-      obj('CrewSchedulingPolicy', 'lab-ops', 'team-a', { crewRef: 'lab-ops' }),
+      obj('CrewSchedulingPolicy', 'lab-ops', 'team-a', {}),
       obj('CrewFitnessSuite', 'suite', 'team-a', { crewRef: 'lab-ops', scripts: [{ name: 'one', ref: 'one' }] }),
     ].map((manifest) => ({ manifest, file: '/w/lab/templates/x.yaml', line: 0 }));
     const declared = await declarationsOf(located, [], async () => '', ['/w/lab/fitness/nodes.adl']);

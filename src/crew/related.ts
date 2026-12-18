@@ -29,6 +29,8 @@ export interface Related {
   sharedBy?: string;
   /** Why it is listed, in a few words. */
   reason: string;
+  /** For a CrewSchedulingPolicy: the crews that name it in spec.schedulingPolicyRef. */
+  usedBy?: string[];
 }
 
 export type RelatedGroups = Record<RelatedGroup, Related[]>;
@@ -169,10 +171,36 @@ export function mcpInfraOf(input: RelationInput): Related[] {
   return [...gatewayItems, ...policies, ...catalogs, ...reports.sort(byName)];
 }
 
-/** The crew's CrewSchedulingPolicies (by crewRef). A policy names no archetype: its phases are checked against the crew's. */
+/** The label a crew's condition of this type carries, as the operator writes it. */
+const SCHEDULING_RESOLVED = 'SchedulingPolicyResolved';
+
+/** The operator's message of the crew's SchedulingPolicyResolved condition, or undefined when it reports none. */
+export function schedulingResolvedMessage(crew: Obj | undefined): string | undefined {
+  const conditions = Array.isArray(crew?.status?.conditions) ? (crew?.status?.conditions as Record<string, unknown>[]) : [];
+  return text(conditions.find((c) => c.type === SCHEDULING_RESOLVED)?.message);
+}
+
+/** The names of the crews of a namespace that name a scheduling policy in spec.schedulingPolicyRef, sorted, each once. */
+export function crewsNaming(policy: string, namespace: string, crews: Obj[]): string[] {
+  const names = crews.filter((c) => c.spec?.schedulingPolicyRef === policy && (c.metadata.namespace ?? namespace) === namespace).map((c) => c.metadata.name);
+  return [...new Set(names)].sort(byCodeUnits);
+}
+
+/**
+ * The CrewSchedulingPolicy the crew names in spec.schedulingPolicyRef, shown from the crew's side: a policy names no crew, so any
+ * number of crews may share one. A name that matches no policy is kept as missing, with the operator's own message when it gave one.
+ * Each policy lists the crews that name it. A crew that names none has no row: its CrewArchetype's scheduling, else the install's
+ * default, applies.
+ */
 export function policiesOf(input: RelationInput): Related[] {
-  const csps = (input.pool.get('CrewSchedulingPolicy') ?? []).filter((p) => p.spec?.crewRef === input.crew && p.metadata.namespace === input.namespace);
-  return csps.map((p) => ({ ...found(p, input, 'its crewRef names this crew'), sharedBy: undefined })).sort(byName);
+  const ref = text(input.crewObject?.spec?.schedulingPolicyRef);
+  if (!ref) return [];
+  const crews = [...(input.pool.get('Crew') ?? []), ...(input.crewObject ? [input.crewObject] : [])];
+  const resolved = schedulingResolvedMessage(input.crewObject);
+  const reason = ['this crew names it in spec.schedulingPolicyRef', resolved].filter(Boolean).join('; ');
+  const policy = (input.pool.get('CrewSchedulingPolicy') ?? []).find((p) => p.metadata.name === ref && (p.metadata.namespace ?? input.namespace) === input.namespace);
+  if (!policy) return [{ kind: 'CrewSchedulingPolicy', name: ref, namespace: input.namespace, reason: `${reason}; ${input.missing('CrewSchedulingPolicy')}` }];
+  return [{ ...found(policy, input, reason), sharedBy: undefined, usedBy: crewsNaming(ref, input.namespace, crews) }];
 }
 
 /** The name of the archetype a Crew or Moot runs on, resolved as the Prompt Layers view resolves it (src/prompts/archetype.ts); undefined when none. */
@@ -194,8 +222,8 @@ export function archetypesOf(input: RelationInput): Related[] {
   const crew = archetypeNameOf(input.crewObject);
   const moot = archetypeNameOf(mootOf(input));
   return [
-    ...(crew ? [archetypeRelated(input, 'CrewArchetype', crew, 'the crew runs on it')] : []),
     ...(moot ? [archetypeRelated(input, 'MootArchetype', moot, "the crew's Moot runs on it")] : []),
+    ...(crew ? [archetypeRelated(input, 'CrewArchetype', crew, 'the crew runs on it')] : []),
   ];
 }
 
@@ -239,9 +267,9 @@ export function operatorOf(input: RelationInput): Related[] {
   const moot = mootOf(input);
   const access = (input.pool.get('BusAccess') ?? []).filter((b) => b.spec?.namespace === input.namespace).sort((a, b) => byCodeUnits(a.metadata.name, b.metadata.name));
   return [
-    ...(input.pool.get('KubemootConfig') ?? []).map((c) => shared(c, 'the defaults every crew runs with')),
     ...(moot ? [shared(moot, 'the Moot the crew runs in')] : []),
     ...access.map((b) => shared(b, 'a grant of access to the bus of the Moot the crew runs in')),
+    ...(input.pool.get('KubemootConfig') ?? []).map((c) => shared(c, 'the defaults every crew runs with')),
   ];
 }
 

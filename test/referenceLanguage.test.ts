@@ -93,12 +93,12 @@ describe('Go to Definition', () => {
   });
 
   it('goes from a crewRef to the Crew', async () => {
-    const file = path.join(SCAFFOLD, 'templates', 'crew.yaml');
-    const doc = document(file);
+    const crewFile = path.join(SCAFFOLD, 'templates', 'crew.yaml');
+    const doc = document(path.join(SCAFFOLD, 'fitness', 'fitness.yaml'));
     const line = lineOf(doc.getText(), 'crewRef:');
     const where = (await language.provideDefinition(doc as never, at(line, doc.getText().split('\n')[line].indexOf('test'))))!;
-    expect(where.uri.fsPath).toBe(file);
-    expect(doc.getText().split('\n')[(where.range as unknown as { startLine: number }).startLine]).toBe('  name: test');
+    expect(where.uri.fsPath).toBe(crewFile);
+    expect(fs.readFileSync(crewFile, 'utf8').split('\n')[(where.range as unknown as { startLine: number }).startLine]).toBe('  name: test');
   });
 
   it('finds nothing off a reference, for a name nothing declares, or outside a crew source', async () => {

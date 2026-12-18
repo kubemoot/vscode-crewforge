@@ -1,12 +1,13 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { specOf, splitList } from '../crew/values';
+import { splitList } from '../crew/values';
 import { openAt, type SourceNode } from '../views/sourceTree';
 import type { FormAnswers, FormField, FormSpec } from '../create/formPage';
 import { ABILITY_TIPS } from '../definitions';
 import { DEFINITIONS, fileName, type DefineContext, type KindDefinition, type Question } from './defineKinds';
 import { refuseIfDirty } from './fsEdit';
+import { policyOf, setSchedulingPolicyRef } from './policyRef';
 import type { Located } from './locate';
 import { crewOf, isKubemoot, parseManifests, type Manifest } from './manifests';
 import { needsForm, needsFromForm, presetNeeds, type NeedsAnswer, type NeedsPreset } from './needsQuestions';
@@ -86,13 +87,27 @@ export class SourceDefinitions {
     if (refusal) return this.refused(kind, refusal, node, preset);
     if (!preset) context.cluster = await this.clusterObjects(definition);
     const answers = await answersFor(definition, context, this.deps.askForm, preset, entry.displayName ?? entry.crewName);
-    if (!answers) return undefined;
-    const file = path.join(folderFor(entry), fileName(kind, String(answers.name)));
-    const text = definition.yaml(await styleOf(entry, entry.crewName, located, this.deps.readText), answers);
-    if (!(await writeNew(file, text, `${kind} ${String(answers.name)}`))) return undefined;
+    return answers && this.write(definition, { entry, crew: entry.crewName, located }, answers);
+  }
+
+  /** Writes the new object's file, opens it, and (for a scheduling policy) has the Crew name it. */
+  private async write(definition: KindDefinition, at: { entry: SourceEntry; crew: string; located: Located[] }, answers: Answers): Promise<string | undefined> {
+    const { entry, crew, located } = at;
+    const file = path.join(folderFor(entry), fileName(definition.kind, String(answers.name)));
+    const text = definition.yaml(await styleOf(entry, crew, located, this.deps.readText), answers);
+    if (!(await writeNew(file, text, `${definition.kind} ${String(answers.name)}`))) return undefined;
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
+    if (definition.kind === 'CrewSchedulingPolicy') await this.nameInCrew(entry, located, String(answers.name));
     await this.afterChange(entry, file);
     return file;
+  }
+
+  /** A new scheduling policy is named by the crew, not the other way round: writes spec.schedulingPolicyRef into the Crew's file, or says it cannot. */
+  private async nameInCrew(entry: SourceEntry, located: Located[], policy: string): Promise<void> {
+    const crewFile = located.find((l) => l.manifest.kind === 'Crew' && l.manifest.metadata.name === entry.crewName)?.file;
+    const edited = crewFile && !refuseIfDirty([crewFile], 'naming the scheduling policy') ? setSchedulingPolicyRef(await fs.readFile(crewFile, 'utf8'), policy) : undefined;
+    if (crewFile && edited !== undefined) await fs.writeFile(crewFile, edited, 'utf8');
+    else void showWarningText(`CrewForge: add schedulingPolicyRef: ${policy} to the spec of Crew ${entry.crewName}, so the crew uses the policy; CrewForge could not edit the Crew's file.`);
   }
 
   /** A kind the source cannot take: a second policy edits the one the crew has (Edit Scheduling Needs); anything else says why. */
@@ -118,12 +133,19 @@ export class SourceDefinitions {
   async editNeeds(node?: SourceNode, preset?: NeedsPreset, offerPolicy = true): Promise<string | undefined> {
     const entry = entryOf(node);
     if (!entry?.crewName) return undefined;
-    const policy = (await locatedOf(this.deps, entry)).find((l) => l.manifest.kind === 'CrewSchedulingPolicy' && specOf(l.manifest).crewRef === entry.crewName);
-    if (!policy) return offerPolicy && !preset ? this.addPolicyFirst(node, entry.crewName) : needsError(`${entry.crewName} has no CrewSchedulingPolicy in this source.`);
+    const policy = await this.policyOf(entry, entry.crewName);
+    if (!policy) return offerPolicy && !preset ? this.addPolicyFirst(node, entry.crewName) : needsError(`${entry.crewName} names no CrewSchedulingPolicy that this source declares (spec.schedulingPolicyRef).`);
     const file = editableFile(policy);
     if (!file) return undefined;
     const answer = await needsAnswer(policy.manifest, this.deps.askForm, preset, entry.displayName ?? entry.crewName);
     return answer && this.writeNeeds(entry, { ...policy, file }, answer);
+  }
+
+  /** The CrewSchedulingPolicy the source's Crew names, where the source declares it. */
+  private async policyOf(entry: SourceEntry, crew: string): Promise<Located | undefined> {
+    const located = await locatedOf(this.deps, entry);
+    const named = policyOf(located.map((l) => l.manifest), crew);
+    return named && located.find((l) => l.manifest === named);
   }
 
   /** Writes one phase's needs into the policy's file, opens it at the rule, and lints the source. */
@@ -140,7 +162,7 @@ export class SourceDefinitions {
   /** Offers to add the crew's CrewSchedulingPolicy, then edits its needs. */
   private async addPolicyFirst(node: SourceNode | undefined, crew: string): Promise<string | undefined> {
     const add = 'Add CrewSchedulingPolicy';
-    const choice = await vscode.window.showInformationMessage(`${crew} has no CrewSchedulingPolicy to state its scheduling needs in. Add one first?`, add);
+    const choice = await vscode.window.showInformationMessage(`${crew} names no CrewSchedulingPolicy that this source declares, to state its scheduling needs in. Add one first?`, add);
     if (choice !== add || !(await this.add('CrewSchedulingPolicy', node))) return undefined;
     return this.editNeeds(node, undefined, false);
   }

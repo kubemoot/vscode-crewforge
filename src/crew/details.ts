@@ -250,7 +250,7 @@ export const MEMBER_KINDS = ['Agent', 'Skill', 'PromptModule', 'MCPServer', 'Cre
 export const NAMESPACE_KINDS = ['Model', 'ModelServer', 'EmbeddingModel', 'RAGSource', 'MCPGateway', 'MCPQualityPolicy', 'MCPCatalog', 'MCPServerReport', 'NotificationSink', 'CrewFitness', 'CrewFitnessSuite', 'RerankModel', 'Recruitment'] as const;
 
 /** Cluster-scoped kinds a crew uses: its archetypes, its Moot, the bus access grants, and the operator's defaults. */
-export const CLUSTER_KINDS = ['MootArchetype', 'CrewArchetype', 'Moot', 'BusAccess', 'KubemootConfig'] as const;
+export const CLUSTER_KINDS = ['Moot', 'MootArchetype', 'CrewArchetype', 'BusAccess', 'KubemootConfig'] as const;
 
 /**
  * Reads every kind a crew may use. A failure to read a kind in the crew's namespace is a
@@ -283,13 +283,14 @@ export async function loadCrewDetails(client: KubeTransport, kinds: Map<string, 
   const crewKind = kinds.get('Crew') ?? { kind: 'Crew', plural: 'crews', namespaced: true };
   const raw = JSON.parse(await client.request('GET', objectPath(crewKind, namespace, name))) as Obj;
   const crew: Obj = { ...raw, apiVersion: raw.apiVersion ?? `${KUBEMOOT_GROUP}/v1alpha1`, kind: raw.kind ?? 'Crew' };
-  const [members, extra, deployed] = await Promise.all([
+  const [members, extra, deployed, crews] = await Promise.all([
     Promise.all(MEMBER_KINDS.map((k) => listOptional(client, kinds, k, namespace))),
     readPool(client, kinds, namespace),
     readDeployedScenarios(client, namespace, name).then(
       (scenarios) => ({ scenarios, problem: undefined }),
       (err: unknown) => ({ scenarios: [], problem: `fitness scenario ConfigMaps: ${errorText(err)}` }),
     ),
+    listOptional(client, kinds, 'Crew', namespace),
   ]);
   const [agents, skills, modules, servers, policies] = members;
   const member = (o: Obj) => o.metadata.labels?.[CREW_LABEL] === name;
@@ -300,6 +301,7 @@ export async function loadCrewDetails(client: KubeTransport, kinds: Map<string, 
   const gateway = (extra.pool.get('MCPGateway') ?? []).toSorted((a, b) => byCodeUnits(a.metadata.name, b.metadata.name))[0];
   const mcpServers = mcpServersOf(crew, [...agentObjects, ...skillObjects], servers.items, strings(gateway?.status?.mcpServers));
   extra.pool.set('CrewSchedulingPolicy', policies.items);
+  extra.pool.set('Crew', crews.items);
   return {
     crew,
     agents: agentInfos,
@@ -310,7 +312,7 @@ export async function loadCrewDetails(client: KubeTransport, kinds: Map<string, 
     archetype: archetypeNameOf(crew),
     related: relatedOf({ crew: name, crewObject: crew, namespace, agents: agentObjects, skills: skillObjects, servers: mcpServers.map((s) => s.name), pool: extra.pool, own: liveOwn(crew), missing: missingText(extra.unreadable) }),
     gateway,
-    problems: [...members.map((l) => l.problem), ...extra.problems, deployed.problem].filter((p): p is string => p !== undefined),
+    problems: [...members.map((l) => l.problem), ...extra.problems, deployed.problem, crews.problem].filter((p): p is string => p !== undefined),
     scenarios: deployed.scenarios,
   };
 }
