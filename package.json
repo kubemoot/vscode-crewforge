@@ -737,7 +737,8 @@
       {
         "command": "crewforge.copyErrorReport",
         "title": "Copy Error Report",
-        "category": "CrewForge"
+        "category": "CrewForge",
+        "icon": "$(copy)"
       },
       {
         "command": "crewforge.openErrorIssue",
@@ -1510,6 +1511,16 @@
           "command": "crewforge.openErrorIssue",
           "when": "view == crewforge.sources && viewItem == crewforge.errorRow",
           "group": "2_open@0"
+        },
+        {
+          "command": "crewforge.copyErrorReport",
+          "when": "view == crewforge.crews && viewItem == crewforge.errorRow",
+          "group": "inline@0"
+        },
+        {
+          "command": "crewforge.copyErrorReport",
+          "when": "view == crewforge.sources && viewItem == crewforge.errorRow",
+          "group": "inline@0"
         }
       ],
       "editor/context": [
