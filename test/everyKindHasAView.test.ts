@@ -13,7 +13,8 @@ const KINDS = Object.keys((JSON.parse(fixture('kubemoot-crd-schemas.json')) as {
 
 describe('every Kubemoot kind has a CrewForge view', () => {
   it('reads the 0.99 CRDs, archetypes and recruitments among them', () => {
-    expect(KINDS).toEqual(expect.arrayContaining(['CrewArchetype', 'MootArchetype', 'Recruitment', 'Moot', 'BusAccess', 'RerankModel']));
+    expect(KINDS).toEqual(expect.arrayContaining(['CrewArchetype', 'MootArchetype', 'Recruitment', 'Moot', 'BusAccess']));
+    expect(KINDS).not.toContain('RerankModel');
   });
 
   it.each(KINDS)('%s has a group in the crew tree', (kind) => {

@@ -11173,25 +11173,6 @@
        },
        "type": "object"
       },
-      "rerank": {
-       "properties": {
-        "candidates": {
-         "default": 20,
-         "format": "int32",
-         "maximum": 100,
-         "minimum": 1,
-         "type": "integer"
-        },
-        "modelRef": {
-         "minLength": 1,
-         "type": "string"
-        }
-       },
-       "required": [
-        "modelRef"
-       ],
-       "type": "object"
-      },
       "source": {
        "properties": {
         "document": {
@@ -11380,8 +11361,8 @@
        "rule": "(has(self.engine) && has(self.engine.external)) || (has(self.source) && has(self.source.type) && has(self.embeddingModelRef))"
       },
       {
-       "message": "an external engine owns its indexing, ranking and serving: set no rerank, indexer, chunking or queryService",
-       "rule": "!(has(self.engine) && has(self.engine.external)) || (!has(self.rerank) && !has(self.indexer) && !has(self.chunking) && !has(self.queryService))"
+       "message": "an external engine owns its indexing and serving: set no indexer, chunking or queryService",
+       "rule": "!(has(self.engine) && has(self.engine.external)) || (!has(self.indexer) && !has(self.chunking) && !has(self.queryService))"
       }
      ]
     },
@@ -11857,182 +11838,6 @@
    "required": [
     "spec"
    ],
-   "type": "object"
-  },
-  "RerankModel": {
-   "properties": {
-    "apiVersion": {
-     "type": "string"
-    },
-    "kind": {
-     "type": "string"
-    },
-    "metadata": {
-     "type": "object"
-    },
-    "spec": {
-     "properties": {
-      "model": {
-       "minLength": 1,
-       "type": "string"
-      },
-      "protocol": {
-       "enum": [
-        "vllm",
-        "tei"
-       ],
-       "type": "string"
-      },
-      "serverRef": {
-       "type": "string"
-      },
-      "source": {
-       "properties": {
-        "huggingFace": {
-         "properties": {
-          "quantization": {
-           "type": "string"
-          },
-          "repo": {
-           "minLength": 1,
-           "type": "string"
-          },
-          "revision": {
-           "pattern": "^[0-9a-fA-F]{7,40}$",
-           "type": "string"
-          }
-         },
-         "required": [
-          "repo",
-          "revision"
-         ],
-         "type": "object"
-        },
-        "ollama": {
-         "properties": {
-          "tag": {
-           "minLength": 1,
-           "type": "string"
-          }
-         },
-         "required": [
-          "tag"
-         ],
-         "type": "object"
-        }
-       },
-       "type": "object",
-       "x-kubernetes-validations": [
-        {
-         "message": "exactly one of ollama or huggingFace must be set",
-         "rule": "(has(self.ollama) ? 1 : 0) + (has(self.huggingFace) ? 1 : 0) == 1"
-        }
-       ]
-      }
-     },
-     "required": [
-      "model"
-     ],
-     "type": "object"
-    },
-    "status": {
-     "properties": {
-      "boundServer": {
-       "type": "string"
-      },
-      "conditions": {
-       "items": {
-        "properties": {
-         "lastTransitionTime": {
-          "format": "date-time",
-          "type": "string"
-         },
-         "message": {
-          "maxLength": 32768,
-          "type": "string"
-         },
-         "observedGeneration": {
-          "format": "int64",
-          "minimum": 0,
-          "type": "integer"
-         },
-         "reason": {
-          "maxLength": 1024,
-          "minLength": 1,
-          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
-          "type": "string"
-         },
-         "status": {
-          "enum": [
-           "True",
-           "False",
-           "Unknown"
-          ],
-          "type": "string"
-         },
-         "type": {
-          "maxLength": 316,
-          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
-          "type": "string"
-         }
-        },
-        "required": [
-         "lastTransitionTime",
-         "message",
-         "reason",
-         "status",
-         "type"
-        ],
-        "type": "object"
-       },
-       "type": "array"
-      },
-      "endpoint": {
-       "type": "string"
-      },
-      "identity": {
-       "properties": {
-        "digest": {
-         "type": "string"
-        },
-        "format": {
-         "type": "string"
-        },
-        "quantization": {
-         "type": "string"
-        },
-        "repo": {
-         "type": "string"
-        },
-        "revision": {
-         "type": "string"
-        },
-        "sourceKind": {
-         "type": "string"
-        }
-       },
-       "type": "object"
-      },
-      "message": {
-       "type": "string"
-      },
-      "protocol": {
-       "enum": [
-        "vllm",
-        "tei"
-       ],
-       "type": "string"
-      },
-      "ready": {
-       "type": "boolean"
-      },
-      "state": {
-       "type": "string"
-      }
-     },
-     "type": "object"
-    }
-   },
    "type": "object"
   },
   "Skill": {

@@ -8,7 +8,7 @@ CrewForge shows each Kubemoot kind, read-only where the operator owns it. A crew
 | Prompts | PromptModule |
 | Skills | Skill |
 | Models | Model, ModelServer |
-| RAG Sources | RAGSource, EmbeddingModel, RerankModel |
+| RAG Sources | RAGSource, EmbeddingModel |
 | Tools | the MCP tools the agents enable, by MCPServer |
 | Policies | CrewSchedulingPolicy, named by the crew in `spec.schedulingPolicyRef` |
 | Archetypes | MootArchetype, CrewArchetype (order follows containment: Moot, Crew, Agent) |

@@ -25,7 +25,6 @@ export const KINDS: Record<string, string> = {
   MootArchetype: 'mootarchetypes',
   CrewArchetype: 'crewarchetypes',
   Recruitment: 'recruitments',
-  RerankModel: 'rerankmodels',
   BusAccess: 'busaccesses',
   KubemootConfig: 'kubemootconfigs',
 };

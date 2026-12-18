@@ -188,15 +188,19 @@ describe('policy, notification, fitness, and operator facts', () => {
     expect(factsOf(related(obj('Recruitment', 'r', NS, {}))).description).toBe('Pending');
   });
 
-  it('give a Moot, a BusAccess and a RerankModel their facts', () => {
+  it('show a RAG source without any rerank fact, and have no RerankModel kind', () => {
+    const facts = factsOf(related(obj('RAGSource', 'docs', NS, { embeddingModelRef: 'e', rerank: { modelRef: 'bge' } })));
+    expect(facts.lines.join('\n')).not.toMatch(/rerank/i);
+    expect(factsOf(related(obj('RerankModel', 'bge', NS, {}))).lines.join('\n')).not.toMatch(/reorders what a RAG source retrieved/);
+  });
+
+  it('give a Moot and a BusAccess their facts', () => {
     const moot = factsOf(related(withStatus(obj('Moot', 'team', '', { archetype: { name: 'commons' } }), { namespace: 'team-a', doorAddress: 'door:8080' })));
     expect(moot.description).toBe('team-a · commons');
     expect(moot.lines).toEqual(expect.arrayContaining(['Space: team-a', 'Archetype: commons', 'Door: door:8080']));
     const access = factsOf(related(withStatus(obj('BusAccess', 'ba', '', { namespace: 'team-a', write: true, duration: '15m', reason: 'debugging a stuck thread' }), { phase: 'Active', expiresAt: '2026-12-17T10:00:00Z' })));
     expect(access.description).toBe('Active · team-a');
     expect(access.lines).toEqual(expect.arrayContaining(['Moot space: team-a', 'Write access: true', 'Expires: 2026-12-17T10:00:00Z']));
-    const rerank = factsOf(related(withStatus(obj('RerankModel', 'bge', NS, { model: 'bge-reranker', serverRef: 'vllm', protocol: 'tei' }), { state: 'Available', ready: true })));
-    expect(rerank).toMatchObject({ description: 'bge-reranker · Available', ready: true });
   });
 
   it("say where a sink sends concerns by host only, since the rest of its URL may be a secret", () => {
