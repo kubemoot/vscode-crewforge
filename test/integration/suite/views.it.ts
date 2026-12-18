@@ -178,7 +178,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
     const crew = await liveCrew(api, 'team-a', 'lab-ops');
     const sections = await api.crews.getChildren(crew);
     const labels = sections.map((n) => String(api.crews.getTreeItem(n).label));
-    assert.deepEqual(labels, ['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Deployment', 'Memory']);
+    assert.deepEqual(labels, ['Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Archetypes', 'Notifications', 'Recruitments', 'Fitness', 'Deployment', 'Memory']);
     const models = await api.crews.getChildren(sections[3]);
     const shared = models.map((n) => api.crews.getTreeItem(n)).find((i) => i.label === 'big');
     // The row is a name and a short status; the kind and model facts are on the object's page.
