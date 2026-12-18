@@ -81,6 +81,17 @@ describe('an unreachable cluster, everywhere', () => {
     expect(recorded.warnings).toEqual(['down', 'down', 'other', 'other']);
   });
 
+  it('offers Copy report on the notice, and copies a report without the address it names', async () => {
+    const notice = new UnreachableNotice();
+    recorded.warningAnswers.push('Copy report');
+    notice.report('No response from context lab at https://10.1.2.3:6443.');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(recorded.clipboard).toHaveLength(1);
+    expect(recorded.clipboard[0]).toContain('CrewForge error report');
+    expect(recorded.clipboard[0]).not.toContain('10.1.2.3');
+    expect(recorded.executed).toEqual([]);
+  });
+
   it('shows the same items in Crew Sources when a source cannot read its deployments', async () => {
     const service = { deployments: () => [] } as unknown as SourceService;
     const client = { request: () => Promise.reject(refused), stream: () => Promise.reject(refused) } as unknown as KubeClient;

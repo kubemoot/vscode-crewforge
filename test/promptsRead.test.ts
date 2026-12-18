@@ -91,6 +91,14 @@ describe('reading the cluster', () => {
     expect(calls.join()).not.toMatch(/secret/i);
   });
 
+  it('takes no order from a layers.json that is not an object', async () => {
+    for (const text of ['null', '[]', '"x"', '7']) {
+      const policy = JSON.stringify({ data: { 'layers.json': text, 'system.txt': 's' } });
+      const out = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents, '/configmaps/dev-policy': policy }), { name: 'c', namespace: 'team' });
+      expect(out.orders, text).toEqual({ dev: { positions: {}, system: 's' } });
+    }
+  });
+
   it('reads the order the operator recorded for an agent, and none for an agent whose ConfigMap cannot be read', async () => {
     const policy = JSON.stringify({ data: { 'layers.json': JSON.stringify({ 'ratify.md': { layer: 'base', module: 'm', position: 2 }, 'a.md': { layer: 'agent', module: 'n', position: 1 }, 'b.md': { layer: 'agent', module: 'n' }, 'c.md': { layer: 'agent', module: 'n', position: 0 }, 'd.md': null }), 'system.txt': 'A\n\nB' } });
     const out = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents, '/configmaps/dev-policy': policy }), { name: 'c', namespace: 'team' });
