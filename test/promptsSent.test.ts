@@ -6,6 +6,7 @@ import type { Connection } from '../src/connection';
 import { chooseFilter, chooseView } from '../src/prompts/controls';
 import { effectiveFor } from '../src/prompts/merge';
 import type { Layer, PromptFile } from '../src/prompts/model';
+import type { OperatorOrder } from '../src/prompts/order';
 import { previewOf } from '../src/prompts/preview';
 import { PromptLayers, registerPrompts, type PromptDeps } from '../src/prompts/register';
 import { resolveModule } from '../src/prompts/resolve';
@@ -20,6 +21,11 @@ import { EventEmitter, recorded, resetFake } from './vscodeFake';
 const mk = (file: string, layer: Layer, text = 'x', over: Partial<Parameters<typeof resolveModule>[0]> = {}): PromptFile =>
   resolveModule({ name: `${layer}-${file}`, file, layer, agent: layer === 'agent' ? 'dev' : undefined, scope: layer === 'agent' ? ['dev'] : undefined, content: text, source: { kind: 'file', path: `/chart/${layer}/${file}` }, ...over });
 const SCOPE = 'source:/chart';
+/** What an operator records for an agent: the place of each file in system.txt (from `names`, in that order) and system.txt itself. */
+const recordOf = (files: PromptFile[], names: string[]): OperatorOrder => {
+  const system = names.map((n) => files.find((f) => f.file === n) as PromptFile);
+  return { positions: Object.fromEntries(names.map((n, i) => [n, i + 1])), system: system.map((f) => f.body).join('\n\n') };
+};
 const labels = (items: PromptItem[]): string[] => items.map((i) => i.label);
 
 describe('the one token estimate', () => {
@@ -51,9 +57,10 @@ describe('the files as sent', () => {
     for (const g of groups.slice(1)) expect(g.note).toMatch(/not part of the system prompt/);
   });
 
-  it('numbers the system files from 1, gives turn files their kind, and marks what a file replaces', () => {
-    const [system, turn] = asSentFor(files, 'dev');
+  it('numbers the system files with the places the operator recorded, gives turn files their kind, and marks what a file replaces', () => {
+    const [system, turn] = asSentFor(files, 'dev', recordOf(files, ['SYSTEM.md', 'CREW.md', 'AGENT.md']));
     expect(system.files.map((f) => f.number)).toEqual([1, 2, 3]);
+    expect(system.order).toBe('numbered');
     expect(turn.files.map((f) => [f.number, f.turnKind])).toEqual([[null, 'ratify'], [null, 'recheck']]);
     expect(turn.files[0].replaces?.layer).toBe('base');
     expect(turn.files[1].replaces).toBeUndefined();
@@ -80,11 +87,35 @@ describe('the files as sent', () => {
   });
 
   it('keeps the numbers when a filter keeps only some of the files', () => {
-    const groups = asSentFor(files, 'dev');
+    const groups = asSentFor(files, 'dev', recordOf(files, ['SYSTEM.md', 'CREW.md', 'AGENT.md']));
     const kept = filterSent(groups, files, { ...NO_FILTER, name: 'AGENT' });
     expect(kept.map((g) => g.files.map((f) => [f.number, f.file.file]))).toEqual([[[3, 'AGENT.md']]]);
     expect(filterSent(groups, files, { ...NO_FILTER, use: 'turn' }).map((g) => g.use)).toEqual(['turn']);
     expect(filterSent(groups, files, { ...NO_FILTER, name: 'nothing-like-it' })).toEqual([]);
+  });
+
+  it('lists the system files unnumbered and says the order is unknown when the operator records no positions', () => {
+    for (const recorded of [undefined, { positions: {}, system: 'x' }, { positions: { 'SYSTEM.md': 1, 'CREW.md': 2 }, system: 'x' }] as (OperatorOrder | undefined)[]) {
+      const [system] = asSentFor(files, 'dev', recorded);
+      expect(system.files.map((f) => f.number)).toEqual([null, null, null]);
+      expect(system.order).toBe('unknown');
+      expect(system.orderNote).toBe('Order unknown: this operator does not record positions.');
+      expect(system.files.map((f) => f.file.file)).toEqual(['SYSTEM.md', 'CREW.md', 'AGENT.md']);
+    }
+  });
+
+  it('drops the numbers and says the order is unverified when the recorded order does not rebuild system.txt', () => {
+    const recorded = { ...recordOf(files, ['SYSTEM.md', 'CREW.md', 'AGENT.md']), system: 'some other text' };
+    const [system] = asSentFor(files, 'dev', recorded);
+    expect(system.order).toBe('unverified');
+    expect(system.files.map((f) => f.number)).toEqual([null, null, null]);
+    expect(system.orderNote).toContain('Order unverified');
+    expect(asSentFor(files, 'dev', { positions: recorded.positions })[0].order).toBe('unverified');
+  });
+
+  it('follows the operator, not the layers: a recorded order that differs from the containment order is the one shown', () => {
+    const [system] = asSentFor(files, 'dev', recordOf(files, ['AGENT.md', 'SYSTEM.md', 'CREW.md']));
+    expect(system.files.map((f) => [f.number, f.file.file])).toEqual([[1, 'AGENT.md'], [2, 'SYSTEM.md'], [3, 'CREW.md']]);
   });
 
   it('shows the layer and role of a file', () => {
@@ -132,12 +163,14 @@ describe('the order of the numbers is the order of system.txt', () => {
   const archetypes = { moot: 'commons', crew: 'panel', roles: ['coordinator'], notes: [] };
   const prompts = clusterPrompts(mods, [agent], { name: 'c', namespace: NS }, OPS, archetypes);
 
-  it('numbers 1..N in exactly the order the operator joins the files: base first, agent last, role-less before role, then order', () => {
+  it('numbers 1..N by the positions the operator recorded, which here are its join order: base first, agent last, role-less before role, then order', () => {
     const effective = effectiveFor(prompts.files, 'w');
-    const [system] = asSent(effective, prompts.files);
+    const recorded = recordOf(prompts.files, ['b.md', 'ma.md', 'm.md', 'ca.md', 'ca-role.md', 'c-early.md', 'c-late.md', 'a.md']);
+    const [system] = asSent(effective, prompts.files, recorded);
     const assembled = system.files.map((f) => f.file.body).join('\n\n');
     expect(system.files.map((f) => f.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(system.files.map((f) => f.file.file)).toEqual(['b.md', 'ma.md', 'm.md', 'ca.md', 'ca-role.md', 'c-early.md', 'c-late.md', 'a.md']);
+    expect(assembled).toBe(recorded.system);
     expect(assembled).toBe('base\n\nmoot archetype\n\nmoot\n\ncrew archetype\n\ncrew archetype role\n\ncrew early\n\ncrew late\n\nagent');
     expect(assembled.startsWith(SIX_LAYER_SYSTEM.split('\n\n').slice(0, 3).join('\n\n'))).toBe(true);
     const headings = [...previewOf(effective, 'c').matchAll(/^### (\S+) \(/gm)].map((m) => m[1]);
@@ -150,7 +183,7 @@ describe('the Prompt Layers tree', () => {
   const prompts = { files, agents: ['dev'], skills: [] };
 
   it('opens on As sent: the top line, the assembled prompt, then the groups with numbered system files', () => {
-    const [dev] = crewItems(prompts, SCOPE, { view: DEFAULT_PROMPT_VIEW, filter: NO_FILTER });
+    const [dev] = crewItems({ ...prompts, orders: { dev: recordOf(files, ['SYSTEM.md', 'AGENT.md']) } }, SCOPE, { view: DEFAULT_PROMPT_VIEW, filter: NO_FILTER });
     expect(DEFAULT_PROMPT_VIEW).toBe('as-sent');
     expect(labels(dev.children ?? [])).toEqual(['A call carries about 34 tokens of instructions', 'Effective prompt', 'Every call: the system prompt', 'One per turn: the runtime uses the file for the kind of turn it builds']);
     const [, , system, turn] = dev.children ?? [];
@@ -160,6 +193,14 @@ describe('the Prompt Layers tree', () => {
     expect(turn.children?.[0]).toMatchObject({ label: 'ratify.md', description: 'Crew · turn ratify · replaces base · about 20 tokens' });
     expect(system.children?.[0].description).toBe('Base (Kubemoot) · about 10 tokens');
     expect(dev.children?.[0].tooltip).toContain('four characters per token');
+  });
+
+  it('says the order is unknown on the system group when the operator records none', () => {
+    const [dev] = crewItems(prompts, SCOPE, { view: 'as-sent', filter: NO_FILTER });
+    const system = (dev.children ?? [])[2];
+    expect(labels(system.children ?? [])).toEqual(['SYSTEM.md', 'AGENT.md']);
+    expect(system.description).toBe('Order unknown: this operator does not record positions, 2 files, about 14 tokens');
+    expect(system.tooltip).toContain('Order unknown');
   });
 
   it('lists no layer rows in As sent, where the layers are the marks on each file', () => {

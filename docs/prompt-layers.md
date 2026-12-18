@@ -114,9 +114,12 @@ The view has three ways to list an agent's files, chosen with **View** in the vi
 which is on, and the filters). Order follows containment everywhere: base, Moot archetype, Moot, crew archetype, crew, agent.
 
 - **As sent** (the default): each agent's files in the order and the groups a call sends them.
-  - *Every call: the system prompt*: the system files, numbered 1 to N in exactly the order the operator joins them into the
-    agent's `system.txt` (base first, agent last; in a crew archetype the files that name no role before the role's files; then
-    `spec.order`, the module name, the file name), each with its layer, and "replaces" when it replaces a lower layer's file.
+  - *Every call: the system prompt*: the system files, each with its layer, and "replaces" when it replaces a lower layer's
+    file. The numbers are the places the operator wrote for each file into the agent's `layers.json` (`position`, from 1), shown
+    only when the files joined with a blank line between them equal the agent's `system.txt`. CrewForge keeps no order of its
+    own for them. When the operator records no positions the files are listed unnumbered under "Order unknown: this operator
+    does not record positions."; when the joined files differ from `system.txt` the numbers are dropped and the group says the
+    order is unverified. A workspace chart has no operator record, so its files are unnumbered.
   - *One per turn*: the turn files, each with the kind of turn that uses it (its file name without the extension).
   - *With a tool* and *With an answer (schema)*: the tool and schema files.
   - The last three groups say they are not part of the system prompt. Modules the operator leaves out and conflicts are listed
