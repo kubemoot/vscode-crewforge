@@ -2,7 +2,6 @@ import { ABILITIES, SIZES, sizeClassFor } from '../crew/sizes';
 import { nameProblem } from '../k8s/paths';
 import { byCodeUnits } from '../text';
 import { specOf, splitList, strings } from '../crew/values';
-import { DEFAULT_ARCHETYPE } from '../crew/related';
 import type { DeclaredSection } from './declared';
 import type { Manifest } from './manifests';
 import {
@@ -199,7 +198,6 @@ const RAG_SOURCE: KindDefinition = {
     { key: 'branch', type: 'text', title: 'Branch', prompt: 'The branch to index.', value: () => 'main', check: tokenList('branch') },
     { key: 'paths', type: 'text', title: 'Paths', prompt: 'The folders or files to index, comma-separated (no globs).', value: () => 'docs/', check: tokenList('path') },
     { key: 'embeddingModel', type: 'text', title: 'Embedding model', prompt: 'The EmbeddingModel that embeds the documents.', none: { says: 'No EmbeddingModel exists in this cluster yet. Add one first, then add the document source.', link: { label: 'Add EmbeddingModel', command: 'crewforge.addEmbeddingModel' } }, value: (c) => existing(c, 'EmbeddingModel')[0] ?? 'nomic-embed-text', check: (v) => nameProblem('EmbeddingModel', v), choices: (c) => existing(c, 'EmbeddingModel') },
-    { key: 'endpoint', type: 'text', title: 'Vector database', prompt: 'The address of the vector database the documents are stored in, as host:port/database.', value: (c) => firstField(c, 'RAGSource', (s) => (s.vectorStore as { endpoint?: unknown } | undefined)?.endpoint) ?? '', check: plainText('the vector store endpoint') },
   ],
   yaml: ragSourceYaml,
 };
@@ -251,7 +249,7 @@ export function parametersCheck(v: string): string | undefined {
 const SCHEDULING_POLICY: KindDefinition = {
   kind: 'CrewSchedulingPolicy',
   section: 'policies',
-  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`), { key: 'archetype', type: 'text', title: 'Moot archetype', prompt: 'The way a Moot runs: who speaks first and how agents agree. The rules name its phases (a MootArchetype).', value: () => DEFAULT_ARCHETYPE, check: (v) => nameProblem('MootArchetype', v), choices: (c) => existing(c, 'MootArchetype') }],
+  questions: [nameQuestion('CrewSchedulingPolicy', (c) => `${c.crew}-scheduling`)],
   yaml: schedulingPolicyYaml,
   refuse: (c) => {
     const have = ofKind(c, 'CrewSchedulingPolicy').find((p) => specOf(p).crewRef === c.crew);

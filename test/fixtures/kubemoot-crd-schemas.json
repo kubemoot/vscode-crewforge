@@ -217,6 +217,11 @@
          },
          "type": "object"
         },
+        "runtimeClassName": {
+         "maxLength": 253,
+         "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+         "type": "string"
+        },
         "serviceAccountName": {
          "type": "string"
         }
@@ -228,6 +233,7 @@
       },
       "disabledTools": {
        "items": {
+        "pattern": "^[^\\s/]+(/[^\\s/]+)?$",
         "type": "string"
        },
        "type": "array"
@@ -264,11 +270,367 @@
       "discussRole": {
        "type": "string"
       },
+      "domains": {
+       "items": {
+        "maxLength": 63,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 32,
+       "type": "array"
+      },
+      "egress": {
+       "properties": {
+        "allowedCIDRs": {
+         "items": {
+          "properties": {
+           "cidr": {
+            "maxLength": 64,
+            "type": "string",
+            "x-kubernetes-validations": [
+             {
+              "message": "cidr must be a valid CIDR",
+              "rule": "isCIDR(self)"
+             }
+            ]
+           },
+           "except": {
+            "items": {
+             "maxLength": 64,
+             "type": "string",
+             "x-kubernetes-validations": [
+              {
+               "message": "except entries must be valid CIDRs",
+               "rule": "isCIDR(self)"
+              }
+             ]
+            },
+            "maxItems": 16,
+            "type": "array"
+           }
+          },
+          "required": [
+           "cidr"
+          ],
+          "type": "object"
+         },
+         "maxItems": 64,
+         "type": "array"
+        },
+        "allowedHosts": {
+         "items": {
+          "maxLength": 253,
+          "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$",
+          "type": "string"
+         },
+         "maxItems": 64,
+         "type": "array"
+        },
+        "allowedServices": {
+         "items": {
+          "properties": {
+           "name": {
+            "maxLength": 63,
+            "minLength": 1,
+            "type": "string"
+           },
+           "namespace": {
+            "maxLength": 63,
+            "type": "string"
+           },
+           "ports": {
+            "items": {
+             "format": "int32",
+             "maximum": 65535,
+             "minimum": 1,
+             "type": "integer"
+            },
+            "maxItems": 16,
+            "type": "array"
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object"
+         },
+         "maxItems": 32,
+         "type": "array"
+        },
+        "apiServer": {
+         "type": "boolean"
+        },
+        "bus": {
+         "type": "boolean"
+        },
+        "ports": {
+         "items": {
+          "format": "int32",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "maxItems": 16,
+         "type": "array"
+        }
+       },
+       "type": "object"
+      },
       "enabledTools": {
        "items": {
+        "pattern": "^[^\\s/]+(/[^\\s/]+)?$",
         "type": "string"
        },
        "type": "array"
+      },
+      "harness": {
+       "properties": {
+        "args": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "command": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "concurrency": {
+         "default": 1,
+         "format": "int32",
+         "minimum": 1,
+         "type": "integer"
+        },
+        "env": {
+         "items": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "value": {
+            "type": "string"
+           },
+           "valueFrom": {
+            "properties": {
+             "configMapKeyRef": {
+              "properties": {
+               "key": {
+                "type": "string"
+               },
+               "name": {
+                "default": "",
+                "type": "string"
+               },
+               "optional": {
+                "type": "boolean"
+               }
+              },
+              "required": [
+               "key"
+              ],
+              "type": "object",
+              "x-kubernetes-map-type": "atomic"
+             },
+             "fieldRef": {
+              "properties": {
+               "apiVersion": {
+                "type": "string"
+               },
+               "fieldPath": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "fieldPath"
+              ],
+              "type": "object",
+              "x-kubernetes-map-type": "atomic"
+             },
+             "fileKeyRef": {
+              "properties": {
+               "key": {
+                "type": "string"
+               },
+               "optional": {
+                "default": false,
+                "type": "boolean"
+               },
+               "path": {
+                "type": "string"
+               },
+               "volumeName": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "key",
+               "path",
+               "volumeName"
+              ],
+              "type": "object",
+              "x-kubernetes-map-type": "atomic"
+             },
+             "resourceFieldRef": {
+              "properties": {
+               "containerName": {
+                "type": "string"
+               },
+               "divisor": {
+                "anyOf": [
+                 {
+                  "type": "integer"
+                 },
+                 {
+                  "type": "string"
+                 }
+                ],
+                "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+                "x-kubernetes-int-or-string": true
+               },
+               "resource": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "resource"
+              ],
+              "type": "object",
+              "x-kubernetes-map-type": "atomic"
+             },
+             "secretKeyRef": {
+              "properties": {
+               "key": {
+                "type": "string"
+               },
+               "name": {
+                "default": "",
+                "type": "string"
+               },
+               "optional": {
+                "type": "boolean"
+               }
+              },
+              "required": [
+               "key"
+              ],
+              "type": "object",
+              "x-kubernetes-map-type": "atomic"
+             }
+            },
+            "type": "object"
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "image": {
+         "type": "string"
+        },
+        "mode": {
+         "default": "legacy",
+         "enum": [
+          "legacy",
+          "sidecar"
+         ],
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "nativeTools": {
+         "default": "none",
+         "enum": [
+          "none",
+          "declared",
+          "all"
+         ],
+         "type": "string"
+        },
+        "port": {
+         "default": 9000,
+         "format": "int32",
+         "maximum": 65535,
+         "minimum": 1,
+         "type": "integer"
+        },
+        "profile": {
+         "default": "v1",
+         "enum": [
+          "v1"
+         ],
+         "type": "string"
+        },
+        "protocol": {
+         "default": "a2a",
+         "enum": [
+          "a2a"
+         ],
+         "type": "string"
+        },
+        "resources": {
+         "properties": {
+          "claims": {
+           "items": {
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "request": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "name"
+            ],
+            "type": "object"
+           },
+           "type": "array",
+           "x-kubernetes-list-map-keys": [
+            "name"
+           ],
+           "x-kubernetes-list-type": "map"
+          },
+          "limits": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          },
+          "requests": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       },
+       "type": "object"
       },
       "maxTokens": {
        "format": "int32",
@@ -326,7 +688,6 @@
          "default": "in-memory",
          "enum": [
           "in-memory",
-          "redis",
           "postgres"
          ],
          "type": "string"
@@ -376,6 +737,10 @@
           "format": "int32",
           "type": "integer"
          },
+         "threshold": {
+          "pattern": "^(0(\\.[0-9]+)?|1(\\.0+)?)?$",
+          "type": "string"
+         },
          "topK": {
           "default": 5,
           "format": "int32",
@@ -390,7 +755,12 @@
        "type": "array"
       },
       "temperature": {
+       "pattern": "^((0|1)(\\.[0-9]+)?|2(\\.0+)?)?$",
        "type": "string"
+      },
+      "template": {
+       "default": false,
+       "type": "boolean"
       },
       "think": {
        "type": "boolean"
@@ -406,9 +776,52 @@
         "workflow"
        ],
        "type": "string"
+      },
+      "work": {
+       "enum": [
+        "gather",
+        "calculate",
+        "fact-check",
+        "answer",
+        "triage",
+        "review"
+       ],
+       "type": "string"
+      },
+      "workspace": {
+       "properties": {
+        "access": {
+         "enum": [
+          "none",
+          "read",
+          "write",
+          "readWrite"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
       }
      },
-     "type": "object"
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "harness.mode sidecar needs the harness image: set harness.image or deployment.image, or name the harness goose",
+       "rule": "!has(self.harness) || self.harness.mode != 'sidecar' || has(self.harness.image) || (has(self.harness.name) && self.harness.name == 'goose') || (has(self.deployment) && has(self.deployment.image))"
+      },
+      {
+       "message": "harness.concurrency above 1 needs harness.mode sidecar",
+       "rule": "!has(self.harness) || !has(self.harness.concurrency) || self.harness.concurrency <= 1 || self.harness.mode == 'sidecar'"
+      },
+      {
+       "message": "harness.nativeTools other than none needs harness.mode sidecar",
+       "rule": "!has(self.harness) || !has(self.harness.nativeTools) || self.harness.nativeTools == 'none' || self.harness.mode == 'sidecar'"
+      },
+      {
+       "message": "template is immutable: flipping a live agent into a template would stop its pod, and flipping a template into a live agent would start one no crew asked for",
+       "rule": "has(self.template) == has(oldSelf.template) && (!has(self.template) || self.template == oldSelf.template)"
+      }
+     ]
     },
     "status": {
      "properties": {
@@ -485,6 +898,29 @@
        },
        "type": "array"
       },
+      "degraded": {
+       "properties": {
+        "capabilities": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "models": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        }
+       },
+       "required": [
+        "capabilities",
+        "models"
+       ],
+       "type": "object"
+      },
       "endpoint": {
        "type": "string"
       },
@@ -540,6 +976,2575 @@
       },
       "ready": {
        "type": "boolean"
+      },
+      "workspace": {
+       "properties": {
+        "access": {
+         "type": "string"
+        },
+        "source": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "BusAccess": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "duration": {
+       "default": "15m",
+       "type": "string"
+      },
+      "namespace": {
+       "maxLength": 63,
+       "minLength": 1,
+       "type": "string"
+      },
+      "reason": {
+       "maxLength": 500,
+       "minLength": 10,
+       "type": "string"
+      },
+      "write": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "namespace",
+      "reason"
+     ],
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "expiresAt": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "message": {
+       "type": "string"
+      },
+      "phase": {
+       "type": "string"
+      },
+      "secretName": {
+       "type": "string"
+      },
+      "secretNamespace": {
+       "type": "string"
+      },
+      "userKey": {
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "required": [
+    "spec"
+   ],
+   "type": "object"
+  },
+  "Crew": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "archetype": {
+       "properties": {
+        "name": {
+         "maxLength": 253,
+         "minLength": 1,
+         "type": "string"
+        }
+       },
+       "required": [
+        "name"
+       ],
+       "type": "object"
+      },
+      "claims": {
+       "properties": {
+        "sourced": {
+         "default": false,
+         "type": "boolean"
+        }
+       },
+       "type": "object"
+      },
+      "connectedAccounts": {
+       "items": {
+        "type": "object",
+        "x-kubernetes-preserve-unknown-fields": true
+       },
+       "type": "array"
+      },
+      "defaultTimeZone": {
+       "maxLength": 64,
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "discussion": {
+       "properties": {
+        "access": {
+         "type": "object",
+         "x-kubernetes-preserve-unknown-fields": true
+        },
+        "enabled": {
+         "default": true,
+         "type": "boolean"
+        },
+        "identity": {
+         "type": "object",
+         "x-kubernetes-preserve-unknown-fields": true
+        },
+        "resources": {
+         "properties": {
+          "claims": {
+           "items": {
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "request": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "name"
+            ],
+            "type": "object"
+           },
+           "type": "array",
+           "x-kubernetes-list-map-keys": [
+            "name"
+           ],
+           "x-kubernetes-list-type": "map"
+          },
+          "limits": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          },
+          "requests": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        },
+        "restrictTo": {
+         "properties": {
+          "anySignedIn": {
+           "type": "object"
+          },
+          "connectedAccount": {
+           "maxLength": 63,
+           "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+           "type": "string"
+          },
+          "external": {
+           "properties": {
+            "action": {
+             "default": "ask",
+             "maxLength": 64,
+             "minLength": 1,
+             "type": "string"
+            },
+            "resourceType": {
+             "default": "crew",
+             "maxLength": 64,
+             "minLength": 1,
+             "type": "string"
+            },
+            "subjectType": {
+             "default": "user",
+             "maxLength": 64,
+             "minLength": 1,
+             "type": "string"
+            },
+            "tokenSecretRef": {
+             "properties": {
+              "key": {
+               "minLength": 1,
+               "type": "string"
+              },
+              "name": {
+               "minLength": 1,
+               "type": "string"
+              }
+             },
+             "required": [
+              "key",
+              "name"
+             ],
+             "type": "object"
+            },
+            "url": {
+             "maxLength": 512,
+             "pattern": "^https://[^/?#\\s]+(/[^?#\\s]*)?$",
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "type": "object"
+          },
+          "issuerGroups": {
+           "items": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+           },
+           "maxItems": 32,
+           "minItems": 1,
+           "type": "array"
+          },
+          "kubernetesRBAC": {
+           "type": "object"
+          }
+         },
+         "type": "object",
+         "x-kubernetes-validations": [
+          {
+           "message": "restrictTo narrows by issuerGroups or connectedAccount",
+           "rule": "has(self.issuerGroups) || has(self.connectedAccount)"
+          },
+          {
+           "message": "restrictTo supports issuerGroups and connectedAccount only: Kubernetes RBAC is already per crew, and an external policy decision belongs to the Moot's rule",
+           "rule": "!has(self.kubernetesRBAC) && !has(self.external) && !has(self.anySignedIn)"
+          },
+          {
+           "message": "set exactly one of kubernetesRBAC, connectedAccount, issuerGroups, anySignedIn, external",
+           "rule": "(has(self.kubernetesRBAC) ? 1 : 0) + (has(self.connectedAccount) ? 1 : 0) + (has(self.issuerGroups) ? 1 : 0) + (has(self.anySignedIn) ? 1 : 0) + (has(self.external) ? 1 : 0) == 1"
+          }
+         ]
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "spec.discussion.access moved to the Moot: set spec.door.access on the namespace's Moot, and narrow one crew with spec.discussion.restrictTo",
+         "rule": "!has(self.access)"
+        },
+        {
+         "message": "spec.discussion.identity moved to the Moot: set spec.door.identity on the namespace's Moot",
+         "rule": "!has(self.identity)"
+        }
+       ]
+      },
+      "lifecycle": {
+       "properties": {
+        "formerHash": {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        "idleWindow": {
+         "type": "string"
+        },
+        "mode": {
+         "default": "standing",
+         "enum": [
+          "standing",
+          "ephemeral"
+         ],
+         "type": "string"
+        },
+        "parent": {
+         "maxLength": 63,
+         "type": "string"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "idleWindow applies to an ephemeral crew only",
+         "rule": "!has(self.idleWindow) || self.mode == 'ephemeral'"
+        },
+        {
+         "message": "formerHash applies to an ephemeral crew only",
+         "rule": "!has(self.formerHash) || self.mode == 'ephemeral'"
+        },
+        {
+         "message": "parent applies to an ephemeral crew only",
+         "rule": "!has(self.parent) || self.mode == 'ephemeral'"
+        }
+       ]
+      },
+      "memory": {
+       "properties": {
+        "enabled": {
+         "default": true,
+         "type": "boolean"
+        },
+        "injectLimit": {
+         "default": 8,
+         "format": "int32",
+         "minimum": 0,
+         "type": "integer"
+        },
+        "maxFacts": {
+         "default": 5000,
+         "format": "int32",
+         "minimum": 1,
+         "type": "integer"
+        },
+        "personScope": {
+         "properties": {
+          "enabled": {
+           "default": false,
+           "type": "boolean"
+          },
+          "retention": {
+           "default": "30d",
+           "minLength": 2,
+           "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+           "type": "string",
+           "x-kubernetes-validations": [
+            {
+             "message": "person memory is kept for a finite time",
+             "rule": "self != 'never'"
+            }
+           ]
+          }
+         },
+         "type": "object"
+        },
+        "ttlDays": {
+         "format": "int32",
+         "minimum": 1,
+         "type": "integer"
+        },
+        "verifyOnAdd": {
+         "default": true,
+         "type": "boolean"
+        }
+       },
+       "type": "object"
+      },
+      "network": {
+       "type": "object",
+       "x-kubernetes-preserve-unknown-fields": true
+      },
+      "purpose": {
+       "maxLength": 512,
+       "minLength": 1,
+       "type": "string"
+      },
+      "retention": {
+       "default": {},
+       "properties": {
+        "conversations": {
+         "default": {},
+         "properties": {
+          "window": {
+           "default": "30d",
+           "minLength": 2,
+           "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "memory": {
+         "default": {},
+         "properties": {
+          "purgeUnused": {
+           "minLength": 2,
+           "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "other": {
+         "properties": {
+          "window": {
+           "minLength": 2,
+           "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "purgeUnused": {
+         "default": "90d",
+         "minLength": 2,
+         "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+         "type": "string"
+        },
+        "schedule": {
+         "default": "@daily",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "workspace": {
+       "properties": {
+        "defaultAccess": {
+         "enum": [
+          "none",
+          "read",
+          "write",
+          "readWrite"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "spec.connectedAccounts moved to the Moot: set spec.door.connectedAccounts on the namespace's Moot",
+       "rule": "!has(self.connectedAccounts)"
+      },
+      {
+       "message": "spec.network moved to the Moot: set spec.door.network on the namespace's Moot",
+       "rule": "!has(self.network)"
+      },
+      {
+       "message": "spec.lifecycle.mode cannot change: a standing crew never becomes ephemeral, and an ephemeral crew is never kept by editing it",
+       "rule": "(has(self.lifecycle) && self.lifecycle.mode == 'ephemeral') == (has(oldSelf.lifecycle) && oldSelf.lifecycle.mode == 'ephemeral')"
+      },
+      {
+       "message": "an ephemeral crew has a purpose: the ledger records why it was formed",
+       "rule": "!(has(self.lifecycle) && self.lifecycle.mode == 'ephemeral') || has(self.purpose)"
+      }
+     ]
+    },
+    "status": {
+     "properties": {
+      "agentCount": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "agents": {
+       "items": {
+        "properties": {
+         "context": {
+          "properties": {
+           "models": {
+            "items": {
+             "properties": {
+              "avgPromptTokens": {
+               "format": "int64",
+               "type": "integer"
+              },
+              "lastPromptTokens": {
+               "format": "int64",
+               "type": "integer"
+              },
+              "name": {
+               "type": "string"
+              },
+              "samples": {
+               "format": "int64",
+               "type": "integer"
+              }
+             },
+             "required": [
+              "avgPromptTokens",
+              "lastPromptTokens",
+              "name",
+              "samples"
+             ],
+             "type": "object"
+            },
+            "type": "array",
+            "x-kubernetes-list-map-keys": [
+             "name"
+            ],
+            "x-kubernetes-list-type": "map"
+           },
+           "promptChars": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "toolChars": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "tools": {
+            "format": "int64",
+            "type": "integer"
+           }
+          },
+          "required": [
+           "promptChars",
+           "toolChars",
+           "tools"
+          ],
+          "type": "object"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "name"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "context": {
+       "properties": {
+        "promptChars": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "reportingAgents": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "toolChars": {
+         "format": "int64",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "promptChars",
+        "reportingAgents",
+        "toolChars"
+       ],
+       "type": "object"
+      },
+      "coordinatorRef": {
+       "type": "string"
+      },
+      "discussionEndpoint": {
+       "type": "string"
+      },
+      "lastActivityTime": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "message": {
+       "type": "string"
+      },
+      "observedGeneration": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "openThreads": {
+       "items": {
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "since": {
+          "format": "date-time",
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "since"
+        ],
+        "type": "object"
+       },
+       "maxItems": 256,
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "id"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "openThreadsOverflow": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "phase": {
+       "type": "string"
+      },
+      "ready": {
+       "type": "boolean"
+      },
+      "retention": {
+       "properties": {
+        "error": {
+         "type": "string"
+        },
+        "lastRunTime": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "removed": {
+         "properties": {
+          "conversations": {
+           "format": "int32",
+           "type": "integer"
+          },
+          "memory": {
+           "format": "int32",
+           "type": "integer"
+          },
+          "other": {
+           "format": "int32",
+           "type": "integer"
+          }
+         },
+         "required": [
+          "conversations",
+          "memory",
+          "other"
+         ],
+         "type": "object"
+        }
+       },
+       "type": "object"
+      },
+      "retirement": {
+       "properties": {
+        "closedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "ledgerRecordedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "outcome": {
+         "enum": [
+          "writeup",
+          "no-writeup"
+         ],
+         "type": "string"
+        },
+        "requestedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "threadId": {
+         "type": "string"
+        },
+        "writtenUpAt": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "required": [
+        "requestedAt",
+        "threadId"
+       ],
+       "type": "object"
+      },
+      "revisions": {
+       "items": {
+        "properties": {
+         "channel": {
+          "type": "string"
+         },
+         "crewVersion": {
+          "type": "string"
+         },
+         "deployedAt": {
+          "type": "string"
+         },
+         "observedAt": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "owner": {
+          "type": "string"
+         },
+         "revision": {
+          "type": "string"
+         },
+         "source": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "observedAt"
+        ],
+        "type": "object"
+       },
+       "maxItems": 10,
+       "type": "array"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "CrewArchetype": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "description": {
+       "type": "string"
+      },
+      "phases": {
+       "items": {
+        "properties": {
+         "description": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      "ratify": {
+       "properties": {
+        "enabled": {
+         "default": false,
+         "type": "boolean"
+        },
+        "maxRounds": {
+         "default": 2,
+         "format": "int32",
+         "maximum": 5,
+         "minimum": 1,
+         "type": "integer"
+        },
+        "roster": {
+         "default": "contributors",
+         "enum": [
+          "contributors",
+          "crew"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "recheck": {
+       "properties": {
+        "maxRounds": {
+         "default": 1,
+         "format": "int32",
+         "maximum": 5,
+         "minimum": 0,
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "review": {
+       "properties": {
+        "convene": {
+         "default": "all",
+         "enum": [
+          "all",
+          "domain"
+         ],
+         "type": "string"
+        },
+        "fallback": {
+         "default": "primary",
+         "enum": [
+          "primary",
+          "all"
+         ],
+         "type": "string"
+        },
+        "generalists": {
+         "default": "always",
+         "enum": [
+          "always",
+          "selected"
+         ],
+         "type": "string"
+        },
+        "order": {
+         "default": "together",
+         "enum": [
+          "together",
+          "generalistsFirst"
+         ],
+         "type": "string"
+        },
+        "when": {
+         "enum": [
+          "always",
+          "disagreement",
+          "never"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "roles": {
+       "items": {
+        "properties": {
+         "description": {
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "maxItems": 32,
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "name"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "signals": {
+       "items": {
+        "properties": {
+         "addressed": {
+          "type": "boolean"
+         },
+         "meaning": {
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+         },
+         "name": {
+          "maxLength": 32,
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+         },
+         "startsRecheck": {
+          "type": "boolean"
+         },
+         "terminal": {
+          "default": true,
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "meaning",
+         "name"
+        ],
+        "type": "object"
+       },
+       "maxItems": 16,
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "name"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "stateMachine": {
+       "properties": {
+        "initial": {
+         "type": "string"
+        },
+        "transitions": {
+         "items": {
+          "properties": {
+           "from": {
+            "type": "string"
+           },
+           "on": {
+            "type": "string"
+           },
+           "to": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "from",
+           "to"
+          ],
+          "type": "object"
+         },
+         "minItems": 1,
+         "type": "array"
+        }
+       },
+       "required": [
+        "initial",
+        "transitions"
+       ],
+       "type": "object"
+      }
+     },
+     "required": [
+      "phases"
+     ],
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "files": {
+       "items": {
+        "properties": {
+         "files": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "role": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "message": {
+       "type": "string"
+      },
+      "valid": {
+       "type": "boolean"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "CrewFitness": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "configMapRef": {
+       "type": "string"
+      },
+      "crewRef": {
+       "type": "string"
+      },
+      "sandboxReadRole": {
+       "maxLength": 253,
+       "type": "string"
+      },
+      "testContent": {
+       "type": "string"
+      },
+      "testRef": {
+       "type": "string"
+      },
+      "timeScale": {
+       "maxLength": 16,
+       "pattern": "^(auto|0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]{0,2}[1-9][0-9]*)$",
+       "type": "string"
+      },
+      "ttl": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "crewRef",
+      "testRef"
+     ],
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "assertions": {
+       "items": {
+        "properties": {
+         "message": {
+          "type": "string"
+         },
+         "passed": {
+          "type": "boolean"
+         },
+         "raw": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "message",
+         "passed",
+         "raw"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "completedAt": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "durationMs": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "error": {
+       "type": "string"
+      },
+      "jobRef": {
+       "type": "string"
+      },
+      "phase": {
+       "type": "string"
+      },
+      "quality": {
+       "properties": {
+        "builds": {
+         "items": {
+          "type": "string"
+         },
+         "maxItems": 16,
+         "type": "array"
+        },
+        "note": {
+         "maxLength": 512,
+         "type": "string"
+        },
+        "recorded": {
+         "type": "boolean"
+        },
+        "right": {
+         "type": "boolean"
+        },
+        "work": {
+         "maxLength": 32,
+         "type": "string"
+        }
+       },
+       "required": [
+        "recorded",
+        "right",
+        "work"
+       ],
+       "type": "object"
+      },
+      "setup": {
+       "properties": {
+        "done": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "message": {
+         "maxLength": 1024,
+         "type": "string"
+        },
+        "operations": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "phase": {
+         "enum": [
+          "Running",
+          "Ready",
+          "Failed"
+         ],
+         "type": "string"
+        },
+        "sandbox": {
+         "type": "string"
+        },
+        "step": {
+         "type": "string"
+        },
+        "waitingSince": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "required": [
+        "done",
+        "operations",
+        "phase",
+        "sandbox"
+       ],
+       "type": "object"
+      },
+      "startedAt": {
+       "format": "date-time",
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "CrewFitnessSuite": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "artifactRetention": {
+       "default": "168h",
+       "type": "string"
+      },
+      "cancel": {
+       "default": false,
+       "type": "boolean"
+      },
+      "concurrency": {
+       "default": 1,
+       "format": "int32",
+       "minimum": 1,
+       "type": "integer"
+      },
+      "crewRef": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "iterations": {
+       "format": "int32",
+       "minimum": 1,
+       "type": "integer"
+      },
+      "perIterationTimeout": {
+       "default": "10m",
+       "type": "string"
+      },
+      "purgeMemory": {
+       "default": true,
+       "type": "boolean"
+      },
+      "purpose": {
+       "enum": [
+        "Capability",
+        "Regression"
+       ],
+       "type": "string"
+      },
+      "rejudge": {
+       "properties": {
+        "runId": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "suite": {
+         "minLength": 1,
+         "type": "string"
+        }
+       },
+       "required": [
+        "runId",
+        "suite"
+       ],
+       "type": "object"
+      },
+      "sandboxReadRole": {
+       "maxLength": 253,
+       "type": "string"
+      },
+      "scripts": {
+       "items": {
+        "properties": {
+         "configMapRef": {
+          "type": "string"
+         },
+         "testContent": {
+          "type": "string"
+         },
+         "testRef": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "testRef"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "skipToolSmoke": {
+       "default": false,
+       "type": "boolean"
+      },
+      "suspend": {
+       "default": false,
+       "type": "boolean"
+      },
+      "tier": {
+       "enum": [
+        "smoke",
+        "standard",
+        "full"
+       ],
+       "type": "string"
+      },
+      "timeScale": {
+       "maxLength": 16,
+       "pattern": "^(auto|0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]{0,2}[1-9][0-9]*)$",
+       "type": "string"
+      },
+      "trialIsolation": {
+       "default": "PerTrial",
+       "enum": [
+        "PerTrial",
+        "PerSuite"
+       ],
+       "type": "string"
+      }
+     },
+     "required": [
+      "crewRef",
+      "iterations"
+     ],
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "spec.rejudge is immutable: set it when the suite is created",
+       "rule": "has(self.rejudge) == has(oldSelf.rejudge) && (!has(self.rejudge) || self.rejudge == oldSelf.rejudge)"
+      },
+      {
+       "message": "spec.tier is immutable: set it when the suite is created",
+       "rule": "has(self.tier) == has(oldSelf.tier) && (!has(self.tier) || self.tier == oldSelf.tier)"
+      },
+      {
+       "message": "spec.scripts must list at least one script, or spec.tier must name a tier to resolve them from the crew's scenarios",
+       "rule": "(has(self.scripts) && size(self.scripts) > 0) || has(self.tier)"
+      },
+      {
+       "message": "spec.tier and spec.rejudge are mutually exclusive: a re-judge scores the scripts it names",
+       "rule": "!(has(self.tier) && has(self.rejudge))"
+      }
+     ]
+    },
+    "status": {
+     "properties": {
+      "artifactRef": {
+       "properties": {
+        "bucket": {
+         "type": "string"
+        },
+        "objectKey": {
+         "type": "string"
+        },
+        "sizeBytes": {
+         "format": "int64",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "bucket",
+        "objectKey"
+       ],
+       "type": "object"
+      },
+      "completedAt": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "consistency": {
+       "properties": {
+        "meanPassAllK": {
+         "format": "int32",
+         "maximum": 100,
+         "minimum": 0,
+         "type": "integer"
+        },
+        "regressions": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "scenariosToCheck": {
+         "format": "int32",
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "crewRevision": {
+       "type": "string"
+      },
+      "error": {
+       "type": "string"
+      },
+      "errored": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "failed": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "iterationsCompleted": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "iterationsTotal": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "judge": {
+       "properties": {
+        "answerMean": {
+         "format": "int32",
+         "maximum": 100,
+         "minimum": 0,
+         "type": "integer"
+        },
+        "completedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "fabrications": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "judged": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "judgedAnswers": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "mean": {
+         "format": "int32",
+         "maximum": 100,
+         "minimum": 0,
+         "type": "integer"
+        },
+        "phase": {
+         "enum": [
+          "Pending",
+          "Judging",
+          "Complete",
+          "Skipped"
+         ],
+         "type": "string"
+        },
+        "scores": {
+         "items": {
+          "properties": {
+           "answers": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "fabrications": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "gated": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "reason": {
+            "maxLength": 200,
+            "type": "string"
+           },
+           "scenario": {
+            "maxLength": 253,
+            "type": "string"
+           },
+           "score": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+           }
+          },
+          "required": [
+           "scenario",
+           "score"
+          ],
+          "type": "object"
+         },
+         "maxItems": 300,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "total": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "unjudged": {
+         "items": {
+          "properties": {
+           "reason": {
+            "maxLength": 200,
+            "type": "string"
+           },
+           "scenario": {
+            "maxLength": 253,
+            "type": "string"
+           }
+          },
+          "required": [
+           "scenario"
+          ],
+          "type": "object"
+         },
+         "maxItems": 300,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "zeros": {
+         "format": "int32",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "phase"
+       ],
+       "type": "object"
+      },
+      "passed": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "pathCoverage": {
+       "properties": {
+        "calls": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "gaps": {
+         "items": {
+          "type": "string"
+         },
+         "maxItems": 30,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "kinds": {
+         "items": {
+          "properties": {
+           "calls": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "name": {
+            "maxLength": 253,
+            "type": "string"
+           }
+          },
+          "required": [
+           "calls",
+           "name"
+          ],
+          "type": "object"
+         },
+         "maxItems": 30,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "models": {
+         "items": {
+          "properties": {
+           "calls": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "name": {
+            "maxLength": 253,
+            "type": "string"
+           }
+          },
+          "required": [
+           "calls",
+           "name"
+          ],
+          "type": "object"
+         },
+         "maxItems": 30,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "phases": {
+         "items": {
+          "properties": {
+           "calls": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "name": {
+            "maxLength": 253,
+            "type": "string"
+           }
+          },
+          "required": [
+           "calls",
+           "name"
+          ],
+          "type": "object"
+         },
+         "maxItems": 30,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "providers": {
+         "items": {
+          "properties": {
+           "calls": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "name": {
+            "maxLength": 253,
+            "type": "string"
+           }
+          },
+          "required": [
+           "calls",
+           "name"
+          ],
+          "type": "object"
+         },
+         "maxItems": 30,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "thinking": {
+         "items": {
+          "properties": {
+           "calls": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "name": {
+            "maxLength": 253,
+            "type": "string"
+           }
+          },
+          "required": [
+           "calls",
+           "name"
+          ],
+          "type": "object"
+         },
+         "maxItems": 30,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "transcripts": {
+         "format": "int32",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "calls",
+        "transcripts"
+       ],
+       "type": "object"
+      },
+      "phase": {
+       "type": "string"
+      },
+      "realm": {
+       "properties": {
+        "copiedFrom": {
+         "properties": {
+          "runId": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "suite": {
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "required": [
+          "runId",
+          "suite"
+         ],
+         "type": "object"
+        },
+        "digests": {
+         "properties": {
+          "isolation": {
+           "type": "string"
+          },
+          "models": {
+           "type": "string"
+          },
+          "placement": {
+           "type": "string"
+          },
+          "resources": {
+           "type": "string"
+          },
+          "servers": {
+           "type": "string"
+          },
+          "timeScale": {
+           "type": "string"
+          },
+          "versions": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "isolation",
+          "models",
+          "resources",
+          "servers",
+          "versions"
+         ],
+         "type": "object"
+        },
+        "drift": {
+         "items": {
+          "type": "string"
+         },
+         "maxItems": 30,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "end": {
+         "properties": {
+          "agents": {
+           "items": {
+            "properties": {
+             "container": {
+              "type": "string"
+             },
+             "cpuLimit": {
+              "type": "string"
+             },
+             "cpuRequest": {
+              "type": "string"
+             },
+             "image": {
+              "type": "string"
+             },
+             "memoryLimit": {
+              "type": "string"
+             },
+             "memoryRequest": {
+              "type": "string"
+             },
+             "pods": {
+              "format": "int32",
+              "type": "integer"
+             }
+            },
+            "required": [
+             "container",
+             "pods"
+            ],
+            "type": "object"
+           },
+           "maxItems": 20,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "concurrentRuns": {
+           "format": "int32",
+           "type": "integer"
+          },
+          "concurrentSuites": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 10,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "crewVersion": {
+           "type": "string"
+          },
+          "degradedPlacements": {
+           "items": {
+            "properties": {
+             "agent": {
+              "type": "string"
+             },
+             "missing": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             },
+             "models": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             }
+            },
+            "required": [
+             "agent",
+             "missing",
+             "models"
+            ],
+            "type": "object"
+           },
+           "maxItems": 50,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "modelServers": {
+           "items": {
+            "properties": {
+             "accelerator": {
+              "properties": {
+               "contextLength": {
+                "format": "int32",
+                "type": "integer"
+               },
+               "maxParallel": {
+                "format": "int32",
+                "type": "integer"
+               },
+               "memoryMiB": {
+                "format": "int64",
+                "type": "integer"
+               },
+               "memoryUsedMiB": {
+                "format": "int64",
+                "type": "integer"
+               }
+              },
+              "type": "object"
+             },
+             "engine": {
+              "type": "string"
+             },
+             "engineVersion": {
+              "type": "string"
+             },
+             "models": {
+              "items": {
+               "properties": {
+                "build": {
+                 "properties": {
+                  "digest": {
+                   "type": "string"
+                  },
+                  "id": {
+                   "type": "string"
+                  },
+                  "quantization": {
+                   "type": "string"
+                  },
+                  "repo": {
+                   "type": "string"
+                  },
+                  "revision": {
+                   "type": "string"
+                  },
+                  "tag": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "id"
+                 ],
+                 "type": "object"
+                },
+                "contextLength": {
+                 "format": "int32",
+                 "type": "integer"
+                },
+                "digest": {
+                 "type": "string"
+                },
+                "fromCatalog": {
+                 "type": "boolean"
+                },
+                "name": {
+                 "type": "string"
+                },
+                "quantization": {
+                 "type": "string"
+                },
+                "resident": {
+                 "type": "boolean"
+                }
+               },
+               "required": [
+                "name"
+               ],
+               "type": "object"
+              },
+              "maxItems": 30,
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             },
+             "name": {
+              "type": "string"
+             },
+             "namespace": {
+              "type": "string"
+             },
+             "ready": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "name"
+            ],
+            "type": "object"
+           },
+           "maxItems": 20,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "observedAt": {
+           "format": "date-time",
+           "type": "string"
+          },
+          "operatorVersion": {
+           "type": "string"
+          },
+          "resourceNotes": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "timeScale": {
+           "type": "string"
+          },
+          "trialIsolation": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "observedAt"
+         ],
+         "type": "object"
+        },
+        "start": {
+         "properties": {
+          "agents": {
+           "items": {
+            "properties": {
+             "container": {
+              "type": "string"
+             },
+             "cpuLimit": {
+              "type": "string"
+             },
+             "cpuRequest": {
+              "type": "string"
+             },
+             "image": {
+              "type": "string"
+             },
+             "memoryLimit": {
+              "type": "string"
+             },
+             "memoryRequest": {
+              "type": "string"
+             },
+             "pods": {
+              "format": "int32",
+              "type": "integer"
+             }
+            },
+            "required": [
+             "container",
+             "pods"
+            ],
+            "type": "object"
+           },
+           "maxItems": 20,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "concurrentRuns": {
+           "format": "int32",
+           "type": "integer"
+          },
+          "concurrentSuites": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 10,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "crewVersion": {
+           "type": "string"
+          },
+          "degradedPlacements": {
+           "items": {
+            "properties": {
+             "agent": {
+              "type": "string"
+             },
+             "missing": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             },
+             "models": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             }
+            },
+            "required": [
+             "agent",
+             "missing",
+             "models"
+            ],
+            "type": "object"
+           },
+           "maxItems": 50,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "modelServers": {
+           "items": {
+            "properties": {
+             "accelerator": {
+              "properties": {
+               "contextLength": {
+                "format": "int32",
+                "type": "integer"
+               },
+               "maxParallel": {
+                "format": "int32",
+                "type": "integer"
+               },
+               "memoryMiB": {
+                "format": "int64",
+                "type": "integer"
+               },
+               "memoryUsedMiB": {
+                "format": "int64",
+                "type": "integer"
+               }
+              },
+              "type": "object"
+             },
+             "engine": {
+              "type": "string"
+             },
+             "engineVersion": {
+              "type": "string"
+             },
+             "models": {
+              "items": {
+               "properties": {
+                "build": {
+                 "properties": {
+                  "digest": {
+                   "type": "string"
+                  },
+                  "id": {
+                   "type": "string"
+                  },
+                  "quantization": {
+                   "type": "string"
+                  },
+                  "repo": {
+                   "type": "string"
+                  },
+                  "revision": {
+                   "type": "string"
+                  },
+                  "tag": {
+                   "type": "string"
+                  }
+                 },
+                 "required": [
+                  "id"
+                 ],
+                 "type": "object"
+                },
+                "contextLength": {
+                 "format": "int32",
+                 "type": "integer"
+                },
+                "digest": {
+                 "type": "string"
+                },
+                "fromCatalog": {
+                 "type": "boolean"
+                },
+                "name": {
+                 "type": "string"
+                },
+                "quantization": {
+                 "type": "string"
+                },
+                "resident": {
+                 "type": "boolean"
+                }
+               },
+               "required": [
+                "name"
+               ],
+               "type": "object"
+              },
+              "maxItems": 30,
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             },
+             "name": {
+              "type": "string"
+             },
+             "namespace": {
+              "type": "string"
+             },
+             "ready": {
+              "type": "boolean"
+             }
+            },
+            "required": [
+             "name"
+            ],
+            "type": "object"
+           },
+           "maxItems": 20,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "observedAt": {
+           "format": "date-time",
+           "type": "string"
+          },
+          "operatorVersion": {
+           "type": "string"
+          },
+          "resourceNotes": {
+           "items": {
+            "type": "string"
+           },
+           "maxItems": 20,
+           "type": "array",
+           "x-kubernetes-list-type": "atomic"
+          },
+          "timeScale": {
+           "type": "string"
+          },
+          "trialIsolation": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "observedAt"
+         ],
+         "type": "object"
+        }
+       },
+       "type": "object"
+      },
+      "rejudge": {
+       "properties": {
+        "notInSource": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "source": {
+         "properties": {
+          "runId": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "suite": {
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "required": [
+          "runId",
+          "suite"
+         ],
+         "type": "object"
+        },
+        "transcripts": {
+         "format": "int32",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "source",
+        "transcripts"
+       ],
+       "type": "object"
+      },
+      "runId": {
+       "type": "string"
+      },
+      "scenarios": {
+       "items": {
+        "properties": {
+         "allPassed": {
+          "type": "boolean"
+         },
+         "assertionsPassed": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "assertionsTotal": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "checkScenario": {
+          "type": "boolean"
+         },
+         "errored": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "failed": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "failureReason": {
+          "maxLength": 160,
+          "type": "string"
+         },
+         "inventedNameRuns": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "iterations": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "limits": {
+          "properties": {
+           "maxDuration": {
+            "type": "string"
+           },
+           "referenceMaxDuration": {
+            "type": "string"
+           },
+           "withinSeconds": {
+            "items": {
+             "format": "int32",
+             "type": "integer"
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-kubernetes-list-type": "atomic"
+           }
+          },
+          "required": [
+           "maxDuration",
+           "referenceMaxDuration"
+          ],
+          "type": "object"
+         },
+         "meanDurationMs": {
+          "format": "int64",
+          "type": "integer"
+         },
+         "name": {
+          "maxLength": 253,
+          "type": "string"
+         },
+         "passAllK": {
+          "format": "int32",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "passRate": {
+          "format": "int32",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+         },
+         "passed": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "qualityRecorded": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "qualityUnrecorded": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "tests": {
+          "maxLength": 32,
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "maxItems": 300,
+       "type": "array",
+       "x-kubernetes-list-type": "atomic"
+      },
+      "startedAt": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "tier": {
+       "properties": {
+        "available": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "name": {
+         "enum": [
+          "smoke",
+          "standard",
+          "full"
+         ],
+         "type": "string"
+        },
+        "resolvedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "scenarios": {
+         "items": {
+          "type": "string"
+         },
+         "maxItems": 300,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "source": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "available",
+        "name",
+        "resolvedAt",
+        "scenarios",
+        "source"
+       ],
+       "type": "object"
+      },
+      "timeScale": {
+       "type": "string"
+      },
+      "toolSmoke": {
+       "properties": {
+        "failures": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "passed": {
+         "type": "boolean"
+        },
+        "results": {
+         "items": {
+          "properties": {
+           "durationMs": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "error": {
+            "maxLength": 400,
+            "type": "string"
+           },
+           "invoked": {
+            "type": "boolean"
+           },
+           "passed": {
+            "type": "boolean"
+           },
+           "server": {
+            "type": "string"
+           },
+           "tool": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "durationMs",
+           "invoked",
+           "passed",
+           "server",
+           "tool"
+          ],
+          "type": "object"
+         },
+         "maxItems": 200,
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        }
+       },
+       "required": [
+        "failures",
+        "passed"
+       ],
+       "type": "object"
       }
      },
      "type": "object"
@@ -566,10 +3571,6 @@
        "minimum": 0,
        "type": "integer"
       },
-      "archetypeRef": {
-       "default": "consent-3",
-       "type": "string"
-      },
       "crewRef": {
        "type": "string"
       },
@@ -584,6 +3585,21 @@
       "qualityBias": {
        "additionalProperties": {
         "type": "string"
+       },
+       "type": "object"
+      },
+      "qualityEvidence": {
+       "properties": {
+        "exploreRate": {
+         "maxLength": 8,
+         "type": "string"
+        },
+        "minResults": {
+         "format": "int32",
+         "maximum": 1000,
+         "minimum": 1,
+         "type": "integer"
+        }
        },
        "type": "object"
       },
@@ -902,7 +3918,7 @@
     "spec": {
      "properties": {
       "batchSize": {
-       "default": 32,
+       "default": 8,
        "format": "int32",
        "minimum": 1,
        "type": "integer"
@@ -918,11 +3934,686 @@
       },
       "serverRef": {
        "type": "string"
+      },
+      "source": {
+       "properties": {
+        "huggingFace": {
+         "properties": {
+          "quantization": {
+           "type": "string"
+          },
+          "repo": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "revision": {
+           "pattern": "^[0-9a-fA-F]{7,40}$",
+           "type": "string"
+          }
+         },
+         "required": [
+          "repo",
+          "revision"
+         ],
+         "type": "object"
+        },
+        "ollama": {
+         "properties": {
+          "tag": {
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "required": [
+          "tag"
+         ],
+         "type": "object"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "exactly one of ollama or huggingFace must be set",
+         "rule": "(has(self.ollama) ? 1 : 0) + (has(self.huggingFace) ? 1 : 0) == 1"
+        }
+       ]
       }
      },
      "required": [
-      "model",
-      "serverRef"
+      "model"
+     ],
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "boundServer": {
+       "type": "string"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "endpoint": {
+       "type": "string"
+      },
+      "fingerprint": {
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "probeSet": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "probeSet"
+       ],
+       "type": "object"
+      },
+      "identity": {
+       "properties": {
+        "digest": {
+         "type": "string"
+        },
+        "format": {
+         "type": "string"
+        },
+        "quantization": {
+         "type": "string"
+        },
+        "repo": {
+         "type": "string"
+        },
+        "revision": {
+         "type": "string"
+        },
+        "sourceKind": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "measuredFor": {
+       "type": "string"
+      },
+      "message": {
+       "type": "string"
+      },
+      "modelInfo": {
+       "properties": {
+        "dimensions": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "family": {
+         "type": "string"
+        },
+        "maxInputTokens": {
+         "format": "int32",
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "pull": {
+       "properties": {
+        "completedBytes": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "percent": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "totalBytes": {
+         "format": "int64",
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "ready": {
+       "type": "boolean"
+      },
+      "state": {
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "KubemootConfig": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "artifacts": {
+       "properties": {
+        "queryEngine": {
+         "enum": [
+          "none",
+          "sqlite",
+          "duckdb"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "coordinator": {
+       "default": {},
+       "properties": {
+        "eventLog": {
+         "default": true,
+         "type": "boolean"
+        },
+        "lease": {
+         "type": "boolean"
+        },
+        "resume": {
+         "default": true,
+         "type": "boolean"
+        },
+        "resumeMaxAge": {
+         "pattern": "^(|0|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "defaults": {
+       "properties": {
+        "agentResources": {
+         "properties": {
+          "claims": {
+           "items": {
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "request": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "name"
+            ],
+            "type": "object"
+           },
+           "type": "array",
+           "x-kubernetes-list-map-keys": [
+            "name"
+           ],
+           "x-kubernetes-list-type": "map"
+          },
+          "limits": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          },
+          "requests": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        },
+        "agentRuntimeClassName": {
+         "maxLength": 253,
+         "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+         "type": "string"
+        },
+        "embeddingModel": {
+         "default": "nomic-embed",
+         "type": "string"
+        },
+        "imagePullSecrets": {
+         "items": {
+          "properties": {
+           "name": {
+            "default": "",
+            "type": "string"
+           }
+          },
+          "type": "object",
+          "x-kubernetes-map-type": "atomic"
+         },
+         "type": "array"
+        },
+        "maxIndexBuildsPerServer": {
+         "default": 2,
+         "format": "int32",
+         "minimum": 1,
+         "type": "integer"
+        },
+        "otelCollectorEndpoint": {
+         "type": "string"
+        },
+        "scheduler": {
+         "properties": {
+          "enabled": {
+           "type": "boolean"
+          },
+          "placementPolicy": {
+           "default": "learned",
+           "enum": [
+            "algorithm",
+            "learned",
+            "shadow"
+           ],
+           "type": "string"
+          },
+          "placementService": {
+           "properties": {
+            "enabled": {
+             "type": "boolean"
+            },
+            "url": {
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "probeIntervalSeconds": {
+           "default": 30,
+           "type": "integer"
+          },
+          "prometheusEndpoint": {
+           "type": "string"
+          },
+          "strategy": {
+           "default": "spread",
+           "enum": [
+            "spread",
+            "bin-pack"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        }
+       },
+       "type": "object"
+      },
+      "fitness": {
+       "properties": {
+        "timeScale": {
+         "maxLength": 16,
+         "pattern": "^(auto|0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]{0,2}[1-9][0-9]*)$",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "images": {
+       "properties": {
+        "agentRuntime": {
+         "default": "ghcr.io/kubemoot/agent-runtime:latest",
+         "type": "string"
+        },
+        "agentSidecar": {
+         "default": "ghcr.io/kubemoot/agent-sidecar:latest",
+         "type": "string"
+        },
+        "artifactAccess": {
+         "type": "string"
+        },
+        "discussionGateway": {
+         "default": "ghcr.io/kubemoot/discussion-gateway:latest",
+         "type": "string"
+        },
+        "doclingServe": {
+         "default": "quay.io/docling-project/docling-serve-cpu:latest",
+         "type": "string"
+        },
+        "fitnessRunner": {
+         "default": "ghcr.io/kubemoot/fitness-runner:latest",
+         "type": "string"
+        },
+        "harnessGoose": {
+         "default": "ghcr.io/kubemoot/harness-goose:latest",
+         "type": "string"
+        },
+        "indexer": {
+         "default": "ghcr.io/kubemoot/indexer:latest",
+         "type": "string"
+        },
+        "mcpBridge": {
+         "default": "ghcr.io/kubemoot/mcp-bridge:latest",
+         "type": "string"
+        },
+        "mcpGateway": {
+         "default": "ghcr.io/kubemoot/mcp-gateway:latest",
+         "type": "string"
+        },
+        "queryService": {
+         "default": "ghcr.io/kubemoot/query-service:latest",
+         "type": "string"
+        },
+        "queryServiceGo": {
+         "default": "ghcr.io/kubemoot/query-service-go:latest",
+         "type": "string"
+        },
+        "workspaceAccess": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "moot": {
+       "default": {},
+       "properties": {
+        "namespacePattern": {
+         "default": "*",
+         "maxLength": 63,
+         "minLength": 1,
+         "type": "string",
+         "x-kubernetes-validations": [
+          {
+           "message": "namespacePattern is lowercase letters, digits and hyphens with exactly one *",
+           "rule": "self.matches('^[a-z0-9*-]+$') && self.split('*').size() == 2"
+          }
+         ]
+        }
+       },
+       "type": "object"
+      },
+      "queryService": {
+       "properties": {
+        "engine": {
+         "enum": [
+          "python",
+          "go"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "timeScale": {
+       "default": "1",
+       "maxLength": 16,
+       "pattern": "^(auto|0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]{0,2}[1-9][0-9]*)$",
+       "type": "string"
+      },
+      "timeScaleReference": {
+       "default": 78,
+       "format": "int32",
+       "maximum": 100000,
+       "minimum": 1,
+       "type": "integer"
+      },
+      "vectorStore": {
+       "properties": {
+        "adminSecretRef": {
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "namespace": {
+           "type": "string"
+          }
+         },
+         "type": "object",
+         "x-kubernetes-map-type": "atomic"
+        },
+        "endpoint": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "sslMode": {
+         "default": "require",
+         "enum": [
+          "disable",
+          "require",
+          "verify-ca",
+          "verify-full"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "adminSecretRef",
+        "endpoint"
+       ],
+       "type": "object"
+      },
+      "workspace": {
+       "properties": {
+        "defaultAccess": {
+         "enum": [
+          "none",
+          "read",
+          "write",
+          "readWrite"
+         ],
+         "type": "string"
+        },
+        "queryEngine": {
+         "enum": [
+          "none",
+          "sqlite",
+          "duckdb"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "autoTimeScale": {
+       "type": "string"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "effectiveTimeScale": {
+       "type": "string"
+      },
+      "lastUpdated": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "message": {
+       "type": "string"
+      },
+      "ready": {
+       "type": "boolean"
+      },
+      "release": {
+       "type": "string"
+      },
+      "timeScaleNote": {
+       "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "MCPCatalog": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "agentRef": {
+       "type": "string"
+      },
+      "auth": {
+       "properties": {
+        "secretRef": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "maxServers": {
+       "default": 100,
+       "type": "integer"
+      },
+      "qualityPolicyRef": {
+       "type": "string"
+      },
+      "queries": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "syncInterval": {
+       "default": "24h",
+       "type": "string"
+      },
+      "type": {
+       "enum": [
+        "official-registry",
+        "smithery",
+        "glama",
+        "docker",
+        "npm",
+        "agent"
+       ],
+       "type": "string"
+      },
+      "url": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "type",
+      "url"
      ],
      "type": "object"
     },
@@ -975,50 +4666,912 @@
        },
        "type": "array"
       },
-      "endpoint": {
+      "discoveredServers": {
+       "items": {
+        "properties": {
+         "author": {
+          "type": "string"
+         },
+         "categories": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "description": {
+          "type": "string"
+         },
+         "githubUrl": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "packageIdentifier": {
+          "type": "string"
+         },
+         "qualityDecision": {
+          "type": "string"
+         },
+         "qualityReason": {
+          "type": "string"
+         },
+         "registryType": {
+          "type": "string"
+         },
+         "transport": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "lastSync": {
+       "format": "date-time",
        "type": "string"
       },
       "message": {
        "type": "string"
       },
-      "modelInfo": {
+      "nextSync": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "phase": {
+       "type": "string"
+      },
+      "serversAllowed": {
+       "type": "integer"
+      },
+      "serversBlocked": {
+       "type": "integer"
+      },
+      "serversDiscovered": {
+       "type": "integer"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "MCPGateway": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "adminUI": {
+       "default": true,
+       "type": "boolean"
+      },
+      "auth": {
        "properties": {
-        "dimensions": {
-         "format": "int32",
-         "type": "integer"
+        "basicAuth": {
+         "properties": {
+          "password": {
+           "type": "string"
+          },
+          "secretRef": {
+           "type": "string"
+          },
+          "username": {
+           "type": "string"
+          }
+         },
+         "type": "object"
         },
-        "family": {
+        "enabled": {
+         "default": false,
+         "type": "boolean"
+        },
+        "jwtSecretRef": {
          "type": "string"
         },
-        "maxInputTokens": {
-         "format": "int32",
-         "type": "integer"
+        "type": {
+         "default": "none",
+         "enum": [
+          "jwt",
+          "basic",
+          "none"
+         ],
+         "type": "string"
         }
        },
        "type": "object"
       },
-      "pull": {
+      "catalogRefs": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "contextForge": {
        "properties": {
-        "completedBytes": {
-         "format": "int64",
-         "type": "integer"
+        "adminAPISecretRef": {
+         "type": "string"
         },
-        "percent": {
-         "format": "int32",
-         "type": "integer"
+        "databaseURL": {
+         "type": "string"
         },
-        "totalBytes": {
-         "format": "int64",
-         "type": "integer"
+        "enableFederation": {
+         "type": "boolean"
+        },
+        "image": {
+         "default": "ghcr.io/ibm/mcp-context-forge:1.0.0-BETA-1",
+         "type": "string"
+        },
+        "tlsEnabled": {
+         "type": "boolean"
+        },
+        "tlsSecretRef": {
+         "type": "string"
         }
        },
        "type": "object"
+      },
+      "coreServerSelector": {
+       "properties": {
+        "matchExpressions": {
+         "items": {
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "operator": {
+            "type": "string"
+           },
+           "values": {
+            "items": {
+             "type": "string"
+            },
+            "type": "array",
+            "x-kubernetes-list-type": "atomic"
+           }
+          },
+          "required": [
+           "key",
+           "operator"
+          ],
+          "type": "object"
+         },
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "matchLabels": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-map-type": "atomic"
+      },
+      "credentialPolicies": {
+       "items": {
+        "properties": {
+         "categories": {
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+         },
+         "emptyDirVolumes": {
+          "items": {
+           "properties": {
+            "mountPath": {
+             "type": "string"
+            },
+            "sizeLimit": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "mountPath"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "secretRef": {
+          "type": "string"
+         },
+         "secretVolumes": {
+          "items": {
+           "properties": {
+            "mountPath": {
+             "type": "string"
+            },
+            "name": {
+             "type": "string"
+            },
+            "readOnly": {
+             "default": true,
+             "type": "boolean"
+            },
+            "subPath": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "mountPath",
+            "name"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "serviceAccountName": {
+          "type": "string"
+         },
+         "transport": {
+          "enum": [
+           "http",
+           "sse",
+           "stdio"
+          ],
+          "type": "string"
+         }
+        },
+        "required": [
+         "categories"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "imagePullSecrets": {
+       "items": {
+        "properties": {
+         "name": {
+          "default": "",
+          "type": "string"
+         }
+        },
+        "type": "object",
+        "x-kubernetes-map-type": "atomic"
+       },
+       "type": "array"
+      },
+      "implementation": {
+       "default": "kubemoot",
+       "enum": [
+        "kubemoot",
+        "contextforge",
+        "microsoft",
+        "docker"
+       ],
+       "type": "string"
+      },
+      "logLevel": {
+       "default": "INFO",
+       "enum": [
+        "DEBUG",
+        "INFO",
+        "WARN"
+       ],
+       "type": "string"
+      },
+      "mcpServerSelector": {
+       "properties": {
+        "matchExpressions": {
+         "items": {
+          "properties": {
+           "key": {
+            "type": "string"
+           },
+           "operator": {
+            "type": "string"
+           },
+           "values": {
+            "items": {
+             "type": "string"
+            },
+            "type": "array",
+            "x-kubernetes-list-type": "atomic"
+           }
+          },
+          "required": [
+           "key",
+           "operator"
+          ],
+          "type": "object"
+         },
+         "type": "array",
+         "x-kubernetes-list-type": "atomic"
+        },
+        "matchLabels": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-map-type": "atomic"
+      },
+      "metaTools": {
+       "properties": {
+        "discovery": {
+         "properties": {
+          "agentEndpoint": {
+           "type": "string"
+          },
+          "enabled": {
+           "default": false,
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "enabled"
+         ],
+         "type": "object"
+        },
+        "enabled": {
+         "default": false,
+         "type": "boolean"
+        },
+        "maxResultsPerSearch": {
+         "default": 10,
+         "type": "integer"
+        }
+       },
+       "required": [
+        "enabled"
+       ],
+       "type": "object"
+      },
+      "port": {
+       "default": 8080,
+       "format": "int32",
+       "type": "integer"
+      },
+      "qualityPolicyRef": {
+       "type": "string"
+      },
+      "registries": {
+       "properties": {
+        "indexerImage": {
+         "type": "string"
+        },
+        "sources": {
+         "items": {
+          "properties": {
+           "authSecretRef": {
+            "type": "string"
+           },
+           "filter": {
+            "properties": {
+             "categories": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array"
+             },
+             "minRating": {
+              "type": "string"
+             }
+            },
+            "type": "object"
+           },
+           "name": {
+            "type": "string"
+           },
+           "type": {
+            "default": "mcp-run",
+            "enum": [
+             "mcp-run",
+             "smithery",
+             "custom"
+            ],
+            "type": "string"
+           },
+           "url": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name",
+           "url"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "syncInterval": {
+         "default": "1h",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "replicas": {
+       "default": 1,
+       "format": "int32",
+       "minimum": 1,
+       "type": "integer"
+      },
+      "resources": {
+       "properties": {
+        "claims": {
+         "items": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "request": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object"
+         },
+         "type": "array",
+         "x-kubernetes-list-map-keys": [
+          "name"
+         ],
+         "x-kubernetes-list-type": "map"
+        },
+        "limits": {
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "string"
+           }
+          ],
+          "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+          "x-kubernetes-int-or-string": true
+         },
+         "type": "object"
+        },
+        "requests": {
+         "additionalProperties": {
+          "anyOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "string"
+           }
+          ],
+          "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+          "x-kubernetes-int-or-string": true
+         },
+         "type": "object"
+        }
+       },
+       "type": "object"
+      },
+      "toolIndex": {
+       "properties": {
+        "collection": {
+         "type": "string"
+        },
+        "embeddingModel": {
+         "properties": {
+          "dimensions": {
+           "default": 768,
+           "type": "integer"
+          },
+          "endpoint": {
+           "type": "string"
+          },
+          "model": {
+           "default": "nomic-embed-text",
+           "type": "string"
+          },
+          "provider": {
+           "default": "ollama",
+           "enum": [
+            "ollama",
+            "openai"
+           ],
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "embeddingModelRef": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "adminEndpoint": {
+       "type": "string"
+      },
+      "availableReplicas": {
+       "format": "int32",
+       "type": "integer"
+      },
+      "catalogSync": {
+       "properties": {
+        "jobName": {
+         "type": "string"
+        },
+        "jobStatus": {
+         "type": "string"
+        },
+        "lastSync": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "registrySyncStatus": {
+         "items": {
+          "properties": {
+           "checksum": {
+            "type": "string"
+           },
+           "lastSync": {
+            "format": "date-time",
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "status": {
+            "type": "string"
+           },
+           "toolCount": {
+            "type": "integer"
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        }
+       },
+       "type": "object"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "endpoint": {
+       "type": "string"
+      },
+      "mcpServerEndpoints": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "mcpServers": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "message": {
+       "type": "string"
+      },
+      "phase": {
+       "type": "string"
       },
       "ready": {
        "type": "boolean"
       },
-      "state": {
+      "registeredServers": {
+       "type": "integer"
+      },
+      "toolIndex": {
+       "properties": {
+        "indexedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "ready": {
+         "type": "boolean"
+        },
+        "totalTools": {
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "toolIndexEndpoint": {
        "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "MCPQualityPolicy": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "allowing": {
+       "items": {
+        "properties": {
+         "author": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "blocking": {
+       "items": {
+        "properties": {
+         "author": {
+          "properties": {
+           "negate": {
+            "type": "boolean"
+           },
+           "type": {
+            "default": "exact",
+            "enum": [
+             "exact",
+             "glob",
+             "regex"
+            ],
+            "type": "string"
+           },
+           "value": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "value"
+          ],
+          "type": "object"
+         },
+         "name": {
+          "properties": {
+           "negate": {
+            "type": "boolean"
+           },
+           "type": {
+            "default": "exact",
+            "enum": [
+             "exact",
+             "glob",
+             "regex"
+            ],
+            "type": "string"
+           },
+           "value": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "value"
+          ],
+          "type": "object"
+         },
+         "reason": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "considering": {
+       "properties": {
+        "agentRef": {
+         "type": "string"
+        },
+        "confidenceThreshold": {
+         "default": "0.7",
+         "type": "string"
+        },
+        "criteria": {
+         "type": "string"
+        },
+        "criteriaFromConfigMap": {
+         "properties": {
+          "key": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "key",
+          "name"
+         ],
+         "type": "object"
+        },
+        "enabled": {
+         "default": true,
+         "type": "boolean"
+        },
+        "fallbackAction": {
+         "default": "deny",
+         "enum": [
+          "allow",
+          "deny"
+         ],
+         "type": "string"
+        },
+        "timeoutSeconds": {
+         "default": 30,
+         "type": "integer"
+        }
+       },
+       "required": [
+        "agentRef",
+        "enabled"
+       ],
+       "type": "object"
+      },
+      "tested": {
+       "properties": {
+        "blockBroken": {
+         "default": true,
+         "type": "boolean"
+        },
+        "enabled": {
+         "default": false,
+         "type": "boolean"
+        },
+        "minSuccessRate": {
+         "default": "0.8",
+         "type": "string"
+        },
+        "preferTested": {
+         "default": true,
+         "type": "boolean"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "lastEvaluated": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "serversAllowed": {
+       "type": "integer"
+      },
+      "serversBlocked": {
+       "type": "integer"
+      },
+      "serversEvaluated": {
+       "type": "integer"
       }
      },
      "type": "object"
@@ -1056,6 +5609,107 @@
         "type": "string"
        },
        "type": "array"
+      },
+      "description": {
+       "maxLength": 500,
+       "type": "string"
+      },
+      "egress": {
+       "properties": {
+        "allowedCIDRs": {
+         "items": {
+          "properties": {
+           "cidr": {
+            "maxLength": 64,
+            "type": "string",
+            "x-kubernetes-validations": [
+             {
+              "message": "cidr must be a valid CIDR",
+              "rule": "isCIDR(self)"
+             }
+            ]
+           },
+           "except": {
+            "items": {
+             "maxLength": 64,
+             "type": "string",
+             "x-kubernetes-validations": [
+              {
+               "message": "except entries must be valid CIDRs",
+               "rule": "isCIDR(self)"
+              }
+             ]
+            },
+            "maxItems": 16,
+            "type": "array"
+           }
+          },
+          "required": [
+           "cidr"
+          ],
+          "type": "object"
+         },
+         "maxItems": 64,
+         "type": "array"
+        },
+        "allowedHosts": {
+         "items": {
+          "maxLength": 253,
+          "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$",
+          "type": "string"
+         },
+         "maxItems": 64,
+         "type": "array"
+        },
+        "allowedServices": {
+         "items": {
+          "properties": {
+           "name": {
+            "maxLength": 63,
+            "minLength": 1,
+            "type": "string"
+           },
+           "namespace": {
+            "maxLength": 63,
+            "type": "string"
+           },
+           "ports": {
+            "items": {
+             "format": "int32",
+             "maximum": 65535,
+             "minimum": 1,
+             "type": "integer"
+            },
+            "maxItems": 16,
+            "type": "array"
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object"
+         },
+         "maxItems": 32,
+         "type": "array"
+        },
+        "apiServer": {
+         "type": "boolean"
+        },
+        "bus": {
+         "type": "boolean"
+        },
+        "ports": {
+         "items": {
+          "format": "int32",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+         },
+         "maxItems": 16,
+         "type": "array"
+        }
+       },
+       "type": "object"
       },
       "emptyDirVolumes": {
        "items": {
@@ -1211,6 +5865,7 @@
       },
       "kubemootImage": {
        "enum": [
+        "workspaceAccess",
         "artifactAccess"
        ],
        "type": "string"
@@ -1249,6 +5904,105 @@
         "authSecretRef": {
          "type": "string"
         },
+        "callerCredential": {
+         "properties": {
+          "account": {
+           "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+           "type": "string"
+          },
+          "accountName": {
+           "maxLength": 64,
+           "type": "string"
+          },
+          "leaseUrl": {
+           "pattern": "^https?://[^\\s/]+(/\\S*)?$",
+           "type": "string"
+          },
+          "mode": {
+           "default": "Off",
+           "enum": [
+            "Off",
+            "Required"
+           ],
+           "type": "string"
+          },
+          "onForbidden": {
+           "items": {
+            "maxLength": 512,
+            "type": "string",
+            "x-kubernetes-validations": [
+             {
+              "message": "onForbidden endpoints must be https (http only for loopback)",
+              "rule": "self.startsWith('https://') || self.matches('^http://(localhost|127([.][0-9]{1,3}){3}|[[]::1[]])([:/]|$)')"
+             }
+            ]
+           },
+           "maxItems": 4,
+           "type": "array"
+          },
+          "relayContext": {
+           "default": false,
+           "type": "boolean"
+          },
+          "toolRequirements": {
+           "items": {
+            "properties": {
+             "scopes": {
+              "items": {
+               "maxLength": 256,
+               "minLength": 1,
+               "pattern": "^\\S+$",
+               "type": "string"
+              },
+              "maxItems": 16,
+              "minItems": 1,
+              "type": "array"
+             },
+             "tool": {
+              "maxLength": 256,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+             }
+            },
+            "required": [
+             "scopes",
+             "tool"
+            ],
+            "type": "object"
+           },
+           "maxItems": 64,
+           "type": "array",
+           "x-kubernetes-list-map-keys": [
+            "tool"
+           ],
+           "x-kubernetes-list-type": "map"
+          },
+          "verifier": {
+           "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+           "type": "string"
+          }
+         },
+         "type": "object",
+         "x-kubernetes-validations": [
+          {
+           "message": "verifier or account is required when mode is Required",
+           "rule": "self.mode != 'Required' || (has(self.verifier) && size(self.verifier) > 0) || (has(self.account) && size(self.account) > 0)"
+          },
+          {
+           "message": "verifier and account are mutually exclusive",
+           "rule": "!(has(self.verifier) && size(self.verifier) > 0 && has(self.account) && size(self.account) > 0)"
+          },
+          {
+           "message": "account needs mode Required",
+           "rule": "!has(self.account) || size(self.account) == 0 || self.mode == 'Required'"
+          },
+          {
+           "message": "toolRequirements needs account",
+           "rule": "!has(self.toolRequirements) || size(self.toolRequirements) == 0 || (has(self.account) && size(self.account) > 0)"
+          }
+         ]
+        },
         "categories": {
          "items": {
           "type": "string"
@@ -1258,9 +6012,35 @@
         "enabled": {
          "default": true,
          "type": "boolean"
+        },
+        "projectedToken": {
+         "properties": {
+          "audience": {
+           "maxLength": 253,
+           "minLength": 1,
+           "type": "string"
+          },
+          "expirationSeconds": {
+           "default": 3600,
+           "format": "int64",
+           "maximum": 86400,
+           "minimum": 600,
+           "type": "integer"
+          }
+         },
+         "required": [
+          "audience"
+         ],
+         "type": "object"
         }
        },
-       "type": "object"
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "projectedToken and authSecretRef are mutually exclusive: a projected token has no Secret",
+         "rule": "!has(self.projectedToken) || !has(self.authSecretRef) || size(self.authSecretRef) == 0"
+        }
+       ]
       },
       "replicas": {
        "default": 2,
@@ -1323,6 +6103,11 @@
         }
        },
        "type": "object"
+      },
+      "runtimeClassName": {
+       "maxLength": 253,
+       "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+       "type": "string"
       },
       "secretRef": {
        "type": "string"
@@ -2619,6 +7404,37 @@
        },
        "type": "array"
       },
+      "smokeInputs": {
+       "items": {
+        "properties": {
+         "arguments": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "maxProperties": 32,
+          "type": "object"
+         },
+         "name": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+         },
+         "timeout": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "maxItems": 64,
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "name"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
       "toolOverrides": {
        "items": {
         "properties": {
@@ -2638,6 +7454,35 @@
              "maxLength": 2000,
              "minLength": 1,
              "type": "string"
+            },
+            "rules": {
+             "items": {
+              "properties": {
+               "message": {
+                "maxLength": 1000,
+                "minLength": 1,
+                "type": "string"
+               },
+               "reject": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+                "x-kubernetes-validations": [
+                 {
+                  "message": "reject must be a valid RE2 regular expression",
+                  "rule": "''.matches(self) in [true, false]"
+                 }
+                ]
+               }
+              },
+              "required": [
+               "message",
+               "reject"
+              ],
+              "type": "object"
+             },
+             "maxItems": 16,
+             "type": "array"
             }
            },
            "required": [
@@ -2676,6 +7521,10 @@
       {
        "message": "image, externalEndpoint, and kubemootImage are mutually exclusive, set only one",
        "rule": "(has(self.image) ? 1 : 0) + (has(self.externalEndpoint) ? 1 : 0) + (has(self.kubemootImage) ? 1 : 0) <= 1"
+      },
+      {
+       "message": "registry.callerCredential mode Required needs transport http",
+       "rule": "!has(self.registry) || !has(self.registry.callerCredential) || self.registry.callerCredential.mode != 'Required' || self.transport == 'http'"
       }
      ]
     },
@@ -2812,6 +7661,204 @@
    },
    "type": "object"
   },
+  "MCPServerReport": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "adminAuthor": {
+       "type": "string"
+      },
+      "adminNotes": {
+       "type": "string"
+      },
+      "adminVerdict": {
+       "enum": [
+        "use",
+        "caution",
+        "avoid"
+       ],
+       "type": "string"
+      },
+      "githubUrl": {
+       "type": "string"
+      },
+      "packageIdentifier": {
+       "type": "string"
+      },
+      "registryType": {
+       "type": "string"
+      },
+      "serverName": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "serverName"
+     ],
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "chroniclerNotes": {
+       "type": "string"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "failureCount": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "lastSuccessful": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "lastTested": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "recommendedTransport": {
+       "type": "string"
+      },
+      "recommendedVersion": {
+       "type": "string"
+      },
+      "successCount": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "successRate": {
+       "type": "string"
+      },
+      "trials": {
+       "items": {
+        "properties": {
+         "errorMessage": {
+          "type": "string"
+         },
+         "image": {
+          "type": "string"
+         },
+         "phase": {
+          "enum": [
+           "deploy",
+           "connect",
+           "initialize",
+           "discover",
+           "call"
+          ],
+          "type": "string"
+         },
+         "setupRecipe": {
+          "type": "string"
+         },
+         "success": {
+          "type": "boolean"
+         },
+         "testedAt": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "toolsFound": {
+          "type": "integer"
+         },
+         "transport": {
+          "enum": [
+           "http",
+           "sse",
+           "stdio"
+          ],
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "phase",
+         "success",
+         "testedAt",
+         "transport",
+         "version"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "verdict": {
+       "enum": [
+        "use",
+        "caution",
+        "avoid",
+        "untested"
+       ],
+       "type": "string"
+      }
+     },
+     "required": [
+      "failureCount",
+      "successCount",
+      "successRate",
+      "verdict"
+     ],
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
   "Model": {
    "properties": {
     "apiVersion": {
@@ -2844,6 +7891,20 @@
       "disabled": {
        "type": "boolean"
       },
+      "kvCachePrecision": {
+       "enum": [
+        "auto",
+        "fp16",
+        "bf16",
+        "fp8"
+       ],
+       "type": "string"
+      },
+      "maxConcurrentSequences": {
+       "format": "int32",
+       "minimum": 1,
+       "type": "integer"
+      },
       "model": {
        "type": "string"
       },
@@ -2853,6 +7914,38 @@
       },
       "quantization": {
        "type": "string"
+      },
+      "quantizationScheme": {
+       "properties": {
+        "bits": {
+         "format": "int32",
+         "maximum": 32,
+         "minimum": 1,
+         "type": "integer"
+        },
+        "method": {
+         "enum": [
+          "awq",
+          "gptq",
+          "fp8",
+          "int4",
+          "int8",
+          "gguf",
+          "none"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "method"
+       ],
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "an unquantized model (method none) holds its weights in at least 8 bits",
+         "rule": "self.method != 'none' || !has(self.bits) || self.bits >= 8"
+        }
+       ]
       },
       "serverRef": {
        "type": "string"
@@ -3032,6 +8125,1990 @@
       },
       "state": {
        "type": "string"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "ModelServer": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "calibration": {
+       "properties": {
+        "enabled": {
+         "default": true,
+         "type": "boolean"
+        }
+       },
+       "type": "object"
+      },
+      "endpoint": {
+       "type": "string"
+      },
+      "pinnedModel": {
+       "maxLength": 253,
+       "minLength": 1,
+       "type": "string"
+      },
+      "scheduling": {
+       "properties": {
+        "memoryMiB": {
+         "format": "int64",
+         "minimum": 0,
+         "type": "integer"
+        },
+        "weight": {
+         "default": 100,
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "secretRef": {
+       "type": "string"
+      },
+      "servers": {
+       "items": {
+        "properties": {
+         "endpoint": {
+          "pattern": "^https?://[^/\\s]+.*$",
+          "type": "string"
+         },
+         "model": {
+          "maxLength": 253,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "endpoint",
+         "model"
+        ],
+        "type": "object"
+       },
+       "maxItems": 32,
+       "minItems": 1,
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "model"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "serviceRef": {
+       "properties": {
+        "name": {
+         "minLength": 1,
+         "type": "string"
+        },
+        "namespace": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "name"
+       ],
+       "type": "object"
+      },
+      "sleepLevel": {
+       "enum": [
+        1,
+        2
+       ],
+       "type": "integer"
+      },
+      "swappable": {
+       "default": true,
+       "type": "boolean"
+      },
+      "type": {
+       "type": "string",
+       "x-kubernetes-validations": [
+        {
+         "message": "only types ollama and vllm are supported today; openai and anthropic are not supported yet",
+         "rule": "self == 'ollama' || self == 'vllm'"
+        }
+       ]
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "an ollama server needs spec.endpoint",
+       "rule": "self.type != 'ollama' || has(self.endpoint)"
+      },
+      {
+       "message": "spec.endpoint is only for an ollama server; a vllm server names its servers with spec.serviceRef or spec.servers",
+       "rule": "self.type == 'ollama' || !has(self.endpoint)"
+      },
+      {
+       "message": "spec.serviceRef is only for a vllm server",
+       "rule": "self.type == 'vllm' || !has(self.serviceRef)"
+      },
+      {
+       "message": "spec.servers is only for a vllm server",
+       "rule": "self.type == 'vllm' || !has(self.servers)"
+      },
+      {
+       "message": "spec.sleepLevel is only for a vllm server",
+       "rule": "self.type == 'vllm' || !has(self.sleepLevel)"
+      },
+      {
+       "message": "a vllm server sets exactly one of spec.serviceRef (discover the servers from a Service) or spec.servers (list them)",
+       "rule": "self.type != 'vllm' || (has(self.serviceRef) != has(self.servers))"
+      },
+      {
+       "message": "spec.sleepLevel is immutable: delete and recreate the server to change it",
+       "rule": "(has(self.sleepLevel) ? self.sleepLevel : 1) == (has(oldSelf.sleepLevel) ? oldSelf.sleepLevel : 1)"
+      },
+      {
+       "message": "spec.pinnedModel is only for a server with spec.swappable: false",
+       "rule": "!has(self.pinnedModel) || (has(self.swappable) && !self.swappable)"
+      },
+      {
+       "message": "spec.pinnedModel names a model the server does not serve: it must be the model of one of spec.servers",
+       "rule": "!has(self.pinnedModel) || !has(self.servers) || self.servers.exists(s, (s.model.contains(':') ? s.model : s.model + ':latest') == (self.pinnedModel.contains(':') ? self.pinnedModel : self.pinnedModel + ':latest'))"
+      },
+      {
+       "message": "spec.pinnedModel is required when a server with spec.swappable: false offers more than one model",
+       "rule": "!(has(self.swappable) && !self.swappable) || has(self.pinnedModel) || !has(self.servers) || size(self.servers) <= 1"
+      }
+     ]
+    },
+    "status": {
+     "properties": {
+      "calibration": {
+       "properties": {
+        "completedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "engineVersion": {
+         "type": "string"
+        },
+        "message": {
+         "type": "string"
+        },
+        "models": {
+         "items": {
+          "properties": {
+           "calibratedAt": {
+            "format": "date-time",
+            "type": "string"
+           },
+           "contextLength": {
+            "type": "integer"
+           },
+           "fits": {
+            "type": "boolean"
+           },
+           "generateTokensPerSecond": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "loadMs": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "model": {
+            "type": "string"
+           },
+           "parallelGenerateTokensPerSecond": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "parallelRequests": {
+            "type": "integer"
+           },
+           "promptTokensPerSecond": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "reason": {
+            "type": "string"
+           },
+           "residentMiB": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "status": {
+            "enum": [
+             "Measured",
+             "Skipped",
+             "Failed"
+            ],
+            "type": "string"
+           }
+          },
+          "required": [
+           "fits",
+           "model"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "phase": {
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        },
+        "resetToken": {
+         "type": "string"
+        },
+        "updatedAt": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "calibrationDrift": {
+       "properties": {
+        "askedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "detectedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "key": {
+         "type": "string"
+        },
+        "models": {
+         "items": {
+          "properties": {
+           "calibratedTokensPerSecond": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "model": {
+            "type": "string"
+           },
+           "observedTokensPerSecond": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "samples": {
+            "type": "integer"
+           }
+          },
+          "required": [
+           "calibratedTokensPerSecond",
+           "model",
+           "observedTokensPerSecond",
+           "samples"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "detectedAt",
+        "key",
+        "models"
+       ],
+       "type": "object"
+      },
+      "calibrationRequest": {
+       "properties": {
+        "key": {
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        },
+        "requestedAt": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "required": [
+        "key",
+        "requestedAt"
+       ],
+       "type": "object"
+      },
+      "capacity": {
+       "properties": {
+        "acceleratorMemoryTotalMiB": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "acceleratorMemoryUsedMiB": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "acceleratorModel": {
+         "type": "string"
+        },
+        "agentCount": {
+         "type": "integer"
+        },
+        "availableModels": {
+         "items": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "contextLength": {
+         "type": "integer"
+        },
+        "gpuModel": {
+         "type": "string"
+        },
+        "lastProbed": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "loadedModels": {
+         "items": {
+          "properties": {
+           "acceleratorMemory": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "contextLength": {
+            "type": "integer"
+           },
+           "name": {
+            "type": "string"
+           },
+           "size": {
+            "format": "int64",
+            "type": "integer"
+           },
+           "sizeVram": {
+            "format": "int64",
+            "type": "integer"
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object"
+         },
+         "type": "array"
+        },
+        "maxParallel": {
+         "type": "integer"
+        },
+        "mullingAgentCount": {
+         "type": "integer"
+        },
+        "nodeName": {
+         "type": "string"
+        },
+        "triageAgentCount": {
+         "type": "integer"
+        },
+        "vramTotalMiB": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "vramUsedMiB": {
+         "format": "int64",
+         "type": "integer"
+        }
+       },
+       "type": "object"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "embeddingModels": {
+       "items": {
+        "properties": {
+         "dimensions": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "name"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "health": {
+       "properties": {
+        "generationTokensPerSecond": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "kvCacheUsagePercent": {
+         "format": "int32",
+         "maximum": 100,
+         "minimum": 0,
+         "type": "integer"
+        },
+        "message": {
+         "type": "string"
+        },
+        "observedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "requestsRunning": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "requestsWaiting": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "unknownSince": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "message": {
+       "type": "string"
+      },
+      "models": {
+       "items": {
+        "properties": {
+         "acceleratorMemoryMiB": {
+          "format": "int32",
+          "type": "integer"
+         },
+         "build": {
+          "properties": {
+           "digest": {
+            "type": "string"
+           },
+           "id": {
+            "type": "string"
+           },
+           "quantization": {
+            "type": "string"
+           },
+           "repo": {
+            "type": "string"
+           },
+           "revision": {
+            "type": "string"
+           },
+           "tag": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id"
+          ],
+          "type": "object"
+         },
+         "capabilities": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         "contextLength": {
+          "type": "integer"
+         },
+         "labels": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "modelRef": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "parameterCount": {
+          "format": "int64",
+          "type": "integer"
+         },
+         "present": {
+          "type": "boolean"
+         },
+         "serving": {
+          "properties": {
+           "kvCachePrecision": {
+            "enum": [
+             "auto",
+             "fp16",
+             "bf16",
+             "fp8"
+            ],
+            "type": "string"
+           },
+           "maxConcurrentSequences": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "quantization": {
+            "properties": {
+             "bits": {
+              "format": "int32",
+              "maximum": 32,
+              "minimum": 1,
+              "type": "integer"
+             },
+             "method": {
+              "enum": [
+               "awq",
+               "gptq",
+               "fp8",
+               "int4",
+               "int8",
+               "gguf",
+               "none"
+              ],
+              "type": "string"
+             }
+            },
+            "required": [
+             "method"
+            ],
+            "type": "object",
+            "x-kubernetes-validations": [
+             {
+              "message": "an unquantized model (method none) holds its weights in at least 8 bits",
+              "rule": "self.method != 'none' || !has(self.bits) || self.bits >= 8"
+             }
+            ]
+           }
+          },
+          "type": "object"
+         },
+         "size": {
+          "type": "string"
+         },
+         "source": {
+          "type": "string"
+         },
+         "vramMib": {
+          "format": "int32",
+          "type": "integer"
+         }
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       },
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "name"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "phase": {
+       "type": "string"
+      },
+      "ready": {
+       "type": "boolean"
+      },
+      "serverInfo": {
+       "properties": {
+        "lastChecked": {
+         "type": "string"
+        },
+        "rateLimits": {
+         "properties": {
+          "requestsPerMinute": {
+           "type": "integer"
+          },
+          "requestsRemaining": {
+           "type": "integer"
+          },
+          "tokensPerMinute": {
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        },
+        "version": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "storage": {
+       "properties": {
+        "freeBytes": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "lastProbed": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "modelBytes": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "partialBytes": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "totalBytes": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "volume": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "vllmServers": {
+       "items": {
+        "properties": {
+         "endpoint": {
+          "pattern": "^https?://[^/\\s]+.*$",
+          "type": "string"
+         },
+         "model": {
+          "maxLength": 253,
+          "minLength": 1,
+          "type": "string"
+         }
+        },
+        "required": [
+         "endpoint",
+         "model"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "Moot": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "default": {},
+     "properties": {
+      "adoptNamespace": {
+       "type": "boolean"
+      },
+      "allowedCrewArchetypes": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 32,
+       "type": "array",
+       "x-kubernetes-list-type": "set"
+      },
+      "archetype": {
+       "properties": {
+        "name": {
+         "maxLength": 253,
+         "minLength": 1,
+         "type": "string"
+        }
+       },
+       "required": [
+        "name"
+       ],
+       "type": "object"
+      },
+      "bus": {
+       "properties": {
+        "accountPolicy": {
+         "type": "object"
+        },
+        "storageCap": {
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "string"
+          }
+         ],
+         "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+         "x-kubernetes-int-or-string": true
+        }
+       },
+       "type": "object"
+      },
+      "crews": {
+       "properties": {
+        "formation": {
+         "properties": {
+          "approval": {
+           "enum": [
+            "none",
+            "asker",
+            "admin"
+           ],
+           "type": "string"
+          },
+          "enabled": {
+           "default": false,
+           "type": "boolean"
+          }
+         },
+         "type": "object"
+        },
+        "limits": {
+         "properties": {
+          "budget": {
+           "properties": {
+            "acceleratorSeconds": {
+             "format": "int64",
+             "minimum": 1,
+             "type": "integer"
+            },
+            "tokens": {
+             "format": "int64",
+             "minimum": 1,
+             "type": "integer"
+            },
+            "window": {
+             "type": "string"
+            }
+           },
+           "type": "object",
+           "x-kubernetes-validations": [
+            {
+             "message": "window is from 1m to 720h",
+             "rule": "!has(self.window) || (duration(self.window) >= duration('1m') && duration(self.window) <= duration('720h'))"
+            }
+           ]
+          },
+          "maxAgentsPerCrew": {
+           "format": "int32",
+           "maximum": 64,
+           "minimum": 1,
+           "type": "integer"
+          },
+          "maxCrews": {
+           "format": "int32",
+           "maximum": 256,
+           "minimum": 0,
+           "type": "integer"
+          },
+          "maxDepth": {
+           "format": "int32",
+           "maximum": 5,
+           "minimum": 1,
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        },
+        "pool": {
+         "properties": {
+          "templates": {
+           "properties": {
+            "matchExpressions": {
+             "items": {
+              "properties": {
+               "key": {
+                "type": "string"
+               },
+               "operator": {
+                "type": "string"
+               },
+               "values": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-kubernetes-list-type": "atomic"
+               }
+              },
+              "required": [
+               "key",
+               "operator"
+              ],
+              "type": "object"
+             },
+             "type": "array",
+             "x-kubernetes-list-type": "atomic"
+            },
+            "matchLabels": {
+             "additionalProperties": {
+              "type": "string"
+             },
+             "type": "object"
+            }
+           },
+           "type": "object",
+           "x-kubernetes-map-type": "atomic"
+          }
+         },
+         "type": "object"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "a budget needs tokens or acceleratorSeconds; leave budget out for an unmetered Moot",
+         "rule": "!has(self.limits) || !has(self.limits.budget) || has(self.limits.budget.tokens) || has(self.limits.budget.acceleratorSeconds)"
+        },
+        {
+         "message": "formation.enabled needs pool.templates: a Moot that may form crews but names no template can never form one",
+         "rule": "!has(self.formation) || !has(self.formation.enabled) || !self.formation.enabled || (has(self.pool) && has(self.pool.templates))"
+        },
+        {
+         "message": "maxDepth above 1 needs formation.enabled: sub-crews exist only where the Moot forms crews",
+         "rule": "!has(self.limits) || !has(self.limits.maxDepth) || self.limits.maxDepth <= 1 || (has(self.formation) && has(self.formation.enabled) && self.formation.enabled)"
+        }
+       ]
+      },
+      "door": {
+       "properties": {
+        "access": {
+         "properties": {
+          "allowAnonymous": {
+           "default": false,
+           "type": "boolean"
+          },
+          "askers": {
+           "properties": {
+            "anySignedIn": {
+             "type": "object"
+            },
+            "connectedAccount": {
+             "maxLength": 63,
+             "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+             "type": "string"
+            },
+            "external": {
+             "properties": {
+              "action": {
+               "default": "ask",
+               "maxLength": 64,
+               "minLength": 1,
+               "type": "string"
+              },
+              "resourceType": {
+               "default": "crew",
+               "maxLength": 64,
+               "minLength": 1,
+               "type": "string"
+              },
+              "subjectType": {
+               "default": "user",
+               "maxLength": 64,
+               "minLength": 1,
+               "type": "string"
+              },
+              "tokenSecretRef": {
+               "properties": {
+                "key": {
+                 "minLength": 1,
+                 "type": "string"
+                },
+                "name": {
+                 "minLength": 1,
+                 "type": "string"
+                }
+               },
+               "required": [
+                "key",
+                "name"
+               ],
+               "type": "object"
+              },
+              "url": {
+               "maxLength": 512,
+               "pattern": "^https://[^/?#\\s]+(/[^?#\\s]*)?$",
+               "type": "string"
+              }
+             },
+             "required": [
+              "url"
+             ],
+             "type": "object"
+            },
+            "issuerGroups": {
+             "items": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+             },
+             "maxItems": 32,
+             "minItems": 1,
+             "type": "array"
+            },
+            "kubernetesRBAC": {
+             "type": "object"
+            }
+           },
+           "type": "object",
+           "x-kubernetes-validations": [
+            {
+             "message": "set exactly one of kubernetesRBAC, connectedAccount, issuerGroups, anySignedIn, external",
+             "rule": "(has(self.kubernetesRBAC) ? 1 : 0) + (has(self.connectedAccount) ? 1 : 0) + (has(self.issuerGroups) ? 1 : 0) + (has(self.anySignedIn) ? 1 : 0) + (has(self.external) ? 1 : 0) == 1"
+            }
+           ]
+          },
+          "hashKeySecretRef": {
+           "properties": {
+            "key": {
+             "default": "hash-key",
+             "type": "string"
+            },
+            "name": {
+             "minLength": 1,
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "type": "object"
+          },
+          "oidc": {
+           "properties": {
+            "audience": {
+             "maxLength": 256,
+             "minLength": 1,
+             "type": "string"
+            },
+            "caBundle": {
+             "maxLength": 65536,
+             "type": "string"
+            },
+            "groupsClaim": {
+             "maxLength": 256,
+             "type": "string"
+            },
+            "issuerURL": {
+             "maxLength": 512,
+             "pattern": "^https://[^\\s/?#@]+(/[^\\s?#]*)?$",
+             "type": "string"
+            },
+            "usernameClaim": {
+             "default": "sub",
+             "maxLength": 256,
+             "type": "string"
+            }
+           },
+           "required": [
+            "audience",
+            "issuerURL"
+           ],
+           "type": "object"
+          },
+          "serviceTokens": {
+           "items": {
+            "properties": {
+             "audiences": {
+              "items": {
+               "type": "string"
+              },
+              "maxItems": 16,
+              "type": "array"
+             },
+             "authorize": {
+              "default": "AnyAccepted",
+              "enum": [
+               "AnyAccepted",
+               "Subjects"
+              ],
+              "type": "string"
+             },
+             "maxCacheSeconds": {
+              "default": 300,
+              "format": "int32",
+              "maximum": 900,
+              "minimum": 1,
+              "type": "integer"
+             },
+             "name": {
+              "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+              "type": "string",
+              "x-kubernetes-validations": [
+               {
+                "message": "kubernetes and oidc are the issuers of Kubernetes tokens and OIDC tokens",
+                "rule": "self != 'kubernetes' && self != 'oidc'"
+               }
+              ]
+             },
+             "passToTools": {
+              "default": false,
+              "type": "boolean"
+             },
+             "subjectClaim": {
+              "maxLength": 256,
+              "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$",
+              "type": "string"
+             },
+             "subjects": {
+              "items": {
+               "type": "string"
+              },
+              "maxItems": 256,
+              "type": "array"
+             },
+             "verifyMethod": {
+              "default": "McpInitialize",
+              "enum": [
+               "McpInitialize"
+              ],
+              "type": "string"
+             },
+             "verifyURL": {
+              "pattern": "^https://[^\\s/]+(/\\S*)?$",
+              "type": "string"
+             }
+            },
+            "required": [
+             "name",
+             "subjectClaim",
+             "verifyURL"
+            ],
+            "type": "object",
+            "x-kubernetes-validations": [
+             {
+              "message": "authorize Subjects needs at least one subject",
+              "rule": "self.authorize != 'Subjects' || (has(self.subjects) && size(self.subjects) > 0)"
+             },
+             {
+              "message": "subjects are only used with authorize Subjects",
+              "rule": "self.authorize == 'Subjects' || !has(self.subjects) || size(self.subjects) == 0"
+             }
+            ]
+           },
+           "maxItems": 8,
+           "type": "array",
+           "x-kubernetes-list-map-keys": [
+            "name"
+           ],
+           "x-kubernetes-list-type": "map"
+          },
+          "tokenAudiences": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "tokenReview": {
+           "default": true,
+           "type": "boolean"
+          },
+          "trustedHops": {
+           "items": {
+            "properties": {
+             "name": {
+              "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+              "type": "string"
+             },
+             "publicKeys": {
+              "items": {
+               "maxLength": 512,
+               "pattern": "^-----BEGIN PUBLIC KEY-----",
+               "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array"
+             }
+            },
+            "required": [
+             "name",
+             "publicKeys"
+            ],
+            "type": "object"
+           },
+           "maxItems": 4,
+           "type": "array",
+           "x-kubernetes-list-map-keys": [
+            "name"
+           ],
+           "x-kubernetes-list-type": "map"
+          }
+         },
+         "type": "object",
+         "x-kubernetes-validations": [
+          {
+           "message": "serviceTokens needs hashKeySecretRef",
+           "rule": "!has(self.serviceTokens) || size(self.serviceTokens) == 0 || has(self.hashKeySecretRef)"
+          },
+          {
+           "message": "oidc needs hashKeySecretRef",
+           "rule": "!has(self.oidc) || has(self.hashKeySecretRef)"
+          },
+          {
+           "message": "trustedHops needs askers: the rule that decides who may ask",
+           "rule": "!has(self.trustedHops) || size(self.trustedHops) == 0 || has(self.askers)"
+          },
+          {
+           "message": "askers needs trustedHops: the door that asserts who is asking",
+           "rule": "!has(self.askers) || (has(self.trustedHops) && size(self.trustedHops) > 0)"
+          },
+          {
+           "message": "askers other than kubernetesRBAC need hashKeySecretRef",
+           "rule": "!has(self.askers) || has(self.askers.kubernetesRBAC) || has(self.hashKeySecretRef)"
+          },
+          {
+           "message": "with more than one serviceTokens entry each needs audiences",
+           "rule": "!has(self.serviceTokens) || size(self.serviceTokens) < 2 || self.serviceTokens.all(t, has(t.audiences) && size(t.audiences) > 0)"
+          }
+         ]
+        },
+        "connectedAccounts": {
+         "items": {
+          "properties": {
+           "authorizeURL": {
+            "maxLength": 512,
+            "type": "string",
+            "x-kubernetes-validations": [
+             {
+              "message": "authorizeURL must be https with a host",
+              "rule": "self.matches('^https://[^/?#[:space:]]+')"
+             }
+            ]
+           },
+           "displayName": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+           },
+           "name": {
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+            "type": "string"
+           },
+           "purpose": {
+            "maxLength": 300,
+            "type": "string"
+           },
+           "revocationURL": {
+            "maxLength": 512,
+            "type": "string"
+           },
+           "scopes": {
+            "items": {
+             "maxLength": 128,
+             "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+           },
+           "tokenHosts": {
+            "items": {
+             "maxLength": 253,
+             "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array"
+           },
+           "tokenURL": {
+            "maxLength": 512,
+            "type": "string",
+            "x-kubernetes-validations": [
+             {
+              "message": "tokenURL must be https with a host",
+              "rule": "self.matches('^https://[^/?#[:space:]]+')"
+             }
+            ]
+           },
+           "usage": {
+            "default": "Required",
+            "enum": [
+             "Required",
+             "Optional"
+            ],
+            "type": "string"
+           }
+          },
+          "required": [
+           "authorizeURL",
+           "displayName",
+           "name",
+           "tokenHosts",
+           "tokenURL"
+          ],
+          "type": "object",
+          "x-kubernetes-validations": [
+           {
+            "message": "revocationURL must be https with a host",
+            "rule": "!has(self.revocationURL) || self.revocationURL.matches('^https://[^/?#[:space:]]+')"
+           }
+          ]
+         },
+         "maxItems": 16,
+         "type": "array",
+         "x-kubernetes-list-map-keys": [
+          "name"
+         ],
+         "x-kubernetes-list-type": "map"
+        },
+        "identity": {
+         "properties": {
+          "exposeToAgents": {
+           "default": false,
+           "type": "boolean"
+          }
+         },
+         "type": "object"
+        },
+        "network": {
+         "properties": {
+          "allowedIngress": {
+           "items": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": "string"
+                 },
+                 "type": "array",
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": "object"
+              },
+              "type": "array",
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": "string"
+              },
+              "type": "object"
+             }
+            },
+            "type": "object",
+            "x-kubernetes-map-type": "atomic"
+           },
+           "maxItems": 16,
+           "type": "array"
+          }
+         },
+         "type": "object"
+        },
+        "resources": {
+         "properties": {
+          "claims": {
+           "items": {
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "request": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "name"
+            ],
+            "type": "object"
+           },
+           "type": "array",
+           "x-kubernetes-list-map-keys": [
+            "name"
+           ],
+           "x-kubernetes-list-type": "map"
+          },
+          "limits": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          },
+          "requests": {
+           "additionalProperties": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "string"
+             }
+            ],
+            "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+            "x-kubernetes-int-or-string": true
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "access.askers.connectedAccount must name an account in connectedAccounts",
+         "rule": "!has(self.access) || !has(self.access.askers) || !has(self.access.askers.connectedAccount) || (has(self.connectedAccounts) && self.connectedAccounts.exists(a, a.name == self.access.askers.connectedAccount))"
+        }
+       ]
+      },
+      "memory": {
+       "properties": {
+        "personScope": {
+         "properties": {
+          "enabled": {
+           "default": false,
+           "type": "boolean"
+          },
+          "retention": {
+           "default": "30d",
+           "minLength": 2,
+           "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+           "type": "string",
+           "x-kubernetes-validations": [
+            {
+             "message": "person memory is kept for a finite time",
+             "rule": "self != 'never'"
+            }
+           ]
+          }
+         },
+         "type": "object"
+        },
+        "retention": {
+         "properties": {
+          "conversations": {
+           "default": {},
+           "properties": {
+            "window": {
+             "default": "30d",
+             "minLength": 2,
+             "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "memory": {
+           "default": {},
+           "properties": {
+            "purgeUnused": {
+             "minLength": 2,
+             "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "other": {
+           "properties": {
+            "window": {
+             "minLength": 2,
+             "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+             "type": "string"
+            }
+           },
+           "type": "object"
+          },
+          "purgeUnused": {
+           "default": "90d",
+           "minLength": 2,
+           "pattern": "^(never|([1-9][0-9]*y)?([1-9][0-9]*w)?([1-9][0-9]*d)?([1-9][0-9]*h)?([1-9][0-9]*m)?([1-9][0-9]*s)?)$",
+           "type": "string"
+          },
+          "schedule": {
+           "default": "@daily",
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "scopes": {
+         "items": {
+          "enum": [
+           "moot",
+           "crew"
+          ],
+          "type": "string"
+         },
+         "maxItems": 2,
+         "type": "array",
+         "x-kubernetes-list-type": "set"
+        }
+       },
+       "type": "object"
+      },
+      "namespaceMetadata": {
+       "properties": {
+        "annotations": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        },
+        "labels": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "app.kubernetes.io/managed-by and kubemoot.ai/moot are the ownership labels of the namespace: the operator sets them, a Moot cannot",
+         "rule": "!has(self.labels) || (!('app.kubernetes.io/managed-by' in self.labels) && !('kubemoot.ai/moot' in self.labels))"
+        }
+       ]
+      },
+      "namespacePattern": {
+       "maxLength": 63,
+       "minLength": 1,
+       "type": "string",
+       "x-kubernetes-validations": [
+        {
+         "message": "namespacePattern is lowercase letters, digits and hyphens with exactly one *",
+         "rule": "self.matches('^[a-z0-9*-]+$') && self.split('*').size() == 2"
+        }
+       ]
+      },
+      "peers": {
+       "properties": {
+        "calls": {
+         "items": {
+          "properties": {
+           "from": {
+            "maxLength": 63,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+            "type": "string"
+           },
+           "to": {
+            "items": {
+             "maxLength": 63,
+             "minLength": 1,
+             "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+             "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array",
+            "x-kubernetes-list-type": "set"
+           }
+          },
+          "required": [
+           "from",
+           "to"
+          ],
+          "type": "object",
+          "x-kubernetes-validations": [
+           {
+            "message": "a crew does not call itself: a call back to the crew that made it is a cycle by definition",
+            "rule": "self.to.all(t, t != self.from)"
+           }
+          ]
+         },
+         "maxItems": 64,
+         "type": "array",
+         "x-kubernetes-list-map-keys": [
+          "from"
+         ],
+         "x-kubernetes-list-type": "map"
+        },
+        "enabled": {
+         "default": false,
+         "type": "boolean"
+        },
+        "maxCallsPerThread": {
+         "format": "int32",
+         "maximum": 16,
+         "minimum": 1,
+         "type": "integer"
+        },
+        "maxDepth": {
+         "format": "int32",
+         "maximum": 5,
+         "minimum": 1,
+         "type": "integer"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "enabled needs at least one entry in calls: a Moot that allows peer calls but lists no pair allows none",
+         "rule": "!has(self.enabled) || !self.enabled || (has(self.calls) && size(self.calls) >= 1)"
+        }
+       ]
+      },
+      "store": {
+       "default": {},
+       "properties": {
+        "backend": {
+         "default": "nats",
+         "enum": [
+          "nats"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "namespacePattern is immutable: changing it would move the namespace",
+       "rule": "has(self.namespacePattern) == has(oldSelf.namespacePattern) && (!has(self.namespacePattern) || self.namespacePattern == oldSelf.namespacePattern)"
+      }
+     ]
+    },
+    "status": {
+     "properties": {
+      "appliedNamespaceMetadata": {
+       "properties": {
+        "annotations": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        "labels": {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        }
+       },
+       "type": "object"
+      },
+      "budget": {
+       "properties": {
+        "acceleratorSecondsUsed": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "tokensUsed": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "windowEnd": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "windowStart": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "required": [
+        "acceleratorSecondsUsed",
+        "tokensUsed"
+       ],
+       "type": "object"
+      },
+      "bus": {
+       "properties": {
+        "account": {
+         "type": "string"
+        },
+        "storageCap": {
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "string"
+          }
+         ],
+         "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+         "x-kubernetes-int-or-string": true
+        },
+        "storageReserved": {
+         "anyOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "string"
+          }
+         ],
+         "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$",
+         "x-kubernetes-int-or-string": true
+        }
+       },
+       "type": "object"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "type"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "crews": {
+       "items": {
+        "properties": {
+         "lifetime": {
+          "enum": [
+           "standing",
+           "ephemeral"
+          ],
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "lifetime",
+         "name"
+        ],
+        "type": "object"
+       },
+       "type": "array",
+       "x-kubernetes-list-map-keys": [
+        "name"
+       ],
+       "x-kubernetes-list-type": "map"
+      },
+      "doorAddress": {
+       "type": "string"
+      },
+      "namespace": {
+       "type": "string"
+      },
+      "namespaceOrigin": {
+       "enum": [
+        "created",
+        "adopted",
+        "used"
+       ],
+       "type": "string"
+      },
+      "observedGeneration": {
+       "format": "int64",
+       "type": "integer"
+      },
+      "peers": {
+       "properties": {
+        "enabled": {
+         "type": "boolean"
+        },
+        "pairs": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "resolved": {
+         "format": "int32",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "enabled",
+        "pairs",
+        "resolved"
+       ],
+       "type": "object"
+      },
+      "pool": {
+       "properties": {
+        "agents": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "crews": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "deepestChain": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "ephemeralCrews": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "podsRemaining": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "templates": {
+         "format": "int32",
+         "type": "integer"
+        }
+       },
+       "required": [
+        "agents",
+        "crews",
+        "deepestChain",
+        "ephemeralCrews",
+        "templates"
+       ],
+       "type": "object"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object",
+   "x-kubernetes-validations": [
+    {
+     "message": "a Moot is named like a namespace, a DNS-1123 label: lowercase letters, digits and '-', starting and ending with a letter or digit, at most 63 characters",
+     "rule": "self.metadata.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$') && size(self.metadata.name) <= 63"
+    },
+    {
+     "message": "the namespace the pattern resolves to must be a valid namespace name: a DNS-1123 label of at most 63 characters (lowercase letters, digits and '-', starting and ending with a letter or digit)",
+     "rule": "!has(self.spec.namespacePattern) || (self.spec.namespacePattern.matches('^[a-z0-9*]([-a-z0-9*]*[a-z0-9*])?$') && size(self.spec.namespacePattern) - 1 + size(self.metadata.name) <= 63)"
+    }
+   ]
+  },
+  "MootArchetype": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "description": {
+       "type": "string"
+      },
+      "recruit": {
+       "properties": {
+        "maxPerDiscussion": {
+         "default": 1,
+         "format": "int32",
+         "maximum": 4,
+         "minimum": 0,
+         "type": "integer"
+        },
+        "scope": {
+         "default": "agent",
+         "enum": [
+          "agent",
+          "crew",
+          "both"
+         ],
+         "type": "string"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "files": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "message": {
+       "type": "string"
+      },
+      "valid": {
+       "type": "boolean"
       }
      },
      "type": "object"
@@ -3321,10 +10398,30 @@
       "content": {
        "type": "string"
       },
+      "file": {
+       "maxLength": 128,
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+       "type": "string",
+       "x-kubernetes-validations": [
+        {
+         "message": "file must not contain ..",
+         "rule": "!self.contains('..')"
+        }
+       ]
+      },
       "order": {
        "default": 100,
        "format": "int32",
        "type": "integer"
+      },
+      "use": {
+       "enum": [
+        "system",
+        "turn",
+        "tool",
+        "schema"
+       ],
+       "type": "string"
       }
      },
      "required": [
@@ -3428,6 +10525,26 @@
       },
       "embeddingModelRef": {
        "type": "string"
+      },
+      "engine": {
+       "properties": {
+        "external": {
+         "properties": {
+          "tool": {
+           "type": "string"
+          },
+          "url": {
+           "pattern": "^https?://[^\\s]+$",
+           "type": "string"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "type": "object"
+        }
+       },
+       "type": "object"
       },
       "indexer": {
        "properties": {
@@ -3748,6 +10865,25 @@
        },
        "type": "object"
       },
+      "rerank": {
+       "properties": {
+        "candidates": {
+         "default": 20,
+         "format": "int32",
+         "maximum": 100,
+         "minimum": 1,
+         "type": "integer"
+        },
+        "modelRef": {
+         "minLength": 1,
+         "type": "string"
+        }
+       },
+       "required": [
+        "modelRef"
+       ],
+       "type": "object"
+      },
       "source": {
        "properties": {
         "document": {
@@ -3830,6 +10966,34 @@
          ],
          "type": "object"
         },
+        "mcpServer": {
+         "properties": {
+          "authHeader": {
+           "type": "string"
+          },
+          "authSecretRef": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "transport": {
+           "default": "streamable-http",
+           "enum": [
+            "streamable-http",
+            "sse"
+           ],
+           "type": "string"
+          },
+          "url": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "url"
+         ],
+         "type": "object"
+        },
         "natsKV": {
          "properties": {
           "bucket": {
@@ -3877,6 +11041,7 @@
           "s3",
           "url",
           "mcp-registry",
+          "mcp-server",
           "document",
           "nats-kv"
          ],
@@ -3897,64 +11062,92 @@
          "type": "object"
         }
        },
-       "required": [
-        "type"
-       ],
        "type": "object"
+      }
+     },
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "source.type and embeddingModelRef are required unless engine.external is set",
+       "rule": "(has(self.engine) && has(self.engine.external)) || (has(self.source) && has(self.source.type) && has(self.embeddingModelRef))"
       },
-      "vectorStore": {
+      {
+       "message": "an external engine owns its indexing, ranking and serving: set no rerank, indexer, chunking or queryService",
+       "rule": "!(has(self.engine) && has(self.engine.external)) || (!has(self.rerank) && !has(self.indexer) && !has(self.chunking) && !has(self.queryService))"
+      }
+     ]
+    },
+    "status": {
+     "properties": {
+      "building": {
        "properties": {
+        "base": {
+         "type": "string"
+        },
         "collection": {
          "type": "string"
         },
         "dimensions": {
-         "default": 768,
          "format": "int32",
-         "minimum": 1,
          "type": "integer"
-        },
-        "distanceMetric": {
-         "default": "cosine",
-         "enum": [
-          "cosine",
-          "euclidean",
-          "dotProduct"
-         ],
-         "type": "string"
         },
         "endpoint": {
          "type": "string"
         },
-        "secretRef": {
+        "fingerprint": {
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "probeSet": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "probeSet"
+         ],
+         "type": "object"
+        },
+        "identity": {
+         "properties": {
+          "digest": {
+           "type": "string"
+          },
+          "format": {
+           "type": "string"
+          },
+          "quantization": {
+           "type": "string"
+          },
+          "repo": {
+           "type": "string"
+          },
+          "revision": {
+           "type": "string"
+          },
+          "sourceKind": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "model": {
          "type": "string"
         },
-        "type": {
-         "enum": [
-          "pgvector",
-          "qdrant",
-          "milvus",
-          "chroma"
-         ],
+        "schema": {
+         "type": "string"
+        },
+        "server": {
          "type": "string"
         }
        },
        "required": [
         "collection",
-        "endpoint",
-        "type"
+        "model"
        ],
        "type": "object"
-      }
-     },
-     "required": [
-      "embeddingModelRef",
-      "source",
-      "vectorStore"
-     ],
-     "type": "object"
-    },
-    "status": {
-     "properties": {
+      },
       "conditions": {
        "items": {
         "properties": {
@@ -4006,6 +11199,108 @@
        "format": "date-time",
        "type": "string"
       },
+      "index": {
+       "properties": {
+        "base": {
+         "type": "string"
+        },
+        "collection": {
+         "type": "string"
+        },
+        "dimensions": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "endpoint": {
+         "type": "string"
+        },
+        "fingerprint": {
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "probeSet": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "probeSet"
+         ],
+         "type": "object"
+        },
+        "identity": {
+         "properties": {
+          "digest": {
+           "type": "string"
+          },
+          "format": {
+           "type": "string"
+          },
+          "quantization": {
+           "type": "string"
+          },
+          "repo": {
+           "type": "string"
+          },
+          "revision": {
+           "type": "string"
+          },
+          "sourceKind": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "model": {
+         "type": "string"
+        },
+        "schema": {
+         "type": "string"
+        },
+        "server": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "collection",
+        "model"
+       ],
+       "type": "object"
+      },
+      "indexFailures": {
+       "properties": {
+        "count": {
+         "format": "int32",
+         "type": "integer"
+        },
+        "generation": {
+         "format": "int64",
+         "type": "integer"
+        },
+        "indexerImage": {
+         "type": "string"
+        },
+        "lastTime": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "reason": {
+         "type": "string"
+        },
+        "retryAfter": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "required": [
+        "count",
+        "generation",
+        "lastTime",
+        "retryAfter"
+       ],
+       "type": "object"
+      },
       "indexingStats": {
        "properties": {
         "chunkCount": {
@@ -4052,11 +11347,379 @@
       "ready": {
        "type": "boolean"
       },
+      "retiredCollections": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
       "topics": {
        "items": {
         "type": "string"
        },
        "type": "array"
+      }
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "Recruitment": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "conversationId": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "crew": {
+       "maxLength": 63,
+       "minLength": 1,
+       "type": "string"
+      },
+      "definition": {
+       "maxLength": 63,
+       "type": "string"
+      },
+      "memory": {
+       "default": "moot",
+       "enum": [
+        "moot",
+        "crew-only"
+       ],
+       "type": "string"
+      },
+      "purpose": {
+       "maxLength": 512,
+       "minLength": 1,
+       "type": "string"
+      },
+      "requestId": {
+       "pattern": "^[a-z0-9][a-z0-9-]{7,62}$",
+       "type": "string"
+      },
+      "requesterHash": {
+       "pattern": "^[0-9a-f]{64}$",
+       "type": "string"
+      },
+      "scope": {
+       "enum": [
+        "agent",
+        "crew"
+       ],
+       "type": "string"
+      },
+      "templates": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 4,
+       "type": "array"
+      },
+      "threadId": {
+       "maxLength": 128,
+       "minLength": 1,
+       "type": "string"
+      }
+     },
+     "required": [
+      "crew",
+      "purpose",
+      "requestId",
+      "requesterHash",
+      "scope",
+      "threadId"
+     ],
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "a Recruitment's spec is the request as it was made and cannot change",
+       "rule": "self == oldSelf"
+      },
+      {
+       "message": "scope agent names one or more templates and no definition",
+       "rule": "self.scope != 'agent' || (has(self.templates) && size(self.templates) > 0 && !has(self.definition))"
+      },
+      {
+       "message": "scope crew names a definition and no templates",
+       "rule": "self.scope != 'crew' || (has(self.definition) && !has(self.templates))"
+      }
+     ]
+    },
+    "status": {
+     "properties": {
+      "agents": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "approval": {
+       "properties": {
+        "mode": {
+         "enum": [
+          "none",
+          "asker",
+          "admin"
+         ],
+         "type": "string"
+        },
+        "moot": {
+         "maxLength": 253,
+         "type": "string"
+        }
+       },
+       "required": [
+        "mode",
+        "moot"
+       ],
+       "type": "object"
+      },
+      "conversationEnded": {
+       "type": "boolean"
+      },
+      "crew": {
+       "type": "string"
+      },
+      "decision": {
+       "properties": {
+        "approverHash": {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        "decidedAt": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "outcome": {
+         "enum": [
+          "approve",
+          "decline"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "approverHash",
+        "outcome"
+       ],
+       "type": "object"
+      },
+      "message": {
+       "type": "string"
+      },
+      "phase": {
+       "enum": [
+        "Pending",
+        "NeedsApproval",
+        "Approved",
+        "Seating",
+        "Forming",
+        "Ready",
+        "Retired",
+        "Promoted",
+        "Refused",
+        "Failed"
+       ],
+       "type": "string"
+      },
+      "reason": {
+       "type": "string"
+      }
+     },
+     "type": "object",
+     "x-kubernetes-validations": [
+      {
+       "message": "a decision is made once and cannot change",
+       "rule": "!has(oldSelf.decision) || (has(self.decision) && self.decision == oldSelf.decision)"
+      }
+     ]
+    }
+   },
+   "required": [
+    "spec"
+   ],
+   "type": "object"
+  },
+  "RerankModel": {
+   "properties": {
+    "apiVersion": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "metadata": {
+     "type": "object"
+    },
+    "spec": {
+     "properties": {
+      "model": {
+       "minLength": 1,
+       "type": "string"
+      },
+      "protocol": {
+       "enum": [
+        "vllm",
+        "tei"
+       ],
+       "type": "string"
+      },
+      "serverRef": {
+       "type": "string"
+      },
+      "source": {
+       "properties": {
+        "huggingFace": {
+         "properties": {
+          "quantization": {
+           "type": "string"
+          },
+          "repo": {
+           "minLength": 1,
+           "type": "string"
+          },
+          "revision": {
+           "pattern": "^[0-9a-fA-F]{7,40}$",
+           "type": "string"
+          }
+         },
+         "required": [
+          "repo",
+          "revision"
+         ],
+         "type": "object"
+        },
+        "ollama": {
+         "properties": {
+          "tag": {
+           "minLength": 1,
+           "type": "string"
+          }
+         },
+         "required": [
+          "tag"
+         ],
+         "type": "object"
+        }
+       },
+       "type": "object",
+       "x-kubernetes-validations": [
+        {
+         "message": "exactly one of ollama or huggingFace must be set",
+         "rule": "(has(self.ollama) ? 1 : 0) + (has(self.huggingFace) ? 1 : 0) == 1"
+        }
+       ]
+      }
+     },
+     "required": [
+      "model"
+     ],
+     "type": "object"
+    },
+    "status": {
+     "properties": {
+      "boundServer": {
+       "type": "string"
+      },
+      "conditions": {
+       "items": {
+        "properties": {
+         "lastTransitionTime": {
+          "format": "date-time",
+          "type": "string"
+         },
+         "message": {
+          "maxLength": 32768,
+          "type": "string"
+         },
+         "observedGeneration": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+         },
+         "reason": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$",
+          "type": "string"
+         },
+         "status": {
+          "enum": [
+           "True",
+           "False",
+           "Unknown"
+          ],
+          "type": "string"
+         },
+         "type": {
+          "maxLength": 316,
+          "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$",
+          "type": "string"
+         }
+        },
+        "required": [
+         "lastTransitionTime",
+         "message",
+         "reason",
+         "status",
+         "type"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "endpoint": {
+       "type": "string"
+      },
+      "identity": {
+       "properties": {
+        "digest": {
+         "type": "string"
+        },
+        "format": {
+         "type": "string"
+        },
+        "quantization": {
+         "type": "string"
+        },
+        "repo": {
+         "type": "string"
+        },
+        "revision": {
+         "type": "string"
+        },
+        "sourceKind": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "message": {
+       "type": "string"
+      },
+      "protocol": {
+       "enum": [
+        "vllm",
+        "tei"
+       ],
+       "type": "string"
+      },
+      "ready": {
+       "type": "boolean"
+      },
+      "state": {
+       "type": "string"
       }
      },
      "type": "object"
@@ -4126,6 +11789,10 @@
           "default": 0,
           "format": "int32",
           "type": "integer"
+         },
+         "threshold": {
+          "pattern": "^(0(\\.[0-9]+)?|1(\\.0+)?)?$",
+          "type": "string"
          },
          "topK": {
           "default": 5,

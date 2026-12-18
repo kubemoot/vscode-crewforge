@@ -1,6 +1,5 @@
 import { dump, load } from 'js-yaml';
 import { abilityOfLabel, CAPABILITY_PREFIX, isSize, LEGACY_LATENCY_LABEL, SIZE_LABEL, sizeOfLatencyClass, type Size } from '../crew/sizes';
-import { DEFAULT_ARCHETYPE } from '../crew/related';
 import { objectOf, specOf, text } from '../crew/values';
 import type { Manifest } from './manifests';
 import { blockEnd, documentsOf, editLines, findKey, indentOf, isContent, isHelmLine, isKind, valueOf, type Span } from './yamlLines';
@@ -22,7 +21,7 @@ export interface PhaseNeeds {
 
 type Rule = Record<string, unknown>;
 
-/** The phases whose models consent-3 schedules: the specialists' mulling, and their quick triage. */
+/** The phases whose models the default CrewArchetype, panel, schedules: the specialists' mulling, and their quick triage. */
 const CONSENT_PHASES = ['mulling', 'triage'];
 
 /** The weight a size preference gets when the rule has none to keep. */
@@ -31,13 +30,12 @@ const SIZE_WEIGHT = 100;
 /** A policy's rules, as objects. */
 export const rulesOf = (policy: Manifest): Rule[] => (Array.isArray(specOf(policy).rules) ? (specOf(policy).rules as unknown[]).map(objectOf) : []);
 
-/** The phases a needs edit offers: those the rules name, then the ones the default archetype schedules models for. */
+/** The phases a needs edit offers: those the rules name, then the ones the default CrewArchetype schedules models for. */
 export function phasesOf(policy: Manifest): string[] {
   const named = rulesOf(policy)
     .map((r) => text(r.phase))
     .filter((p): p is string => p !== undefined);
-  const archetype = text(specOf(policy).archetypeRef) ?? DEFAULT_ARCHETYPE;
-  return [...new Set([...named, ...(archetype === DEFAULT_ARCHETYPE ? CONSENT_PHASES : [])])];
+  return [...new Set([...named, ...CONSENT_PHASES])];
 }
 
 /** The rule for a phase, if the policy has one. */

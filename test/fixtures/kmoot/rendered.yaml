@@ -169,6 +169,8 @@ metadata:
     kubemoot.ai/display-name: "test"
 spec:
   description: "A read-only guide to its own Kubernetes namespace, scaffolded by kubectl kmoot create."
+  archetype:
+    name: panel
   discussion:
     enabled: true
 
@@ -182,7 +184,6 @@ metadata:
     kubemoot.ai/crew: test
 spec:
   crewRef: "test"
-  archetypeRef: consent-3
   # The crew names no model and no model server. These rules state what it needs,
   # and the scheduler matches them against the cluster's model catalog, so the crew
   # installs unchanged on any cluster with a model that can call tools. See the
