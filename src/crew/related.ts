@@ -2,7 +2,7 @@ import { byCodeUnits } from '../text';
 import { SUITE_LABEL } from '../fitness/fitness';
 import { isOwned } from '../source/live';
 import { archetypeOf as resolvedArchetype, mootOfNamespace } from '../prompts/archetype';
-import { namesOf, objectOf, strings, text } from './values';
+import { namesOf, strings, text } from './values';
 import type { Manifest } from '../source/manifests';
 
 /** The label the operator reads to find a crew's Agents and Skills. */
@@ -175,11 +175,8 @@ export function policiesOf(input: RelationInput): Related[] {
   return csps.map((p) => ({ ...found(p, input, 'its crewRef names this crew'), sharedBy: undefined })).sort(byName);
 }
 
-/** The name of the archetype a Crew or Moot runs on: the operator's resolved one (status.archetype), else the one its spec names. */
-export function archetypeNameOf(o: Obj | undefined): string | undefined {
-  if (!o) return undefined;
-  return text(resolvedArchetype(o)) ?? text(objectOf(o.spec?.archetype).name);
-}
+/** The name of the archetype a Crew or Moot runs on, resolved as the Prompt Layers view resolves it (src/prompts/archetype.ts); undefined when none. */
+export const archetypeNameOf = (o: Obj | undefined): string | undefined => text(resolvedArchetype(o));
 
 /** The archetype of a kind, from the cluster's, with why it is listed; a name with no object is kept as missing. */
 function archetypeRelated(input: RelationInput, kind: string, name: string, reason: string): Related {

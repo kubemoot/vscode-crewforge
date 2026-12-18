@@ -11,11 +11,11 @@ When the cluster cannot be read, the field is text and keeps `panel`. The crew n
 
 `kubectl kmoot crew init` has two flags that look alike:
 
-- `--template kubernetes-reader|coordinator` picks the shape of the scaffold. CrewForge leaves it to kmoot's default.
+- `--template kubernetes-reader|coordinator` picks the shape of the scaffold. CrewForge passes `kubernetes-reader`, a coordinator and one specialist.
 - `--archetype NAME` names the CrewArchetype. CrewForge passes the one you chose.
 
-A kmoot that has no `--template` reads `--archetype` as the scaffold shape, so CrewForge passes `--archetype` only to a
-kmoot whose `crew init` help lists `--template`. Install the current kmoot release to choose the archetype.
+CrewForge needs a kmoot whose `crew init` has `--template`. When the help lacks it, Create is refused before kmoot runs,
+with the instruction to update it: `kubectl krew upgrade kmoot`.
 
 ## A new agent
 

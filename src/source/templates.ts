@@ -111,9 +111,6 @@ export function mcpServerYaml(style: SourceStyle, a: Answers): string {
   return [...head(style, 'MCPServer', one(a, 'name')), 'spec:', ...spec, ''].join('\n');
 }
 
-/** A vector store collection name: the source's name with underscores, which every store accepts. */
-export const collectionOf = (name: string): string => name.replaceAll('-', '_');
-
 export function ragSourceYaml(style: SourceStyle, a: Answers): string {
   const name = one(a, 'name');
   return [

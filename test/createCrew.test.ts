@@ -20,7 +20,7 @@ beforeEach(() => {
   ran = [];
   answer = { code: 0, stdout: 'Scaffolded', stderr: '' };
   version = { code: 0, stdout: '0.19.0\n', stderr: '' };
-  help = { code: 0, stdout: 'Flags:\n      --display-name string   The name people read\n', stderr: '' };
+  help = { code: 0, stdout: 'kubectl kmoot crew init\nFlags:\n      --display-name string   The name people read\n      --template string\n', stderr: '' };
 });
 
 describe('kubectl kmoot version check', () => {
@@ -97,6 +97,8 @@ describe('kubectl kmoot version check', () => {
     help = { code: 1, stdout: '', stderr: 'unknown command' };
     expect(await kmootProblem(exec, here)).toContain('takes --display-name');
     help = { code: 0, stdout: '  --display-name string\n', stderr: '' };
+    expect(await kmootProblem(exec, here)).toContain('takes --template');
+    help = { code: 0, stdout: 'crew init\n  --display-name string\n  --template string\n', stderr: '' };
     expect(await kmootProblem(exec, here)).toBeUndefined();
   });
 
@@ -136,42 +138,51 @@ describe('createArgs', () => {
     expect(createArgs(request, 'lab')).toEqual(['create', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '1', '-o', '/w', '--context', 'lab']);
     expect(createArgs(request, undefined, { dirFlag: true })).toEqual(['create', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '1', '--dir', '/w']);
     const init = createArgs(request, undefined, { crewInit: true });
-    expect(init).toEqual(['crew', 'init', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--dir', '/w']);
-    expect(init).not.toContain('--members');
+    expect(init).toEqual(['crew', 'init', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--members', '1', '--dir', '/w', '--template', 'kubernetes-reader', '--archetype', 'panel']);
     expect(init.filter((a) => /model|server/.test(a))).toEqual([]);
   });
 });
 
 describe('the CrewArchetype of a new crew', () => {
-  const request = { name: 'demo', displayName: 'Demo', parent: '/w', members: 1, archetype: 'panel' };
+  const request = { name: 'demo', displayName: 'Demo', parent: '/w', members: 1, archetype: 'ring', template: 'coordinator' };
+  const NEW_HELP = 'kubectl kmoot crew init\n --display-name\n --template string\n --archetype string\n';
 
-  it('is passed as --archetype only to a kmoot that has --template, where --archetype no longer names the scaffold shape', () => {
-    expect(createArgs(request, undefined, { crewInit: true, template: true })).toEqual(['crew', 'init', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--dir', '/w', '--archetype', 'panel']);
-    expect(createArgs(request, 'lab', { crewInit: true, template: true }).slice(-2)).toEqual(['--context', 'lab']);
-    expect(createArgs(request, undefined, { crewInit: true })).not.toContain('--archetype');
-    expect(createArgs({ ...request, archetype: undefined }, undefined, { crewInit: true, template: true })).not.toContain('--archetype');
-    expect(createArgs(request)).not.toContain('--archetype');
-    expect(createArgs(request, undefined, { crewInit: true, template: true })).not.toContain('--template');
+  it('is always passed with the scaffold shape: --template picks the shape, --archetype names the CrewArchetype', () => {
+    const args = createArgs(request, 'lab', { crewInit: true });
+    expect(args.slice(-6)).toEqual(['--template', 'coordinator', '--archetype', 'ring', '--context', 'lab']);
+    expect(createArgs({ ...request, archetype: undefined, template: undefined }, undefined, { crewInit: true }).slice(-4)).toEqual(['--template', 'kubernetes-reader', '--archetype', 'panel']);
   });
 
-  it('is offered when crew init answers its help with --template, and not otherwise', async () => {
-    help = { code: 0, stdout: 'kubectl kmoot crew init\n --display-name\n --template string\n --archetype string\n', stderr: '' };
+  it('is passed to kmoot when crew init answers its help with --template', async () => {
+    help = { code: 0, stdout: NEW_HELP, stderr: '' };
     await scaffoldCrew(exec, request);
-    expect(ran[0].args).toEqual(expect.arrayContaining(['--archetype', 'panel']));
+    expect(ran[0].args).toEqual(expect.arrayContaining(['--archetype', 'ring', '--template', 'coordinator']));
+  });
+
+  it('refuses a kmoot without --template before it runs, and says to update it', async () => {
     help = { code: 0, stdout: 'kubectl kmoot crew init\n --display-name\n --archetype string\n', stderr: '' };
-    await scaffoldCrew(exec, request);
-    expect(ran[1].args).not.toContain('--archetype');
+    const problem = await kmootProblem(exec, async () => undefined);
+    expect(problem).toContain('takes --template');
+    expect(problem).toContain('kubectl krew upgrade kmoot');
+    help = { code: 0, stdout: NEW_HELP, stderr: '' };
+    expect(await kmootProblem(exec, async () => undefined)).toBeUndefined();
   });
 
-  it('is named in the message when kmoot refuses it', async () => {
-    help = { code: 0, stdout: 'crew init --template\n', stderr: '' };
-    answer = { code: 1, stdout: '', stderr: 'Error: CrewArchetype "ring" not found' };
-    await expect(scaffoldCrew(exec, { ...request, archetype: 'ring' })).rejects.toThrow(/did not accept the CrewArchetype ring.*archetype list.*panel/);
+  it('is named in the message when kmoot refuses it, and the member-count message stays reachable', async () => {
+    help = { code: 0, stdout: NEW_HELP, stderr: '' };
+    const failed = async (stderr: string): Promise<ScaffoldError> => {
+      answer = { code: 1, stdout: '', stderr };
+      return scaffoldCrew(exec, { ...request, archetype: 'panel' }).then(() => new ScaffoldError('none', ''), (e: unknown) => e as ScaffoldError);
+    };
+    expect((await failed('Error: the archetype "Bad" names a CrewArchetype, so it must be a DNS-1123 name')).message).toMatch(/did not accept the CrewArchetype panel.*archetype list.*panel/);
+    expect((await failed('Error: --archetype names the CrewArchetype the crew runs on; "kubernetes-reader" is a scaffold template')).message).toMatch(/did not accept the CrewArchetype/);
+    expect((await failed('Error: --members sizes the kubernetes-reader starter; add --template=kubernetes-reader')).message).toMatch(/disagree about how many agents/);
   });
 });
 
 describe('kubectl kmoot crew init', () => {
   it('is used when kmoot answers its help, and `kubectl kmoot create` otherwise', async () => {
+    help = { code: 0, stdout: 'Flags:\n --members int\n', stderr: '' };
     expect(await supportsCrewInit(exec)).toBe(false);
     help = { code: 0, stdout: 'Usage:\n  kubectl kmoot crew init NAME [flags]\n      --display-name string\n', stderr: '' };
     expect(await supportsCrewInit(exec)).toBe(true);
@@ -182,7 +193,7 @@ describe('kubectl kmoot crew init', () => {
 
   it('puts crew init in front of the same flags, and scaffolds with it when supported', async () => {
     const request = { name: 'demo', displayName: 'Demo', parent: '/w', members: 1 };
-    help = { code: 0, stdout: 'kubectl kmoot crew init --display-name\n', stderr: '' };
+    help = { code: 0, stdout: 'kubectl kmoot crew init --display-name --template\n', stderr: '' };
     await scaffoldCrew(exec, request);
     expect(ran[0].args.slice(0, 3)).toEqual(['crew', 'init', 'demo']);
     expect(await kmootProblem(exec, async () => undefined)).toBeUndefined();

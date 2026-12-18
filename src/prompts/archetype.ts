@@ -21,8 +21,8 @@ const ROLE_CONDITION = 'ArchetypeRole';
 
 const statusOf = (m: Manifest | undefined): Record<string, unknown> => objectOf(m?.status);
 
-/** The archetype the operator reports in a resource's status, or an empty name. */
-export const archetypeOf = (m: Manifest | undefined): string => text(statusOf(m).archetype) ?? '';
+/** The archetype of a Crew or Moot: the one the operator reports in its status, else the one its spec names, or an empty name. */
+export const archetypeOf = (m: Manifest | undefined): string => text(statusOf(m).archetype) ?? text(objectOf(objectOf(m?.spec).archetype).name) ?? '';
 
 /** The condition of a resource's status with a type, when it has one. */
 function conditionOf(m: Manifest | undefined, type: string): { status?: string; message?: string } | undefined {

@@ -13,7 +13,12 @@ export interface CreateCrewRequest {
   members: number;
   /** The CrewArchetype the crew runs on, written as `Crew.spec.archetype`; kmoot's default (panel) when absent. */
   archetype?: string;
+  /** The scaffold shape kmoot's `--template` picks; the Kubernetes-reading starter when absent. */
+  template?: string;
 }
+
+/** The scaffold shape a new crew starts from: a coordinator and the members of the Kubernetes-reading starter. */
+export const DEFAULT_TEMPLATE = 'kubernetes-reader';
 
 /** The CrewArchetype a new crew runs on unless the person picks another: the one the operator installs. */
 export const DEFAULT_CREW_ARCHETYPE = 'panel';
@@ -27,11 +32,11 @@ export const DEFAULT_CREW_ARCHETYPE = 'panel';
 export function createArgs(request: CreateCrewRequest, context?: string, how: ScaffoldWay = {}): string[] {
   const head = how.crewInit ? ['crew', 'init'] : ['create'];
   // `crew init` writes one coordinator and takes no member count; the older `create` is asked for one specialist, as the starter crew has.
-  const size = how.crewInit ? [] : ['--members', String(request.members)];
+  const size = ['--members', String(request.members)];
   const folder = how.crewInit || how.dirFlag ? '--dir' : '-o';
   const args = [...head, request.name, '--display-name', request.displayName, '--chart', '--no-input', ...size, folder, request.parent];
-  // kmoot with `--template` (the scaffold shape) reads `--archetype` as the CrewArchetype; an older kmoot reads it as the shape, so it is left unset.
-  if (how.template && request.archetype) args.push('--archetype', request.archetype);
+  // `--template` is the scaffold shape and `--archetype` the CrewArchetype; a kmoot without `--template` is refused before it runs (kmootProblem).
+  if (how.crewInit) args.push('--template', request.template ?? DEFAULT_TEMPLATE, '--archetype', request.archetype ?? DEFAULT_CREW_ARCHETYPE);
   if (context) args.push('--context', context);
   return args;
 }
@@ -40,14 +45,12 @@ export function createArgs(request: CreateCrewRequest, context?: string, how: Sc
 export interface ScaffoldWay {
   crewInit?: boolean;
   dirFlag?: boolean;
-  /** `crew init` takes `--template` for the scaffold shape, so its `--archetype` names the CrewArchetype. */
-  template?: boolean;
 }
 
 /** The ways of scaffolding the installed kmoot offers, found by asking its help. */
 export async function scaffoldWay(exec: Exec): Promise<ScaffoldWay> {
   const init = await crewInitHelp(exec);
-  if (init !== undefined) return { crewInit: true, dirFlag: true, template: init.includes('--template') };
+  if (init !== undefined) return { crewInit: true, dirFlag: true, };
   const help = await exec('kubectl-kmoot', ['create', '--help']).catch(() => undefined);
   return { dirFlag: help?.code === 0 && help.stdout.includes('--dir') };
 }
@@ -66,7 +69,7 @@ export class ScaffoldError extends Error {
 /** What kmoot's refusal means, in plain words. */
 export function explainScaffoldFailure(stderr: string, request: CreateCrewRequest): string {
   if (/already exists/i.test(stderr)) return `A folder named ${request.name} already exists in ${request.parent}. Pick another name or another folder.`;
-  if (request.archetype && /archetype/i.test(stderr)) return `kmoot did not accept the CrewArchetype ${request.archetype}. Choose one the cluster has (kubectl kmoot archetype list), or leave it as ${DEFAULT_CREW_ARCHETYPE}.`;
+  if (/names a CrewArchetype|--archetype names the CrewArchetype/i.test(stderr)) return `kmoot did not accept the CrewArchetype ${request.archetype ?? DEFAULT_CREW_ARCHETYPE}. Choose one the cluster has (kubectl kmoot archetype list), or leave it as ${DEFAULT_CREW_ARCHETYPE}.`;
   if (/--members|archetype/i.test(stderr)) return 'This kmoot and CrewForge disagree about how many agents a new crew starts with. Install the current kmoot release and try again.';
   if (/unknown (flag|command)/i.test(stderr)) return 'This kmoot does not understand the way CrewForge asked it to create the crew. Install the current kmoot release and try again.';
   return `kmoot could not create the crew ${request.name}.`;
@@ -160,7 +163,13 @@ export async function kmootProblem(exec: Exec, where: Where = whereOnPath): Prom
   if (result.code !== 0) return `Creating a crew needs kmoot ${KMOOT_MIN_VERSION} or later; \`kubectl kmoot version\` failed${place}: ${result.stderr.trim() || found}. Install a current release from the kmoot releases page.`;
   const version = parseVersion(found);
   if (version && !atLeast(version, MINIMUM)) return `Creating a crew needs kmoot ${KMOOT_MIN_VERSION} or later (for the starter crew); found kmoot ${found}${place}. Install a current release from the kmoot releases page.`;
-  return lacksDisplayNames(exec, found, place);
+  return (await lacksDisplayNames(exec, found, place)) ?? (await lacksTemplate(exec, found, place));
+}
+
+/** Why this kmoot cannot scaffold with a CrewArchetype, or undefined when its `crew init` takes `--template`, which frees `--archetype` to name it. */
+async function lacksTemplate(exec: Exec, found: string, place: string): Promise<string | undefined> {
+  if ((await crewInitHelp(exec))?.includes('--template')) return undefined;
+  return `Creating a crew needs a kmoot whose crew init takes --template, so --archetype can name the crew's CrewArchetype; found kmoot ${found}${place}. Update kmoot: kubectl krew upgrade kmoot.`;
 }
 
 /** Whether this kmoot scaffolds with `kubectl kmoot crew init` (0.23 or later), which it reports by answering that command's help; older ones have only `kubectl kmoot create`. */

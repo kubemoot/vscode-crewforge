@@ -180,5 +180,65 @@ export async function renameCrewFiles(root: string, from: string, to: string, ex
     await fs.writeFile(file, after, 'utf8');
     changed.push(file);
   }
+  await renamePromptFiles(root, from, to, changed);
   return changed;
+}
+
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/;
+
+/** The text of a prompt file with its frontmatter renamed as YAML; the body is prose or ADL and stays as written. */
+export function renameFrontmatter(text: string, from: string, to: string): string {
+  const head = FRONTMATTER.exec(text)?.[0];
+  return head === undefined ? text : renameCrewText(head, from, to) + text.slice(head.length);
+}
+
+/** A name built on the crew's: the crew's own, or `<crew>-...`; the name it becomes, or undefined for another crew's. */
+export function renamedName(name: string, from: string, to: string): string | undefined {
+  if (name === from) return to;
+  return name.startsWith(`${from}-`) ? `${to}${name.slice(from.length)}` : undefined;
+}
+
+/** prompts/order.yaml names each module as a key, which is not a key the YAML rename knows as a name. */
+export function renameOrderText(text: string, from: string, to: string): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const colon = line.indexOf(':');
+      const renamed = colon > 0 && !line.startsWith('#') && !line.startsWith(' ') ? renamedName(line.slice(0, colon), from, to) : undefined;
+      return renamed === undefined ? line : renamed + line.slice(colon);
+    })
+    .join('\n');
+}
+
+/** Rewrites a file with `rewrite` and records it when it changed. */
+async function rewriteFile(file: string, rewrite: (text: string) => string, changed: string[]): Promise<void> {
+  const before = await fs.readFile(file, 'utf8');
+  const after = rewrite(before);
+  if (after === before) return;
+  await fs.writeFile(file, after, 'utf8');
+  changed.push(file);
+}
+
+const markdownFile = (dir: string, name: string): string[] => (name.endsWith('.md') ? [path.join(dir, name)] : []);
+
+/** The Markdown files of a crew's prompts folder, at any depth. */
+async function promptMarkdown(dir: string): Promise<string[]> {
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  const nested = await Promise.all(entries.map(async (e) => (e.isDirectory() ? promptMarkdown(path.join(dir, e.name)) : markdownFile(dir, e.name))));
+  return nested.flat().sort(byCodeUnits);
+}
+
+/**
+ * Renames the prompts of a chart that keeps them as files: the names in each file's frontmatter, the modules in
+ * prompts/order.yaml, and each agent's folder under prompts/agents (`<crew>-workloads` becomes `<new>-workloads`).
+ */
+async function renamePromptFiles(root: string, from: string, to: string, changed: string[]): Promise<void> {
+  const prompts = path.join(root, 'prompts');
+  for (const file of await promptMarkdown(prompts)) await rewriteFile(file, (t) => renameFrontmatter(t, from, to), changed);
+  await rewriteFile(path.join(prompts, 'order.yaml'), (t) => renameOrderText(t, from, to), changed).catch(() => undefined);
+  const agents = path.join(prompts, 'agents');
+  for (const e of await fs.readdir(agents, { withFileTypes: true }).catch(() => [])) {
+    const renamed = e.isDirectory() ? renamedName(e.name, from, to) : undefined;
+    if (renamed) await fs.rename(path.join(agents, e.name), path.join(agents, renamed));
+  }
 }

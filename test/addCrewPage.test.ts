@@ -23,7 +23,7 @@ function make(extra: Partial<AddCrewDeps> = {}): AddCrewPage {
   const exec: Exec = async (_c, args) => {
     ran.push(args);
     if (args[0] === 'version') return { code: 0, stdout: '0.23.0\n', stderr: '' };
-    if (args.at(-1) === '--help') return { code: 0, stdout: 'kubectl kmoot crew init\n --display-name\n', stderr: '' };
+    if (args.at(-1) === '--help') return { code: 0, stdout: 'kubectl kmoot crew init\n --display-name\n --template string\n', stderr: '' };
     return kmoot;
   };
   return new AddCrewPage({
@@ -188,6 +188,23 @@ describe('Create a new crew', () => {
     expect(ran.at(-1)).toEqual(expect.arrayContaining(['--archetype', 'ring']));
   });
 
+  it('reads the archetypes once however often it renders', async () => {
+    let reads = 0;
+    const page = make({ archetypes: async () => (reads++, ['panel']) });
+    await page.render();
+    await page.render();
+    expect(reads).toBe(1);
+  });
+
+  it('refuses a kmoot without --template before running it, and says to update it', async () => {
+    const page = make({ exec: async (_c, args) => (args[0] === 'version' ? { code: 0, stdout: '0.23.0\n', stderr: '' } : args.at(-1) === '--help' ? { code: 0, stdout: 'crew init\n --display-name\n', stderr: '' } : (ran.push(args), kmoot)) });
+    type(page, 'name', 'demo');
+    await page.actions.create();
+    expect(ran.filter((a) => a[0] === 'crew' && a.at(-1) !== '--help')).toEqual([]);
+    expect(page.state.error).toContain('kubectl krew upgrade kmoot');
+    expect(page.state.kmootError).toBe(true);
+  });
+
   it('asks for the CrewArchetype as text when the cluster cannot list them, and refuses a name that is not a Kubernetes name', async () => {
     const page = make({ archetypes: async () => Promise.reject(new Error('no cluster')) });
     const html = await page.render();
@@ -196,7 +213,7 @@ describe('Create a new crew', () => {
     expect(html).not.toContain('<select id="f-archetype"');
     type(page, 'name', 'demo');
     type(page, 'archetype', 'Not A Name');
-    expect(page.createBlocked).toMatch(/^CrewArchetype: use lowercase/);
+    expect(page.createBlocked).toMatch(/^CrewArchetype: .*use lowercase/);
     expect(await page.render()).toContain('aria-invalid="true"');
     await page.actions.create();
     expect(ran).toEqual([]);

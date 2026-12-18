@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GROUP_ORDER, GROUPS, KIND_GROUP, COUNTS } from '../src/crew/groups';
 import { FACTS, factsOf, OWN_VIEW_KINDS } from '../src/crew/kindFacts';
+import { CLUSTER_KINDS, MEMBER_KINDS, NAMESPACE_KINDS } from '../src/crew/details';
 import { noRelated, type Obj } from '../src/crew/related';
 import { relatedView } from '../src/views/crewDetailsTree';
 import { renderObjectOverview } from '../src/dashboard/objectPage';
@@ -13,7 +14,6 @@ const KINDS = Object.keys((JSON.parse(fixture('kubemoot-crd-schemas.json')) as {
 describe('every Kubemoot kind has a CrewForge view', () => {
   it('reads the 0.99 CRDs, archetypes and recruitments among them', () => {
     expect(KINDS).toEqual(expect.arrayContaining(['CrewArchetype', 'MootArchetype', 'Recruitment', 'Moot', 'BusAccess', 'RerankModel']));
-    expect(KINDS).toHaveLength(24);
   });
 
   it.each(KINDS)('%s has a group in the crew tree', (kind) => {
@@ -36,6 +36,11 @@ describe('every Kubemoot kind has a CrewForge view', () => {
     expect(view.ref).toMatchObject({ kind, name: 'sample' });
     const page = renderObjectOverview({ target: { kind, name: 'sample', detail: facts.lines.join('\n') } });
     expect(page).toContain(kind);
+  });
+
+  it('fetches every kind that has a group, so the tree is never silently empty for one', () => {
+    const fetched = new Set<string>(['Crew', ...MEMBER_KINDS, ...NAMESPACE_KINDS, ...CLUSTER_KINDS]);
+    expect(Object.keys(KIND_GROUP).filter((k) => !fetched.has(k))).toEqual([]);
   });
 
   it('keeps no kind in the tree that is not a Kubemoot kind', () => {

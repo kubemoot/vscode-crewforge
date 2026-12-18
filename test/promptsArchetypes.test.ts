@@ -32,6 +32,9 @@ describe('the archetypes the operator reports (status.archetype)', () => {
   it('reads the names from the status of the Moot and the Crew, and an empty name when there is none', () => {
     expect(archetypeOf(crewNamed('debate'))).toBe('debate');
     expect(archetypeOf(crewNamed(''))).toBe('');
+    // Until the status carries it, the name the Crew declares in spec.archetype stands, and the status wins when both are set.
+    expect(archetypeOf(obj('Crew', 'c', { archetype: { name: 'ring' } }))).toBe('ring');
+    expect(archetypeOf(obj('Crew', 'c', { archetype: { name: 'ring' } }, { status: { archetype: 'debate' } }))).toBe('debate');
     expect(archetypeOf(obj('Crew', 'c'))).toBe('');
     expect(archetypeOf(undefined)).toBe('');
     const a = resolveArchetypes({ moot: mootNamed('swarm'), crew: crewNamed('debate'), crewArchetypes: [crewArchetype('debate', ['judge'])] });

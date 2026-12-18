@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { load } from 'js-yaml';
 import { crewOf, parseManifests, type Manifest } from '../src/source/manifests';
 import { FormPage, type FormAnswers, type FormSpec } from '../src/create/formPage';
 import { crewYamlFiles, renameCrewFiles, renameCrewText } from '../src/source/rename';
@@ -27,7 +28,7 @@ function copyScaffold(): string {
 }
 
 function objectsIn(root: string): Manifest[] {
-  const files = ['agents', 'crew', 'promptmodules', 'tools'].map((n) => path.join(root, 'templates', `${n}.yaml`));
+  const files = ['agents', 'crew', 'tools'].map((n) => path.join(root, 'templates', `${n}.yaml`));
   // A Helm control line ({{- if }}, {{- end }}) is not YAML; the objects read the same without them.
   const withoutHelm = (text: string) => text.replaceAll(/^\{\{-.*\}\}\n/gm, '');
   return [...files, path.join(root, 'fitness', 'fitness.yaml')].flatMap((f) => parseManifests(withoutHelm(fs.readFileSync(f, 'utf8'))));
@@ -137,13 +138,32 @@ describe('renameCrewFiles', () => {
     fs.mkdirSync(path.join(root, 'node_modules'));
     fs.writeFileSync(path.join(root, 'node_modules', 'x.yaml'), 'name: test\n');
     const changed = await renameCrewFiles(root, 'test', 'lab');
-    expect(changed.map((f) => path.relative(root, f)).sort()).toEqual(['Chart.yaml', 'fitness/fitness.yaml', 'templates/agents.yaml', 'templates/crew.yaml', 'templates/fitness-scenarios.yaml', 'templates/promptmodules.yaml', 'templates/rbac.yaml', 'templates/tools.yaml']);
+    expect(changed.map((f) => path.relative(root, f)).sort()).toEqual([
+      'Chart.yaml',
+      'fitness/fitness.yaml',
+      'prompts/agents/test-coordinator/AGENT.md',
+      'prompts/agents/test-events/AGENT.md',
+      'prompts/agents/test-workloads/AGENT.md',
+      'prompts/crew/CREW.md',
+      'prompts/order.yaml',
+      'templates/agents.yaml',
+      'templates/crew.yaml',
+      'templates/fitness-scenarios.yaml',
+      'templates/rbac.yaml',
+      'templates/tools.yaml',
+    ]);
     const objects = objectsIn(root);
     expect(crewOf(objects)?.metadata.name).toBe('lab');
     const agents = objects.filter((o) => o.kind === 'Agent');
     expect(agents.map((a) => a.metadata.name)).toEqual(['lab-coordinator', 'lab-workloads', 'lab-events']);
-    const modules = new Set(objects.filter((o) => o.kind === 'PromptModule').map((m) => m.metadata.name));
-    for (const agent of agents) for (const ref of (agent.spec as { promptRefs: string[] }).promptRefs) expect(modules.has(ref)).toBe(true);
+    // The chart renders a PromptModule for each prompt file, named for its agent's folder (the crew's for CREW.md) and ordered by order.yaml.
+    const order = Object.keys(load(fs.readFileSync(path.join(root, 'prompts', 'order.yaml'), 'utf8')) as Record<string, number>);
+    const folders = fs.readdirSync(path.join(root, 'prompts', 'agents')).sort();
+    expect(folders).toEqual(['lab-coordinator', 'lab-events', 'lab-workloads']);
+    expect(order.sort()).toEqual(['lab', 'lab-coordinator', 'lab-events', 'lab-workloads']);
+    for (const agent of agents) for (const ref of (agent.spec as { promptRefs: string[] }).promptRefs) expect(order).toContain(ref);
+    expect(fs.readFileSync(path.join(root, 'prompts', 'agents', 'lab-events', 'AGENT.md'), 'utf8')).toMatch(/^---\nname: lab-events\n/);
+    expect(fs.readFileSync(path.join(root, 'prompts', 'crew', 'CREW.md'), 'utf8')).toMatch(/^---\nname: lab\n/);
     expect(objects.every((o) => !o.metadata.labels || o.metadata.labels['kubemoot.ai/crew'] === 'lab')).toBe(true);
     expect(objects.filter((o) => 'spec' in o && (o.spec as { crewRef?: string }).crewRef).every((o) => (o.spec as { crewRef: string }).crewRef === 'lab')).toBe(true);
     const chart = fs.readFileSync(path.join(root, 'Chart.yaml'), 'utf8');
@@ -175,7 +195,7 @@ describe('renameCrewFiles', () => {
 
   it('reports the files renamed before a failure', async () => {
     const root = copyScaffold();
-    const locked = path.join(root, 'templates', 'promptmodules.yaml');
+    const locked = path.join(root, 'templates', 'rbac.yaml');
     fs.chmodSync(locked, 0o444);
     const changed: string[] = [];
     await expect(renameCrewFiles(root, 'test', 'lab', [path.join(work, 'missing')], changed)).rejects.toThrow();
@@ -372,7 +392,7 @@ describe('SourceActions.rename', () => {
     expect(fs.existsSync(moved)).toBe(true);
     expect(crewOf(objectsIn(moved))?.metadata.name).toBe('lab');
     expect(sources.reload).toHaveBeenCalledTimes(1);
-    expect(recorded.info).toEqual([`Renamed crew test to lab in 8 files and its folder to ${moved}. Redeploy to deploy it as lab.`]);
+    expect(recorded.info).toEqual([`Renamed crew test to lab in 12 files and its folder to ${moved}. Redeploy to deploy it as lab.`]);
   });
 
   it('keeps the folder when its name is not the crew name or the new name is taken', async () => {
@@ -382,7 +402,7 @@ describe('SourceActions.rename', () => {
     recorded.inputs.push(' lab ');
     await renameKubernetesName(actions, entryAt(root));
     expect(fs.existsSync(root)).toBe(true);
-    expect(recorded.info[0]).toBe('Renamed crew test to lab in 8 files. Redeploy to deploy it as lab.');
+    expect(recorded.info[0]).toBe('Renamed crew test to lab in 12 files. Redeploy to deploy it as lab.');
   });
 
   it('renames a bundle and the fitness folder beside it', async () => {
@@ -424,7 +444,7 @@ describe('SourceActions.rename', () => {
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
     expect(fs.existsSync(root)).toBe(true);
-    expect(recorded.info[0]).toBe('Renamed crew test to lab in 8 files. Redeploy to deploy it as lab.');
+    expect(recorded.info[0]).toBe('Renamed crew test to lab in 12 files. Redeploy to deploy it as lab.');
   });
 
   it('says what it renamed when the folder cannot move, and reloads anyway', async () => {
@@ -433,7 +453,7 @@ describe('SourceActions.rename', () => {
     recorded.applyEditResult = false;
     recorded.inputs.push('lab');
     await renameKubernetesName(actions, entryAt(root));
-    expect(recorded.errors[0]).toBe(`CrewForge: renaming test stopped after changing 8 files: could not move ${root} to ${path.join(work, 'lab')}. git checkout restores them.`);
+    expect(recorded.errors[0]).toBe(`CrewForge: renaming test stopped after changing 12 files: could not move ${root} to ${path.join(work, 'lab')}. git checkout restores them.`);
     expect(sources.reload).toHaveBeenCalledTimes(1);
   });
 
@@ -504,7 +524,7 @@ describe('SourceActions.rename, the display name', () => {
     recorded.inputs.push('  Help Desk Guide ');
     await renameDisplayName(actions, renderedEntry(root));
     const crew = crewOf(parseManifests(fs.readFileSync(path.join(root, 'templates', 'crew.yaml'), 'utf8')))!;
-    expect(crew.metadata.annotations).toEqual({ 'kubemoot.ai/manage-namespace': 'true', 'kubemoot.ai/display-name': 'Help Desk Guide' });
+    expect(crew.metadata.annotations).toEqual({ 'kubemoot.ai/display-name': 'Help Desk Guide' });
     expect(fs.readFileSync(path.join(root, 'Chart.yaml'), 'utf8')).toContain('  kubemoot.ai/display-name: "Help Desk Guide"\n');
     expect(annotated).toEqual(['crew-test/test {"kubemoot.ai/display-name":"Help Desk Guide"}']);
     expect(recorded.said).toEqual([
@@ -562,7 +582,7 @@ describe('SourceActions.rename, the display name', () => {
     const crew = crewOf(objectsIn(moved))!;
     expect(crew.metadata.name).toBe('lab');
     expect(crew.metadata.annotations?.['kubemoot.ai/display-name']).toBe('lab');
-    expect(recorded.info[0]).toBe(`Renamed crew test to lab in 8 files and its folder to ${moved}. Redeploy to deploy it as lab.`);
+    expect(recorded.info[0]).toBe(`Renamed crew test to lab in 12 files and its folder to ${moved}. Redeploy to deploy it as lab.`);
     const kept = copyScaffold();
     const keptCrew = path.join(kept, 'templates', 'crew.yaml');
     fs.writeFileSync(keptCrew, fs.readFileSync(keptCrew, 'utf8').replace('display-name: "test"', 'display-name: "Test Crew"'));

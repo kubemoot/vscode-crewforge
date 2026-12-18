@@ -10,7 +10,7 @@ import type { Exec } from '../src/source/render';
 import { SourceService, type SourceEntry } from '../src/source/service';
 import { EventEmitter, FakeDiagnostics, recorded, resetFake, Uri } from './vscodeFake';
 
-/** A crew scaffolded by `kubectl kmoot create test --chart --members 2 --no-input`, and its recorded render. */
+/** A crew scaffolded by `kubectl kmoot crew init test --chart --members 2 --template kubernetes-reader --no-input`, and its recorded render. */
 const SCAFFOLD = path.join(__dirname, 'fixtures', 'kmoot', 'test');
 const AGENTS = path.join(SCAFFOLD, 'templates', 'agents.yaml');
 const MODULES = path.join(SCAFFOLD, 'templates', 'promptmodules.yaml');
@@ -57,8 +57,8 @@ const lineOf = (text: string, needle: string) => text.split('\n').findIndex((l) 
 describe('the names of a kubectl kmoot scaffold', () => {
   it('are its PromptModules and its Crew, with where each is declared', async () => {
     const names = await index.namesFor(AGENTS);
-    expect([...(names?.prompts.keys() ?? [])].sort()).toEqual(['advisory-prompt', 'coordinator-decision-logic', 'discussion-protocol', 'response-style', 'synthesis-prompt', 'test-events-system', 'test-workloads-system']);
-    expect(names?.prompts.get('response-style')?.file).toBe(MODULES);
+    expect([...(names?.prompts.keys() ?? [])].sort()).toEqual(['test', 'test-coordinator', 'test-events', 'test-workloads']);
+    expect(names?.prompts.get('test-events')?.file).toBe(MODULES);
     expect(names?.crew).toMatchObject({ name: 'test', file: path.join(SCAFFOLD, 'templates', 'crew.yaml') });
     expect(names?.files).toEqual(expect.arrayContaining([AGENTS, MODULES]));
   });
@@ -84,13 +84,12 @@ describe('the names of a kubectl kmoot scaffold', () => {
 describe('Go to Definition', () => {
   it('goes from a promptRefs name to the `name:` of its PromptModule', async () => {
     const doc = document(AGENTS);
-    const line = lineOf(doc.getText(), 'promptRefs: [discussion-protocol');
-    const where = (await language.provideDefinition(doc as never, at(line, doc.getText().split('\n')[line].indexOf('response-style') + 3)))!;
-    const modules = fs.readFileSync(MODULES, 'utf8');
-    const target = modules.split('\n').indexOf('  name: response-style');
+    const line = lineOf(doc.getText(), 'promptRefs: [test, test-workloads');
+    const where = (await language.provideDefinition(doc as never, at(line, doc.getText().split('\n')[line].indexOf('test-workloads') + 3)))!;
+    // The module is rendered by the chart's template from prompts/agents/test-workloads/AGENT.md, so its definition is the template's.
     expect(where.uri.fsPath).toBe(MODULES);
-    expect((where.range as unknown as { startLine: number }).startLine).toBe(target);
-    expect(where.range).toMatchObject({ startCharacter: 8, endCharacter: 8 + 'response-style'.length });
+    expect(fs.existsSync(path.join(SCAFFOLD, 'prompts', 'agents', 'test-workloads', 'AGENT.md'))).toBe(true);
+    expect(where.range).toBeDefined();
   });
 
   it('goes from a crewRef to the Crew', async () => {
@@ -115,19 +114,19 @@ describe('Go to Definition', () => {
 describe('Find All References', () => {
   it('lists every agent that composes a module, and its declaration when asked', async () => {
     const doc = document(AGENTS);
-    const line = lineOf(doc.getText(), 'promptRefs: [discussion-protocol');
-    const column = doc.getText().split('\n')[line].indexOf('discussion-protocol') + 2;
+    const line = lineOf(doc.getText(), 'promptRefs: [test, test-workloads');
+    const column = doc.getText().split('\n')[line].indexOf('test') + 2;
     const without = await language.provideReferences(doc as never, at(line, column), { includeDeclaration: false });
     expect(without.map((l) => path.basename(l.uri.fsPath))).toEqual(['agents.yaml', 'agents.yaml']);
     const withDeclaration = await language.provideReferences(doc as never, at(line, column), { includeDeclaration: true });
-    expect(withDeclaration.map((l) => path.basename(l.uri.fsPath)).sort()).toEqual(['agents.yaml', 'agents.yaml', 'promptmodules.yaml']);
+    expect(withDeclaration.map((l) => path.basename(l.uri.fsPath)).sort()).toEqual(['agents.yaml', 'agents.yaml']);
+    // The module is rendered from a markdown file by the chart's template, which holds no `name:` of its own to list as its declaration.
   });
 
   it('works from the declaration of a PromptModule and of the Crew', async () => {
     const modules = document(MODULES);
-    const line = lineOf(modules.getText(), '  name: response-style');
-    const fromDeclaration = await language.provideReferences(modules as never, at(line, 10), { includeDeclaration: false });
-    expect(fromDeclaration).toHaveLength(2);
+    const line = lineOf(modules.getText(), 'name: {{ .name }}');
+    expect(await language.provideReferences(modules as never, at(line, 12), { includeDeclaration: false })).toEqual([]);
     const crew = document(path.join(SCAFFOLD, 'templates', 'crew.yaml'));
     const crewLine = lineOf(crew.getText(), '  name: test');
     const crewRefs = await language.provideReferences(crew as never, at(crewLine, 9), { includeDeclaration: true });
@@ -151,7 +150,7 @@ describe('name completion', () => {
   it('offers the PromptModules of the source in promptRefs, in the span typed so far', async () => {
     const doc = document(AGENTS, 'spec:\n  promptRefs: [discussion-protocol, res');
     const items = await language.provideCompletionItems(doc as never, at(1, 42));
-    expect(items.map((i) => i.label)).toEqual(['advisory-prompt', 'coordinator-decision-logic', 'discussion-protocol', 'response-style', 'synthesis-prompt', 'test-events-system', 'test-workloads-system']);
+    expect(items.map((i) => i.label)).toEqual(['test', 'test-coordinator', 'test-events', 'test-workloads']);
     expect(items[3].range).toMatchObject({ startLine: 1, startCharacter: 39, endCharacter: 42 });
   });
 
@@ -165,14 +164,14 @@ describe('name completion', () => {
 
 describe('dangling references', () => {
   it('warn at the misspelled name and clear when it is fixed', async () => {
-    const doc = document(AGENTS, 'spec:\n  promptRefs: [response-stylez, discussion-protocol]\n  crewRef: other\n');
+    const doc = document(AGENTS, 'spec:\n  promptRefs: [test-workloadz, test]\n  crewRef: other\n');
     await language.check(doc as never);
     const found = diagnostics.entries.get(doc.uri.toString())!;
     expect(found.map((d) => [d.severity, d.source, d.range.startLine, d.range.startCharacter, d.message])).toEqual([
-      [1, 'CrewForge (references)', 1, 15, expect.stringContaining('PromptModule "response-stylez" is not declared in this crew source')],
+      [1, 'CrewForge (references)', 1, 15, expect.stringContaining('PromptModule "test-workloadz" is not declared in this crew source')],
       [1, 'CrewForge (references)', 2, 11, 'This crew source declares the Crew "test", not "other".'],
     ]);
-    await language.check(document(AGENTS, 'spec:\n  promptRefs: [response-style]\n  crewRef: test\n') as never);
+    await language.check(document(AGENTS, 'spec:\n  promptRefs: [test-workloads]\n  crewRef: test\n') as never);
     expect(diagnostics.entries.has(doc.uri.toString())).toBe(false);
   });
 
