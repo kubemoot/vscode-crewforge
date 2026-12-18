@@ -260,7 +260,7 @@ describe('CrewForge views and commands in a real VS Code', () => {
       assert.ok(found, `the source has a ${section} group`);
       return found;
     };
-    await vscode.commands.executeCommand('crewforge.addCrewSchedulingPolicy', await group('policies'), { name: 'demo-scheduling', archetype: 'consent-3' });
+    await vscode.commands.executeCommand('crewforge.addCrewSchedulingPolicy', await group('policies'), { name: 'demo-scheduling' });
     await editorShowing('file', ['kind: CrewSchedulingPolicy', 'name: demo-scheduling']);
     await until('the policy in Crew Sources', async () => {
       const items = await api.sources.getChildren(await group('policies'));

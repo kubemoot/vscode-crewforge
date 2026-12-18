@@ -27,10 +27,10 @@ const ANSWERS: Record<string, Answers> = {
   PromptModule: { name: 'rules', form: 'ADL', order: '20' },
   Skill: { name: 'restart', description: 'Restart a crashing pod safely', order: '100' },
   Model: { name: 'qwen-8b', model: 'qwen3:8b', server: 'ollama', parameters: '8B', capabilities: 'tool-calling, reasoning', contextLength: '40960' },
-  RAGSource: { name: 'team-docs', url: 'https://example.com/docs.git', branch: 'main', paths: 'docs/, adr/', embeddingModel: 'nomic', endpoint: 'pg:5432/vectors' },
+  RAGSource: { name: 'team-docs', url: 'https://example.com/docs.git', branch: 'main', paths: 'docs/, adr/', embeddingModel: 'nomic' },
   EmbeddingModel: { name: 'nomic', model: 'nomic-embed-text', server: 'ollama', dimensions: '768' },
   MCPServer: { name: 'search', from: 'image', where: 'ghcr.io/example/search:1.0' },
-  CrewSchedulingPolicy: { name: 'lab-scheduling', archetype: 'consent-3' },
+  CrewSchedulingPolicy: { name: 'lab-scheduling' },
   NotificationSink: { name: 'pager', url: 'https://ntfy.example.com/lab' },
 };
 const HELM: SourceStyle = { kind: 'helm', crew: 'lab', labelsHelper: 'lab-crew.labels' };
@@ -195,10 +195,8 @@ describe('the questions of Add <Kind>', () => {
         }
       }
     }
-    const endpoint = { crew: 'lab', objects: [obj('RAGSource', 'r', 'n', { vectorStore: { endpoint: 'pg:5432/v' } }), obj('EmbeddingModel', 'e', 'n')] };
-    expect(defaultOf('RAGSource', 'endpoint', endpoint)).toBe('pg:5432/v');
-    expect(defaultOf('RAGSource', 'embeddingModel', endpoint)).toBe('e');
-    expect(defaultOf('RAGSource', 'endpoint', context)).toBe('');
+    const embedding = { crew: 'lab', objects: [obj('RAGSource', 'r', 'n'), obj('EmbeddingModel', 'e', 'n')] };
+    expect(defaultOf('RAGSource', 'embeddingModel', embedding)).toBe('e');
   });
 
   it('asks the questions on one form page, and stops when it is cancelled', async () => {
@@ -221,7 +219,9 @@ describe('the questions of Add <Kind>', () => {
     expect(model).toMatchObject({ type: 'select', value: 'gpu' });
     expect((model as { items: { value: string }[] }).items.map((i) => i.value)).toEqual(['gpu', 'ollama', 'vllm']);
     expect(questionsForm('x', DEFINITIONS.RAGSource.questions, known).fields.find((f) => f.key === 'embeddingModel')).toMatchObject({ type: 'select' });
-    expect(questionsForm('x', DEFINITIONS.CrewSchedulingPolicy.questions, known).fields.find((f) => f.key === 'archetype')).toMatchObject({ type: 'select', items: expect.arrayContaining([{ value: 'standard', label: 'standard' }]) });
+    // A policy names no archetype (0.99): the crew's own CrewArchetype says its phases.
+    expect(questionsForm('x', DEFINITIONS.CrewSchedulingPolicy.questions, known).fields.find((f) => f.key === 'archetype')).toBeUndefined();
+    expect(JSON.stringify(DEFINITIONS.CrewSchedulingPolicy.yaml(HELM, ANSWERS.CrewSchedulingPolicy))).not.toContain('archetypeRef');
     expect(questionsForm('x', DEFINITIONS.Model.questions, { crew: 'lab', objects: [] }).fields.find((f) => f.key === 'server')).toMatchObject({ type: 'text' });
     expect(JSON.stringify(questionsForm('x', DEFINITIONS.Model.questions, known).fields.find((f) => f.key === 'capabilities'))).not.toContain('comma-separated');
     const none: DefineContext = { crew: 'lab', objects: [], cluster: { EmbeddingModel: [] } };
@@ -329,7 +329,7 @@ describe('Add <Kind> and Remove from Source', () => {
 
   it('says why a second scheduling policy is refused when its answers are given up front', async () => {
     located.push({ manifest: obj('CrewSchedulingPolicy', 'lab-scheduling', 'default', { crewRef: 'lab' }), line: 0 });
-    expect(await definitions().add('CrewSchedulingPolicy', section(entryAt(root)), { name: 'second', archetype: 'standard' })).toBeUndefined();
+    expect(await definitions().add('CrewSchedulingPolicy', section(entryAt(root)), { name: 'second' })).toBeUndefined();
     expect(recorded.errors.at(-1)).toMatch(/already declares CrewSchedulingPolicy lab-scheduling/);
   });
 
@@ -395,7 +395,7 @@ describe('Add <Kind> and Remove from Source', () => {
       expect((spec?.fields[4] as { value?: string }).value).toBe('0');
       expect((await rulesIn())[1]).toEqual({ phase: 'triage', require: { matchLabels: { 'capability/tool-calling': 'true', 'capability/reasoning': 'true' } }, preferFaster: 30, prefer: [{ weight: 100, selector: { matchLabels: { 'kubemoot.ai/size': 'small' } } }] });
       expect(recorded.executed.map((e) => e.id)).toEqual(['vscode.open', 'crewforge.lintCrew']);
-      expect(recorded.executed[0].args[1]).toMatchObject({ selection: { startLine: 45 } });
+      expect(recorded.executed[0].args[1]).toMatchObject({ selection: { startLine: 46 } });
       expect(reloads).toBe(1);
       expect(revealed).toEqual([policyFile()]);
     });
@@ -438,7 +438,7 @@ describe('Add <Kind> and Remove from Source', () => {
       expect(await offering.editNeeds(models())).toBeUndefined();
       expect(recorded.info).toEqual(['lab has no CrewSchedulingPolicy to state its scheduling needs in. Add one first?']);
       recorded.infoAnswers.push('Add CrewSchedulingPolicy');
-      forms.push({ name: 'lab-scheduling', archetype: 'consent-3' }, { phase: 'triage', another: '', capabilities: ['tool-calling'], size: 'small', preferFaster: '0' });
+      forms.push({ name: 'lab-scheduling' }, { phase: 'triage', another: '', capabilities: ['tool-calling'], size: 'small', preferFaster: '0' });
       const file = await offering.editNeeds(models());
       expect(file).toBe(path.join(root, 'templates', 'crewschedulingpolicy-lab-scheduling.yaml'));
       const rules = (load((await fs.readFile(file!, 'utf8')).replace('{{ .Release.Namespace }}', 'x').replace(/^.*\{\{- include .*$\n/m, '')) as { spec: { rules: unknown[] } }).spec.rules;

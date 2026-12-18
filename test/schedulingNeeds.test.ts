@@ -79,9 +79,9 @@ describe('the needs a rule states', () => {
 });
 
 describe('the phases a needs edit offers', () => {
-  it("are the rules' phases, then mulling and triage for the default archetype", () => {
+  it("are the rules' phases, then mulling and triage for the default CrewArchetype", () => {
     expect(phasesOf(obj('CrewSchedulingPolicy', 'p', 'n', { rules: [{ phase: 'synthesis' }, { phase: 'triage' }, 'junk'] }))).toEqual(['synthesis', 'triage', 'mulling']);
-    expect(phasesOf(obj('CrewSchedulingPolicy', 'p', 'n', { archetypeRef: 'roberts-rules', rules: [{ phase: 'debate' }] }))).toEqual(['debate']);
+    expect(phasesOf(obj('CrewSchedulingPolicy', 'p', 'n', { rules: [{ phase: 'debate' }] }))).toEqual(['debate', 'mulling', 'triage']);
     expect(phasesOf(obj('CrewSchedulingPolicy', 'p', 'n') as Manifest)).toEqual(['mulling', 'triage']);
     expect(ruleFor(obj('CrewSchedulingPolicy', 'p', 'n', { rules: [{ phase: 'triage', preferFaster: 5 }] }), 'triage')).toEqual({ phase: 'triage', preferFaster: 5 });
   });
@@ -124,8 +124,8 @@ describe('writing the needs into the policy file', () => {
   it('adds a rules list to a spec without one, and fills an empty flow list', () => {
     const none = 'apiVersion: kubemoot.ai/v1alpha1\nkind: CrewSchedulingPolicy\nmetadata:\n  name: p\nspec:\n  crewRef: lab\n';
     expect((load(edited(none, 'triage', needs(), 0).text) as { spec: unknown }).spec).toEqual({ crewRef: 'lab', rules: [{ phase: 'triage', require: { matchLabels: { 'capability/tool-calling': 'true' } } }] });
-    const empty = none + '  rules: [] # none yet\n  archetypeRef: consent-3\n';
-    expect((load(edited(empty, 'triage', needs({ capabilities: [] }), 0).text) as { spec: unknown }).spec).toEqual({ crewRef: 'lab', rules: [{ phase: 'triage' }], archetypeRef: 'consent-3' });
+    const empty = none + '  rules: [] # none yet\n  placementPolicy: spread\n';
+    expect((load(edited(empty, 'triage', needs({ capabilities: [] }), 0).text) as { spec: unknown }).spec).toEqual({ crewRef: 'lab', rules: [{ phase: 'triage' }], placementPolicy: 'spread' });
   });
 
   it('finds the policy among other documents, even when told the wrong line', () => {
