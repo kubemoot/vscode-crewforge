@@ -1,15 +1,13 @@
 import { byCodeUnits } from '../text';
 import { SUITE_LABEL } from '../fitness/fitness';
 import { isOwned } from '../source/live';
-import { namesOf, strings, text } from './values';
+import { archetypeOf as resolvedArchetype, mootOfNamespace } from '../prompts/archetype';
+import { namesOf, objectOf, strings, text } from './values';
 import type { Manifest } from '../source/manifests';
 
 /** The label the operator reads to find a crew's Agents and Skills. */
 export const CREW_LABEL = 'kubemoot.ai/crew';
 const INSTANCE_LABEL = 'app.kubernetes.io/instance';
-
-/** The archetype a CrewSchedulingPolicy runs when it names none (the CRD default). */
-export const DEFAULT_ARCHETYPE = 'consent-3';
 
 /** The namespace the operator looks in for a ModelServer after the crew's own. */
 export const SYSTEM_NAMESPACE = 'kubemoot';
@@ -17,7 +15,7 @@ export const SYSTEM_NAMESPACE = 'kubemoot';
 export type Obj = Manifest & { spec?: Record<string, unknown>; status?: Record<string, unknown> };
 
 /** The groups of objects a crew uses beyond its Agents, PromptModules, Skills, MCPServers, and tools. */
-export type RelatedGroup = 'models' | 'rag' | 'mcp' | 'policies' | 'notifications' | 'fitness' | 'operator';
+export type RelatedGroup = 'models' | 'rag' | 'mcp' | 'policies' | 'archetypes' | 'recruitments' | 'notifications' | 'fitness' | 'operator';
 
 /** One Kubemoot object a crew declares or uses, and why it is listed. */
 export interface Related {
@@ -43,6 +41,8 @@ export type RelatedGroups = Record<RelatedGroup, Related[]>;
  */
 export interface RelationInput {
   crew: string;
+  /** The Crew itself, whose archetype (status, else spec) the crew runs on; absent when the source declares none. */
+  crewObject?: Obj;
   namespace: string;
   agents: Obj[];
   skills: Obj[];
@@ -149,7 +149,8 @@ export function ragOf(input: RelationInput): Related[] {
   for (const s of input.skills) add(namesOf(s.spec?.ragSources), `named by skill ${s.metadata.name}`);
   const sources = collect(input, 'RAGSource', refs, 'declared for this crew');
   const embedding = sources.map((s) => text(s.object?.spec?.embeddingModelRef)).filter((e): e is string => e !== undefined);
-  return [...sources, ...collect(input, 'EmbeddingModel', named([...new Set(embedding)], 'a RAG source embeds with it'), 'declared for this crew')];
+  const embeddings = collect(input, 'EmbeddingModel', named([...new Set(embedding)], 'a RAG source embeds with it'), 'declared for this crew');
+  return [...sources, ...embeddings, ...collect(input, 'RerankModel', new Map(), 'declared for this crew')];
 }
 
 /**
@@ -168,18 +169,46 @@ export function mcpInfraOf(input: RelationInput): Related[] {
   return [...gatewayItems, ...policies, ...catalogs, ...reports.sort(byName)];
 }
 
-/** The crew's CrewSchedulingPolicies (by crewRef), then the MootArchetypes they run. */
+/** The crew's CrewSchedulingPolicies (by crewRef). A policy names no archetype: its phases are checked against the crew's. */
 export function policiesOf(input: RelationInput): Related[] {
   const csps = (input.pool.get('CrewSchedulingPolicy') ?? []).filter((p) => p.spec?.crewRef === input.crew && p.metadata.namespace === input.namespace);
-  const items = csps.map((p) => ({ ...found(p, input, 'its crewRef names this crew'), sharedBy: undefined })).sort(byName);
-  const archetypes = [...new Set(csps.map((p) => text(p.spec?.archetypeRef) ?? DEFAULT_ARCHETYPE))].sort(byCodeUnits);
-  return [...items, ...archetypes.map((name) => archetypeOf(input, name))];
+  return csps.map((p) => ({ ...found(p, input, 'its crewRef names this crew'), sharedBy: undefined })).sort(byName);
 }
 
-function archetypeOf(input: RelationInput, name: string): Related {
-  const o = (input.pool.get('MootArchetype') ?? []).find((a) => a.metadata.name === name);
-  const reason = 'the scheduling policy runs it';
-  return o ? { kind: 'MootArchetype', name, object: o, sharedBy: 'the cluster', reason } : { kind: 'MootArchetype', name, sharedBy: 'the cluster', reason: `${reason}; ${input.missing('MootArchetype')}` };
+/** The name of the archetype a Crew or Moot runs on: the operator's resolved one (status.archetype), else the one its spec names. */
+export function archetypeNameOf(o: Obj | undefined): string | undefined {
+  if (!o) return undefined;
+  return text(resolvedArchetype(o)) ?? text(objectOf(o.spec?.archetype).name);
+}
+
+/** The archetype of a kind, from the cluster's, with why it is listed; a name with no object is kept as missing. */
+function archetypeRelated(input: RelationInput, kind: string, name: string, reason: string): Related {
+  const o = (input.pool.get(kind) ?? []).find((a) => a.metadata.name === name);
+  return o ? { kind, name, object: o, sharedBy: 'the cluster', reason } : { kind, name, sharedBy: 'the cluster', reason: `${reason}; ${input.missing(kind)}` };
+}
+
+/** The Moot of the crew's namespace: the one whose status.namespace names it. */
+export function mootOf(input: RelationInput): Obj | undefined {
+  return mootOfNamespace(input.pool.get('Moot') ?? [], input.namespace) as Obj | undefined;
+}
+
+/** The CrewArchetype the crew runs on, then the MootArchetype its Moot runs on. */
+export function archetypesOf(input: RelationInput): Related[] {
+  const crew = archetypeNameOf(input.crewObject);
+  const moot = archetypeNameOf(mootOf(input));
+  return [
+    ...(crew ? [archetypeRelated(input, 'CrewArchetype', crew, 'the crew runs on it')] : []),
+    ...(moot ? [archetypeRelated(input, 'MootArchetype', moot, "the crew's Moot runs on it")] : []),
+  ];
+}
+
+/** The Recruitments the crew asked for, or the ones that formed it as a sub-crew; the operator makes them, so they are never the crew's own to edit. */
+export function recruitmentsOf(input: RelationInput): Related[] {
+  const asked = (r: Obj) => r.spec?.crew === input.crew || r.status?.crew === input.crew;
+  return (input.pool.get('Recruitment') ?? [])
+    .filter((r) => r.metadata.namespace === input.namespace && asked(r))
+    .map((r) => ({ ...found(r, input, r.spec?.crew === input.crew ? 'the crew asked for help' : 'it formed this crew'), sharedBy: undefined }))
+    .sort(byName);
 }
 
 /** The NotificationSinks in the namespace that fire for the crew's agents: those with no agent filter, or one naming an agent of the crew. */
@@ -207,9 +236,16 @@ export function fitnessOf(input: RelationInput): Related[] {
   return items.sort((a, b) => byCodeUnits(a.kind, b.kind) || byName(a, b));
 }
 
-/** The KubemootConfig: the operator's defaults, which every crew runs with. */
+/** The operator's side of a crew: its KubemootConfig defaults, the Moot that owns the namespace, and the BusAccess grants for the namespace. */
 export function operatorOf(input: RelationInput): Related[] {
-  return (input.pool.get('KubemootConfig') ?? []).map((c) => ({ kind: c.kind, name: c.metadata.name, object: c, sharedBy: 'the Kubemoot operator', reason: 'the defaults every crew runs with' }));
+  const shared = (o: Obj, reason: string): Related => ({ kind: o.kind, name: o.metadata.name, namespace: o.metadata.namespace, object: o, sharedBy: 'the Kubemoot operator', reason });
+  const moot = mootOf(input);
+  const access = (input.pool.get('BusAccess') ?? []).filter((b) => b.spec?.namespace === input.namespace).sort((a, b) => byCodeUnits(a.metadata.name, b.metadata.name));
+  return [
+    ...(input.pool.get('KubemootConfig') ?? []).map((c) => shared(c, 'the defaults every crew runs with')),
+    ...(moot ? [shared(moot, 'the Moot the crew runs in')] : []),
+    ...access.map((b) => shared(b, 'a grant of access to the bus of the Moot the crew runs in')),
+  ];
 }
 
 /** Every group of related objects. */
@@ -219,6 +255,8 @@ export function relatedOf(input: RelationInput): RelatedGroups {
     rag: ragOf(input),
     mcp: mcpInfraOf(input),
     policies: policiesOf(input),
+    archetypes: archetypesOf(input),
+    recruitments: recruitmentsOf(input),
     notifications: notificationsOf(input),
     fitness: fitnessOf(input),
     operator: operatorOf(input),
@@ -227,5 +265,5 @@ export function relatedOf(input: RelationInput): RelatedGroups {
 
 /** No related objects at all. */
 export function noRelated(): RelatedGroups {
-  return { models: [], rag: [], mcp: [], policies: [], notifications: [], fitness: [], operator: [] };
+  return { models: [], rag: [], mcp: [], policies: [], archetypes: [], recruitments: [], notifications: [], fitness: [], operator: [] };
 }

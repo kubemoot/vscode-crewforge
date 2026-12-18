@@ -258,7 +258,7 @@ describe('declarationsOf', () => {
     expect(shown.models).toEqual(['qwen|Model · qwen3:8b · small|14|object', 'ollama|ModelServer · shared, installed elsewhere|0|-']);
     expect(shown.rag).toEqual(['docs|RAGSource · git: https://x · not indexed yet|20|object', 'gone|EmbeddingModel · not in this source|0|-']);
     expect(shown.tools).toEqual(['gw|MCPGateway · kubemoot|30|object', 'q|MCPQualityPolicy · 0 allowed · 0 blocked · AI review on|34|object', 'nodes_top|nodes|9|-', 'pods_list|k8s, nodes|5|-']);
-    expect(shown.policies).toEqual(['lab-scheduling|CrewSchedulingPolicy · rules for mulling|40|object', 'consent-3|MootArchetype · shared, installed elsewhere|0|-']);
+    expect(shown.policies).toEqual(['lab-scheduling|CrewSchedulingPolicy · rules for mulling|40|object']);
     expect(shown.notifications).toEqual(['pager|NotificationSink · ntfy.example.com · every agent|50|object']);
     const items = Object.fromEntries(sections.map((s) => [s.section, s.items]));
     expect(items.rag[1]).toMatchObject({ icon: 'warning', warn: true });
@@ -332,7 +332,7 @@ describe('Crew Sources declarations', () => {
     const [source] = await provider.getChildren();
     expect(provider.getTreeItem(source)).toMatchObject({ id: `source:${ROOT}` });
     const children = await provider.getChildren(source);
-    expect(children.map((c) => provider.getTreeItem(c).label)).toEqual(['demo', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Not deployed in lab']);
+    expect(children.map((c) => provider.getTreeItem(c).label)).toEqual(['demo', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Archetypes', 'Notifications', 'Fitness', 'Not deployed in lab']);
     const crew = provider.getTreeItem(children[0]);
     expect(crew.command).toMatchObject({ command: 'vscode.open', arguments: [{ fsPath: `${ROOT}/templates/crew.yaml` }, { selection: { startLine: 0 } }] });
     expect(String(crew.tooltip).length).toBeLessThanOrEqual(100);
@@ -375,7 +375,7 @@ describe('Crew Sources declarations', () => {
     const [source] = await provider.getChildren();
     const children = await provider.getChildren(source);
     const labels = children.map((c) => provider.getTreeItem(c));
-    expect(labels.map((i) => i.label)).toEqual(['demo', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Not deployed in lab']);
+    expect(labels.map((i) => i.label)).toEqual(['demo', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Archetypes', 'Notifications', 'Fitness', 'Not deployed in lab']);
     expect(labels[1]).toMatchObject({ description: 'none', collapsibleState: 0 });
     expect(labels[6]).toMatchObject({ description: 'none' });
     const failing = { ...deps(bare, []), readYamlFiles: async () => Promise.reject(new Error('disk gone')) };

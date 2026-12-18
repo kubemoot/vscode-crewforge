@@ -7,7 +7,7 @@ import { clusterPath, isOwned, listKind, objectPath, type KubemootKind } from '.
 import { KUBEMOOT_GROUP, type Manifest } from '../source/manifests';
 import { errorText } from '../views/errors';
 import { readDeployedScenarios, type DeployedScenario } from '../fitness/deployed';
-import { CREW_LABEL, liveOwn, relatedOf, SYSTEM_NAMESPACE, type RelatedGroups } from './related';
+import { archetypeNameOf, CREW_LABEL, liveOwn, relatedOf, SYSTEM_NAMESPACE, type RelatedGroups } from './related';
 
 export { CREW_LABEL } from './related';
 
@@ -76,7 +76,7 @@ export interface CrewDetails {
   promptModules: PromptModuleInfo[];
   mcpServers: McpServerInfo[];
   tools: ToolInfo[];
-  /** The MootArchetype of the crew's CrewSchedulingPolicy, when it has one. */
+  /** The CrewArchetype the crew runs on: the operator's resolved one (Crew.status.archetype), else the one Crew.spec.archetype names. */
   archetype?: string;
   /** Models and model servers, RAG sources, MCP infrastructure, policies, notifications, fitness, and the operator's defaults. */
   related: RelatedGroups;
@@ -216,11 +216,6 @@ function serverTools(servers: McpServerInfo[]): Map<string, { server: string; de
   return offered;
 }
 
-export function archetypeOf(crew: string, policies: Obj[]): string | undefined {
-  const policy = policies.find((p) => p.spec?.crewRef === crew);
-  return text(policy?.spec?.archetypeRef);
-}
-
 interface Listed {
   items: Obj[];
   problem?: string;
@@ -252,10 +247,10 @@ async function listClusterKind(client: KubeTransport, kinds: Map<string, Kubemoo
 const MEMBER_KINDS = ['Agent', 'Skill', 'PromptModule', 'MCPServer', 'CrewSchedulingPolicy'] as const;
 
 /** The kinds in the crew's namespace whose objects the crew may use beyond its members. */
-const NAMESPACE_KINDS = ['Model', 'ModelServer', 'EmbeddingModel', 'RAGSource', 'MCPGateway', 'MCPQualityPolicy', 'MCPCatalog', 'MCPServerReport', 'NotificationSink', 'CrewFitness', 'CrewFitnessSuite'] as const;
+const NAMESPACE_KINDS = ['Model', 'ModelServer', 'EmbeddingModel', 'RAGSource', 'MCPGateway', 'MCPQualityPolicy', 'MCPCatalog', 'MCPServerReport', 'NotificationSink', 'CrewFitness', 'CrewFitnessSuite', 'RerankModel', 'Recruitment'] as const;
 
-/** Cluster-scoped kinds a crew uses: its archetype and the operator's defaults. */
-const CLUSTER_KINDS = ['MootArchetype', 'KubemootConfig'] as const;
+/** Cluster-scoped kinds a crew uses: its archetypes, its Moot, the bus access grants, and the operator's defaults. */
+const CLUSTER_KINDS = ['MootArchetype', 'CrewArchetype', 'Moot', 'BusAccess', 'KubemootConfig'] as const;
 
 /**
  * Reads every kind a crew may use. A failure to read a kind in the crew's namespace is a
@@ -312,8 +307,8 @@ export async function loadCrewDetails(client: KubeTransport, kinds: Map<string, 
     promptModules: promptModulesOf(agentInfos, modules.items, sharedRefs),
     mcpServers,
     tools: toolsOf(agentObjects, mcpServers),
-    archetype: archetypeOf(name, policies.items),
-    related: relatedOf({ crew: name, namespace, agents: agentObjects, skills: skillObjects, servers: mcpServers.map((s) => s.name), pool: extra.pool, own: liveOwn(crew), missing: missingText(extra.unreadable) }),
+    archetype: archetypeNameOf(crew),
+    related: relatedOf({ crew: name, crewObject: crew, namespace, agents: agentObjects, skills: skillObjects, servers: mcpServers.map((s) => s.name), pool: extra.pool, own: liveOwn(crew), missing: missingText(extra.unreadable) }),
     gateway,
     problems: [...members.map((l) => l.problem), ...extra.problems, deployed.problem].filter((p): p is string => p !== undefined),
     scenarios: deployed.scenarios,

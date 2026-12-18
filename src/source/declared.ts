@@ -10,7 +10,7 @@ import { scriptForm, scriptName } from './scripts';
 import { crewOf, isKubemoot, type Manifest } from './manifests';
 
 /** The groups a crew source's declarations appear in, in tree order. */
-export type DeclaredSection = 'agents' | 'prompts' | 'skills' | 'models' | 'rag' | 'tools' | 'policies' | 'notifications' | 'fitness';
+export type DeclaredSection = 'agents' | 'prompts' | 'skills' | 'models' | 'rag' | 'tools' | 'policies' | 'archetypes' | 'notifications' | 'fitness';
 
 /** One thing a source declares, ready to show, and where it starts in its file. */
 export interface DeclaredItem {
@@ -80,6 +80,7 @@ export async function declarationsOf(located: Located[], fitness: Located[], rea
       { section: 'rag', items: relatedItems(related.rag) },
       { section: 'tools', items: [...serversOf([...agents.map((a) => a.object as Obj), ...skills.map((s) => s.object as Obj)], ofKind('MCPServer'), declared), ...relatedItems(related.mcp), ...toolItems(agents, at)] },
       { section: 'policies', items: relatedItems(related.policies) },
+      { section: 'archetypes', items: relatedItems(related.archetypes) },
       { section: 'notifications', items: relatedItems(related.notifications) },
       { section: 'fitness', items: [...(await scenariosOf(fitness, readText)), ...scripts.map(scriptItem)] },
     ],
@@ -87,7 +88,7 @@ export async function declarationsOf(located: Located[], fitness: Located[], rea
 }
 
 /** Kinds that are cluster infrastructure: a source names them but Kubemoot or the cluster's owner installs them. */
-const INSTALLED_ELSEWHERE = new Set(['ModelServer', 'MootArchetype', 'KubemootConfig']);
+const INSTALLED_ELSEWHERE = new Set(['ModelServer', 'MootArchetype', 'CrewArchetype', 'KubemootConfig']);
 
 /** The objects a source relates to its crew, found among what it renders; everything it renders is its own. */
 function sourceRelated(located: Located[], crew: Manifest | undefined, agents: Obj[], skills: Obj[]) {
@@ -98,7 +99,7 @@ function sourceRelated(located: Located[], crew: Manifest | undefined, agents: O
   const namespace = crew?.metadata.namespace ?? '';
   const servers = (pool.get('MCPServer') ?? []).map((m) => m.metadata.name);
   const missing = (kind: string) => (INSTALLED_ELSEWHERE.has(kind) ? 'installed outside this source' : 'not in this source');
-  return relatedOf({ crew: name, namespace, agents, skills, servers, pool, own: () => true, missing });
+  return relatedOf({ crew: name, crewObject: crew as RelatedObj | undefined, namespace, agents, skills, servers, pool, own: () => true, missing });
 }
 
 /** A related object as the source tree shows it: declared here (opens at its line), or named and installed elsewhere. */

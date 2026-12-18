@@ -55,7 +55,7 @@ describe('an undeployed kubectl kmoot scaffold in Crew Sources', () => {
     const [source] = await provider.getChildren();
     expect(provider.getTreeItem(source).contextValue).toBe('source-helm');
     const children = await provider.getChildren(source);
-    expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Notifications', 'Fitness', 'Not deployed in dev']);
+    expect(labels(provider, children)).toEqual(['test', 'Agents', 'Prompts', 'Skills', 'Models', 'RAG Sources', 'Tools', 'Policies', 'Archetypes', 'Notifications', 'Fitness', 'Not deployed in dev']);
     const agents = await provider.getChildren(children[1]);
     expect(labels(provider, agents)).toEqual(['coordinator', 'events', 'workloads']);
     const click = provider.getTreeItem(agents[1]).command!;
@@ -67,13 +67,15 @@ describe('an undeployed kubectl kmoot scaffold in Crew Sources', () => {
     // The crew ships no Models: the cluster's model catalog supplies them.
     expect(await provider.getChildren(children[4])).toEqual([]);
     expect(provider.getTreeItem(children[4]).description).toBe("the cluster's model catalog");
-    expect(labels(provider, await provider.getChildren(children[7]))).toEqual(['scheduling', 'consent-3']);
+    // The crew names its CrewArchetype in spec.archetype; a policy names none, and the cluster's archetype is installed outside the source.
+    expect(labels(provider, await provider.getChildren(children[7]))).toEqual(['scheduling']);
+    expect(labels(provider, await provider.getChildren(children[8]))).toEqual(['panel']);
     expect(provider.getTreeItem(children[5]).description).toBe('none');
     // Tools lists the MCP servers and what they relate to, then the tools the agents enable.
     const tools = (await provider.getChildren(children[6])).map((n) => provider.getTreeItem(n));
     expect(tools.slice(0, 2).map((i) => `${String(i.label)}|${String(i.description)}`)).toEqual(['kubernetes-mcp|undefined', 'gateway|undefined']);
     expect(tools.slice(2).map((i) => String(i.label))).toEqual(['events_list', 'pods_get', 'pods_list_in_namespace', 'pods_log', 'resources_get', 'resources_list']);
-    expect(labels(provider, await provider.getChildren(children[9]))).toEqual(['pods-in-namespace', 'coordinator-deployment', 'refuse-delete', 'warnings-and-restarts']);
+    expect(labels(provider, await provider.getChildren(children[10]))).toEqual(['pods-in-namespace', 'coordinator-deployment', 'refuse-delete', 'warnings-and-restarts']);
     const crewItem = provider.getTreeItem(children[0]);
     expect((crewItem.command!.arguments![0] as { fsPath: string }).fsPath).toBe(path.join(SCAFFOLD, 'templates', 'crew.yaml'));
   }, 30_000);
