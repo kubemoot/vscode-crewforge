@@ -1,5 +1,6 @@
 import { byCodeUnits } from '../text';
 import { effectiveFor, replacedBy } from './merge';
+import type { OperatorOrder } from './order';
 import { asSent, estimateTokens, ESTIMATE_NOTE, filterSent, fileTokens, keepsFile, layerOfFile, NO_FILTER, sentTotals, tokensLabel, type PromptFilter, type PromptViewMode, type SentFile, type SentGroup } from './sent';
 import { byLayerThenName, CREW_ARCHETYPE_LAYER, LAYER_TITLE, LAYERS, MOOT_ARCHETYPE_LAYER, sourceName, type Layer, type PromptFile } from './model';
 import type { ArchetypeInfo, LocalSkill } from './sources';
@@ -27,6 +28,7 @@ export interface CrewPrompts {
   skills: LocalSkill[];
   /** Which archetypes apply to the crew; absent when the cluster serves none. */
   archetypes?: ArchetypeInfo;
+  orders?: Record<string, OperatorOrder>;
 }
 
 const LAYER_ICON: Record<Layer, string> = { base: 'library', [MOOT_ARCHETYPE_LAYER]: 'extensions', moot: 'organization', [CREW_ARCHETYPE_LAYER]: 'extensions', crew: 'symbol-namespace', agent: 'person' };
@@ -92,8 +94,9 @@ function sentFileItem(sent: SentFile, all: PromptFile[], scope: string, agent: s
 function sentGroupItem(group: SentGroup, all: PromptFile[], scope: string, agent: string): PromptItem {
   const id = `${scope}/agent/${agent}/sent/${group.use}`;
   const count = plural(group.files.length, 'file');
-  const description = group.note === '' ? `${count}, ${tokensLabel(group.tokens)}` : `not part of the system prompt, ${count}, ${tokensLabel(group.tokens)}`;
-  return { id, label: group.title, description, tooltip: [group.title, group.note, ESTIMATE_NOTE].filter(Boolean).join('\n'), icon: group.use === 'system' ? 'list-ordered' : 'files', children: group.files.map((s) => sentFileItem(s, all, scope, agent)) };
+  const size = `${count}, ${tokensLabel(group.tokens)}`;
+  const description = [group.note === '' ? undefined : 'not part of the system prompt', group.orderNote ? group.orderNote.slice(0, -1) : undefined, size].filter(Boolean).join(', ');
+  return { id, label: group.title, description, tooltip: [group.title, group.note, group.orderNote, ESTIMATE_NOTE].filter(Boolean).join('\n'), icon: group.use === 'system' ? 'list-ordered' : 'files', children: group.files.map((s) => sentFileItem(s, all, scope, agent)) };
 }
 
 /** The line at the top of an agent's files: what one call carries, as a range, with the estimate said in its tooltip. */
@@ -109,10 +112,10 @@ function rejectedGroup(agent: string, all: PromptFile[], scope: string, id: stri
 }
 
 /** An agent in the "As sent" view: the top line, then the files in the groups a call sends them in, in the order they join. */
-function agentSentGroup(agent: string, all: PromptFile[], scope: string, filter: PromptFilter, roleNote?: string): PromptItem {
+function agentSentGroup(agent: string, all: PromptFile[], scope: string, filter: PromptFilter, roleNote?: string, recorded?: OperatorOrder): PromptItem {
   const id = `${scope}/agent/${agent}`;
   const effective = effectiveFor(all, agent);
-  const groups = asSent(effective, all);
+  const groups = asSent(effective, all, recorded);
   const shown = filterSent(groups, all, filter);
   const conflicts = effective.conflicts.map((c): PromptItem => ({ id: `${id}/conflict/${c}`, label: c, tooltip: `${c}. The operator reports this as an error and builds no prompt for the agent.`, icon: 'warning' }));
   const children = [totalsRow(groups, id), effectiveRow(agent, id, groups.find((g) => g.use === 'system')?.tokens ?? 0), ...shown.map((g) => sentGroupItem(g, all, scope, agent)), ...rejectedGroup(agent, all, scope, id, effective.rejected), ...conflicts];
@@ -157,7 +160,7 @@ export const BY_LAYER: ViewOptions = { view: 'by-layer', filter: NO_FILTER };
 /** The row of one agent in the view chosen. */
 function agentItem(agent: string, prompts: CrewPrompts, scope: string, options: ViewOptions): PromptItem {
   const roleNote = prompts.archetypes?.roleNotes[agent];
-  if (options.view === 'as-sent') return agentSentGroup(agent, prompts.files, scope, options.filter, roleNote);
+  if (options.view === 'as-sent') return agentSentGroup(agent, prompts.files, scope, options.filter, roleNote, prompts.orders?.[agent]);
   if (options.view === 'assembled') return agentAssembledGroup(agent, prompts.files, scope, roleNote);
   return agentGroup(agent, prompts.files, scope, options.filter, roleNote);
 }

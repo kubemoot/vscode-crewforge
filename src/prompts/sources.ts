@@ -5,6 +5,7 @@ import type { Manifest } from '../source/manifests';
 import { byCodeUnits } from '../text';
 import { archetypeModulesFor, archetypeSummary, roleNote, type Archetypes } from './archetype';
 import { AGENT_LABEL, ANSWERS_LABEL, ARCHETYPE_LABEL, CREW_ARCHETYPE_LAYER, DEFAULT_ORDER, impliedUse, LAYER_LABEL, LAYERS, MOOT_ARCHETYPE_LAYER, parseFile, ROLE_LABEL, type Layer, type PromptFile } from './model';
+import type { OperatorOrder } from './order';
 import { markRejections, resolveModule, type Module } from './resolve';
 
 const PROMPTS = 'prompts';
@@ -152,6 +153,8 @@ export interface ClusterCrew {
   agents: string[];
   /** Which archetypes apply to the crew and what to tell a person about them; absent when the cluster serves no archetypes. */
   archetypes?: ArchetypeInfo;
+  /** What the operator recorded of each agent's system prompt order, by agent; an agent without an entry has none. */
+  orders?: Record<string, OperatorOrder>;
 }
 
 /** The archetypes of a crew as the view shows them: a row's text, the notes, and the note for each agent whose role the CrewArchetype does not declare. */

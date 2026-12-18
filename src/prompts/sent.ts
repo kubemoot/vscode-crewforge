@@ -1,5 +1,6 @@
 import { LAYER_TITLE, LEGACY_PREFIX, SYSTEM_USE, USES, type PromptFile } from './model';
 import { effectiveFor, replacedBy, type Effective } from './merge';
+import { systemOrder, type OperatorOrder, type OrderState } from './order';
 
 /** Four characters to a token: the one estimate every number of the prompt views comes from. */
 export const CHARS_PER_TOKEN = 4;
@@ -20,7 +21,7 @@ type Use = (typeof USES)[number];
 /** A file in a group of the "As sent" view. */
 export interface SentFile {
   file: PromptFile;
-  /** The place in the system prompt, from 1; only for a system file. */
+  /** The place in the system prompt, from 1, as the operator recorded it; only for a system file whose order is verified. */
   number: number | null;
   /** What kind of turn uses the file, from its name; only for a turn file. */
   turnKind: string | null;
@@ -37,6 +38,10 @@ export interface SentGroup {
   note: string;
   files: SentFile[];
   tokens: number;
+  /** For the system group: whether the order is the operator's recorded and verified one, unknown, or unverified. */
+  order?: OrderState;
+  /** What to say about the order when it is not numbered. */
+  orderNote?: string;
 }
 
 const TITLES: Record<Use, { title: string; note: string }> = {
@@ -56,25 +61,26 @@ export function turnKindOf(f: PromptFile): string | null {
 /** A file's layer as a row says it: "Crew archetype, role coordinator". */
 export const layerOfFile = (f: PromptFile): string => (f.role ? `${LAYER_TITLE[f.layer]}, role ${f.role}` : LAYER_TITLE[f.layer]);
 
-function sentGroup(use: Use, effective: Effective, all: PromptFile[]): SentGroup {
-  const files = use === SYSTEM_USE ? effective.system : effective.lookups.filter((f) => f.use === use);
+function sentGroup(use: Use, effective: Effective, all: PromptFile[], recorded?: OperatorOrder): SentGroup {
+  const order = use === SYSTEM_USE ? systemOrder(effective.system, recorded) : undefined;
+  const files = order?.files ?? effective.lookups.filter((f) => f.use === use);
   const rows = files.map(
-    (file, i): SentFile => ({ file, number: use === SYSTEM_USE ? i + 1 : null, turnKind: use === 'turn' ? turnKindOf(file) : null, replaces: replacedBy(all, file), tokens: fileTokens(file) }),
+    (file): SentFile => ({ file, number: order?.numbers.get(file) ?? null, turnKind: use === 'turn' ? turnKindOf(file) : null, replaces: replacedBy(all, file), tokens: fileTokens(file) }),
   );
-  return { use, ...TITLES[use], files: rows, tokens: estimateTokens(files.reduce((n, f) => n + f.body.length, 0)) };
+  return { use, ...TITLES[use], files: rows, tokens: estimateTokens(files.reduce((n, f) => n + f.body.length, 0)), ...(order ? { order: order.state, orderNote: order.note } : {}) };
 }
 
 /**
  * An agent's files grouped by when they are sent, in the order a call reads them; a group with no file is left out. The system
- * files are numbered from 1 in the order the operator joins them into system.txt (the order of `effective.system`), so the
- * numbers are the places in the system prompt.
+ * files are numbered with the place the operator recorded for each in layers.json, and only when the files joined in that
+ * order equal system.txt; without a record they are listed unnumbered and the group says the order is unknown.
  */
-export function asSent(effective: Effective, all: PromptFile[]): SentGroup[] {
-  return USES.map((use) => sentGroup(use, effective, all)).filter((g) => g.files.length > 0);
+export function asSent(effective: Effective, all: PromptFile[], recorded?: OperatorOrder): SentGroup[] {
+  return USES.map((use) => sentGroup(use, effective, all, recorded)).filter((g) => g.files.length > 0);
 }
 
 /** The agent's files as sent, from the merged layers. */
-export const asSentFor = (files: PromptFile[], agent: string): SentGroup[] => asSent(effectiveFor(files, agent), files);
+export const asSentFor = (files: PromptFile[], agent: string, recorded?: OperatorOrder): SentGroup[] => asSent(effectiveFor(files, agent), files, recorded);
 
 const tokensText = (n: number): string => n.toLocaleString('en-US');
 

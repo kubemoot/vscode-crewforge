@@ -8,6 +8,7 @@ import type { Manifest } from '../source/manifests';
 import { errorText } from '../views/errors';
 import { mootOfNamespace, resolveArchetypes, type Archetypes } from './archetype';
 import type { PromptFile } from './model';
+import { readOrders } from './order';
 import { resolveModule } from './resolve';
 import { clusterPrompts, layerOf, type ArchetypeInfo, localPrompts, moduleOf, placeOf, type ChartFile, type ClusterCrew, type LocalSkill } from './sources';
 
@@ -126,7 +127,7 @@ async function readOwners(client: KubeTransport, kinds: Map<string, KubemootKind
 /** The archetype info a crew shows when its archetypes could not be read: no layers, and the reason as the note. */
 const unreadInfo = (problem: string): ArchetypeInfo => ({ summary: 'not read', notes: [problem], roleNotes: {} });
 
-/** Reads a live crew's prompts: PromptModule and Agent objects only, never a ConfigMap or a Secret. */
+/** Reads a live crew's prompts: PromptModule and Agent objects, and each agent's `<agent>-policy` ConfigMap for the order the operator recorded; never a Secret. */
 export async function readCluster(client: KubeTransport, crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): Promise<ClusterCrew & { problem?: string }> {
   const kinds = await discoverKinds(client);
   const moduleKind = kinds.get(PROMPT_KIND);
@@ -141,5 +142,6 @@ export async function readCluster(client: KubeTransport, crew: { name: string; n
   const read = await readArchetypes(client, kinds, { crew: crew.name, namespace: crew.namespace });
   const modules = [...own, ...(typeof base === 'string' ? [] : base)];
   const found = clusterPrompts(modules, agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew.name), crew, operatorNamespace, read.archetypes);
-  return { ...found, ...(read.problem ? { archetypes: unreadInfo(read.problem) } : {}), problem: [problem, read.problem].filter(Boolean).join(' ') || undefined };
+  const orders = await readOrders(client, crew.namespace, found.agents);
+  return { ...found, orders, ...(read.problem ? { archetypes: unreadInfo(read.problem) } : {}), problem: [problem, read.problem].filter(Boolean).join(' ') || undefined };
 }

@@ -81,14 +81,24 @@ describe('reading the cluster', () => {
   const lists = { '/namespaces/team/promptmodules': team, '/namespaces/kubemoot/promptmodules': sys };
   const agents = JSON.stringify({ items: [{ metadata: { name: 'dev', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: { promptRefs: ['c'] } }, { metadata: { name: 'not-mine', namespace: 'team', labels: { 'kubemoot.ai/crew': 'z' } } }] });
 
-  it('reads PromptModules and Agents only, and never a ConfigMap or a Secret', async () => {
+  it("reads PromptModules, Agents and each agent's policy ConfigMap, and never a Secret", async () => {
     const calls: string[] = [];
     const out = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents }, calls), { name: 'c', namespace: 'team' });
     expect(out.agents).toEqual(['dev']);
     expect(out.files.map((f) => f.file).sort()).toEqual(['legacy/c.md', 'ratify.md']);
     expect(out.problem).toBeUndefined();
-    expect(calls.every((c) => c.startsWith('GET ') && /promptmodules|agents|v1alpha1$/.test(c))).toBe(true);
-    expect(calls.join()).not.toMatch(/configmap|secret/i);
+    expect(calls.every((c) => c.startsWith('GET ') && /promptmodules|agents|v1alpha1$|configmaps\/dev-policy$/.test(c))).toBe(true);
+    expect(calls.join()).not.toMatch(/secret/i);
+  });
+
+  it('reads the order the operator recorded for an agent, and none for an agent whose ConfigMap cannot be read', async () => {
+    const policy = JSON.stringify({ data: { 'layers.json': JSON.stringify({ 'ratify.md': { layer: 'base', module: 'm', position: 2 }, 'a.md': { layer: 'agent', module: 'n', position: 1 }, 'b.md': { layer: 'agent', module: 'n' }, 'c.md': { layer: 'agent', module: 'n', position: 0 }, 'd.md': null }), 'system.txt': 'A\n\nB' } });
+    const out = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents, '/configmaps/dev-policy': policy }), { name: 'c', namespace: 'team' });
+    expect(out.orders).toEqual({ dev: { positions: { 'ratify.md': 2, 'a.md': 1 }, system: 'A\n\nB' } });
+    const none = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents, '/configmaps/dev-policy': new Error('forbidden') }), { name: 'c', namespace: 'team' });
+    expect(none.orders).toEqual({});
+    const broken = await readCluster(transport({ '/v1alpha1': KINDS, ...lists, '/agents': agents, '/configmaps/dev-policy': JSON.stringify({ data: { 'layers.json': 'not json' } }) }), { name: 'c', namespace: 'team' });
+    expect(broken.orders).toEqual({ dev: { positions: {}, system: undefined } });
   });
 
   it('says so when the operator namespace cannot be read, and still reads the crew namespace', async () => {
