@@ -1881,16 +1881,6 @@
           "default": "kubemoot",
           "markdownDescription": "Namespace of the Kubemoot operator, whose report service `kubemoot-operator-report` serves a crew's memory export to the memory view."
         },
-        "crewforge.defaultMootArchetype": {
-          "type": "string",
-          "default": "commons",
-          "markdownDescription": "The MootArchetype the operator applies to a Moot that names none: its chart value `archetypes.defaultMoot`. Prompt Layers uses it to show the archetype layers of a Moot with no `spec.archetype`."
-        },
-        "crewforge.defaultCrewArchetype": {
-          "type": "string",
-          "default": "panel",
-          "markdownDescription": "The CrewArchetype the operator applies to a Crew that names none: its chart value `archetypes.defaultCrew`. Prompt Layers uses it to show the archetype layers of a crew with no `spec.archetype`."
-        },
         "crewforge.namespaces": {
           "type": "array",
           "items": {

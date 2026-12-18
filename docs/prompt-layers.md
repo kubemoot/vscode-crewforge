@@ -46,24 +46,22 @@ the operator does:
 
 ## Archetypes
 
-The two archetype layers come from the archetype each resource names, resolved as the operator resolves it:
+The two archetype layers come from the archetypes the operator resolved. CrewForge works none out itself: it reads
+`status.archetype` of the Crew and of the Moot that owns the crew, and takes the files of those archetypes.
 
-- A Crew's `spec.archetype` names its CrewArchetype, and a Moot's `spec.archetype` names its MootArchetype.
-- A name that is unset means the install default: `commons` for a Moot and `panel` for a crew, unless the operator chart sets
-  `archetypes.defaultMoot` or `archetypes.defaultCrew`. CrewForge cannot read the chart values, so the settings
-  `crewforge.defaultMootArchetype` and `crewforge.defaultCrewArchetype` carry them. The **Archetypes** row of the crew and
-  the preview say "install default" when a default was used.
-- A Moot's `spec.allowedCrewArchetypes` limits its crews. A crew that names an archetype outside the list runs on the Moot's
-  default: the install default when the list allows it, else the first one listed. The row says so.
-- An archetype that is not installed adds no files, and the row says so.
-- An agent whose `discussRole` the CrewArchetype does not declare takes only the role-less files. The agent row says "role not
-  declared by the archetype", and the preview repeats the operator's condition `ArchetypeRole` (reason `ArchetypeRoleUnknown`).
+- The note on the **Archetypes** row, and the first lines of the preview, are the operator's own `ArchetypeResolved`
+  message: the install default applied, the Moot's `allowedCrewArchetypes` refused the archetype the crew named, or the
+  archetype is not installed.
+- When `status.archetype` is empty (an operator that does not report it, or an archetype that is not installed), that side
+  shows no archetype layer, and the row says why.
+- An agent's `ArchetypeRole` condition (reason `ArchetypeRoleUnknown`) means its `discussRole` is not declared by the
+  CrewArchetype, so it takes only the role-less files. The agent row says "role not declared by the archetype" and the
+  preview shows the operator's message. Without that condition, CrewForge compares the role with the roles the CrewArchetype
+  resource declares.
 - A file written for a role shows the role next to its layer, in the view and in the preview. In one archetype layer a role
   file replaces a role-less file of the same name.
-- For a chart in your workspace, the archetype files come from the cluster (like the base layer), chosen by the Crew and
-  the agents' `discussRole` the chart renders. A chart has no Moot yet, so its Moot archetype and allow-list are the defaults.
-  Without a cluster connection a chart shows no archetype layers.
-- A cluster that does not serve the archetype kinds shows no archetype layers and no Archetypes row.
+- A workspace chart has no Crew on the cluster to report its archetypes, so it shows no archetype layers. Deploy the chart and
+  read the crew on the cluster.
 
 ## The merge rules
 

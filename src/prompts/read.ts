@@ -6,10 +6,10 @@ import { DEFAULT_OPERATOR_NAMESPACE } from '../memory/operatorTarget';
 import { discoverKinds, listCluster, listKind, type KubemootKind } from '../source/live';
 import type { Manifest } from '../source/manifests';
 import { errorText } from '../views/errors';
-import { INSTALL_DEFAULTS, mootOfNamespace, resolveArchetypes, type ArchetypeDefaults, type Archetypes } from './archetype';
+import { mootOfNamespace, resolveArchetypes, type Archetypes } from './archetype';
 import type { PromptFile } from './model';
 import { resolveModule } from './resolve';
-import { archetypeInfo, clusterPrompts, layerOf, localPrompts, moduleOf, placeOf, type ArchetypeInfo, type ChartFile, type ClusterCrew, type LocalSkill } from './sources';
+import { clusterPrompts, layerOf, localPrompts, moduleOf, placeOf, type ChartFile, type ClusterCrew, type LocalSkill } from './sources';
 
 const PROMPT_KIND = 'PromptModule';
 const AGENT_KIND = 'Agent';
@@ -85,17 +85,16 @@ export async function readBase(client: KubeTransport, operatorNamespace = DEFAUL
 }
 
 /**
- * Which archetypes apply to a crew, read from the cluster as the operator resolves them: the Crew (or the one a chart renders)
- * and the Moot that owns its namespace (none for a chart not yet deployed) against the installed archetypes. Undefined when the
- * cluster serves no archetypes, or they cannot be read: the crew then has no archetype layers to show.
+ * Which archetypes apply to a crew, as the operator resolved them: the names in `status.archetype` of the Crew and of the Moot that
+ * owns its namespace, and the roles of the CrewArchetype that names. The view resolves nothing itself. Undefined when the cluster
+ * serves no archetype kinds or they cannot be read: the crew then has no archetype layers to show.
  */
-export async function readArchetypes(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace?: string; rendered?: Manifest }, defaults: ArchetypeDefaults = INSTALL_DEFAULTS): Promise<Archetypes | undefined> {
-  const mootArchetypeKind = kinds.get(MOOT_ARCHETYPE_KIND);
+export async function readArchetypes(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace: string }): Promise<Archetypes | undefined> {
   const crewArchetypeKind = kinds.get(CREW_ARCHETYPE_KIND);
-  if (!mootArchetypeKind || !crewArchetypeKind) return undefined;
+  if (!crewArchetypeKind || !kinds.get(MOOT_ARCHETYPE_KIND)) return undefined;
   try {
-    const [mootArchetypes, crewArchetypes, owners] = await Promise.all([listCluster(client, mootArchetypeKind), listCluster(client, crewArchetypeKind), readOwners(client, kinds, where)]);
-    return resolveArchetypes({ crew: owners.crew, moot: owners.moot, mootArchetypes, crewArchetypes, defaults });
+    const [crewArchetypes, owners] = await Promise.all([listCluster(client, crewArchetypeKind), readOwners(client, kinds, where)]);
+    return resolveArchetypes({ crew: owners.crew, moot: owners.moot, crewArchetypes });
   } catch {
     return undefined;
   }
@@ -103,33 +102,15 @@ export async function readArchetypes(client: KubeTransport, kinds: Map<string, K
 
 const noObjects = (): Manifest[] => [];
 
-/** The Crew and the Moot that decide a crew's archetypes: a chart's rendered Crew, or the Crew and the Moot of its namespace on the cluster. A read that fails leaves it unknown, so the defaults apply. */
-async function readOwners(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace?: string; rendered?: Manifest }): Promise<{ crew?: Manifest; moot?: Manifest }> {
-  const { namespace } = where;
+/** The Crew and the Moot of a crew's namespace, whose status says which archetypes apply. A read that fails leaves it unknown, so the status reads as reporting none. */
+async function readOwners(client: KubeTransport, kinds: Map<string, KubemootKind>, where: { crew: string; namespace: string }): Promise<{ crew?: Manifest; moot?: Manifest }> {
   const [mootKind, crewKind] = [kinds.get(MOOT_KIND), kinds.get(CREW_KIND)];
-  if (!namespace) return { crew: where.rendered };
-  const [moots, crews] = await Promise.all([mootKind ? listCluster(client, mootKind).catch(noObjects) : [], crewKind && !where.rendered ? listKind(client, crewKind, namespace).catch(noObjects) : []]);
-  return { crew: where.rendered ?? crews.find((c) => c.metadata.name === where.crew), moot: mootOfNamespace(moots, namespace) };
-}
-
-/**
- * The archetype layers of a workspace chart, from the cluster's archetype modules: the files of the archetypes its Crew names
- * (or the install defaults), for each of its agents by their discussRole. Empty when the cluster cannot be asked.
- */
-export async function readLocalArchetypes(client: KubeTransport, rendered: Manifest[], operatorNamespace = DEFAULT_OPERATOR_NAMESPACE, defaults: ArchetypeDefaults = INSTALL_DEFAULTS): Promise<{ files: PromptFile[]; archetypes?: ArchetypeInfo }> {
-  const kinds = await discoverKinds(client);
-  const moduleKind = kinds.get(PROMPT_KIND);
-  const crew = rendered.find((m) => m.kind === CREW_KIND);
-  const agents = rendered.filter((m) => m.kind === AGENT_KIND);
-  const archetypes = await readArchetypes(client, kinds, { crew: crew?.metadata.name ?? '', rendered: crew }, defaults);
-  if (!moduleKind || !archetypes) return { files: [] };
-  const modules = await listKind(client, moduleKind, operatorNamespace);
-  const files = clusterPrompts(modules.filter((m) => layerOf(m).layer.endsWith('archetype')), agents, { name: crew?.metadata.name ?? '', namespace: '' }, operatorNamespace, archetypes).files;
-  return { files, archetypes: archetypeInfo(archetypes, agents) };
+  const [moots, crews] = await Promise.all([mootKind ? listCluster(client, mootKind).catch(noObjects) : [], crewKind ? listKind(client, crewKind, where.namespace).catch(noObjects) : []]);
+  return { crew: crews.find((c) => c.metadata.name === where.crew), moot: mootOfNamespace(moots, where.namespace) };
 }
 
 /** Reads a live crew's prompts: PromptModule and Agent objects only, never a ConfigMap or a Secret. */
-export async function readCluster(client: KubeTransport, crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE, defaults: ArchetypeDefaults = INSTALL_DEFAULTS): Promise<ClusterCrew & { problem?: string }> {
+export async function readCluster(client: KubeTransport, crew: { name: string; namespace: string }, operatorNamespace = DEFAULT_OPERATOR_NAMESPACE): Promise<ClusterCrew & { problem?: string }> {
   const kinds = await discoverKinds(client);
   const moduleKind = kinds.get(PROMPT_KIND);
   const agentKind = kinds.get(AGENT_KIND);
@@ -140,7 +121,7 @@ export async function readCluster(client: KubeTransport, crew: { name: string; n
     crew.namespace === operatorNamespace ? Promise.resolve<Manifest[] | string>([]) : listKind(client, moduleKind, operatorNamespace).catch((err: unknown) => `The base layer could not be read from ${operatorNamespace} (${errorText(err)}).`),
   ]);
   const problem = typeof base === 'string' ? base : undefined;
-  const archetypes = await readArchetypes(client, kinds, { crew: crew.name, namespace: crew.namespace }, defaults);
+  const archetypes = await readArchetypes(client, kinds, { crew: crew.name, namespace: crew.namespace });
   const modules = [...own, ...(typeof base === 'string' ? [] : base)];
   return { ...clusterPrompts(modules, agents.filter((a) => a.metadata.labels?.[CREW_LABEL] === crew.name), crew, operatorNamespace, archetypes), problem };
 }

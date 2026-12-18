@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from '../src/connection';
 import type { CrewSummary } from '../src/k8s/crews';
-import { archetypeDefaultsSetting, CMD_EFFECTIVE, CREWS_DEBOUNCE_MS, CMD_OPEN, CMD_REFRESH, isPromptPath, PromptLayers, registerPrompts, type CrewNode, type PromptDeps, type PromptNode } from '../src/prompts/register';
+import { CMD_EFFECTIVE, CREWS_DEBOUNCE_MS, CMD_OPEN, CMD_REFRESH, isPromptPath, PromptLayers, registerPrompts, type CrewNode, type PromptDeps, type PromptNode } from '../src/prompts/register';
 import type { SourceEntry } from '../src/source/service';
 import type { LiveTarget } from '../src/views/liveDocuments';
 import { EventEmitter, recorded, resetFake, Uri } from './vscodeFake';
@@ -119,34 +119,29 @@ describe('the Prompt Layers view', () => {
     expect(shown).toHaveLength(2);
   });
 
-  it('shows the archetype layers, the install default note and the role note of a live crew in the effective prompt', async () => {
+  it('shows the archetype layers the operator reports, its message and the role note of a live crew in the effective prompt', async () => {
     const mod = (name: string, ns: string, labels: Record<string, string>, file: string, content: string) => ({ metadata: { name, namespace: ns, labels }, spec: { file, content } });
     const lists: Record<string, string> = {
       '/promptmodules': JSON.stringify({ items: [mod('ca', 'kubemoot', { 'kubemoot.ai/layer': 'crew-archetype', 'kubemoot.ai/archetype': 'panel' }, 'part.md', 'Archetype text'), mod('car', 'kubemoot', { 'kubemoot.ai/layer': 'crew-archetype', 'kubemoot.ai/archetype': 'panel', 'kubemoot.ai/role': 'poet' }, 'poet.md', 'Poet text')] }),
       '/agents': JSON.stringify({ items: [{ metadata: { name: 'dev', namespace: 'team', labels: { 'kubemoot.ai/crew': 'c' } }, spec: { discussRole: 'poet' } }] }),
       '/crewarchetypes': JSON.stringify({ items: [{ metadata: { name: 'panel' }, spec: { roles: [{ name: 'coordinator' }] } }] }),
+      '/crews': JSON.stringify({ items: [{ metadata: { name: 'c', namespace: 'team' }, status: { archetype: 'panel', conditions: [{ type: 'ArchetypeResolved', status: 'True', message: 'CrewArchetype "panel" applies' }] } }] }),
+      '/moots': JSON.stringify({ items: [{ metadata: { name: 'm' }, status: { namespace: 'team', archetype: 'commons', conditions: [{ type: 'ArchetypeResolved', status: 'True', message: 'MootArchetype "commons" applies' }] } }] }),
       '/mootarchetypes': JSON.stringify({ items: [{ metadata: { name: 'commons' }, spec: {} }] }),
     };
-    const kinds = JSON.stringify({ resources: [{ name: 'promptmodules', kind: 'PromptModule', namespaced: true }, { name: 'agents', kind: 'Agent', namespaced: true }, { name: 'mootarchetypes', kind: 'MootArchetype', namespaced: false }, { name: 'crewarchetypes', kind: 'CrewArchetype', namespaced: false }] });
+    const kinds = JSON.stringify({ resources: [{ name: 'promptmodules', kind: 'PromptModule', namespaced: true }, { name: 'agents', kind: 'Agent', namespaced: true }, { name: 'crews', kind: 'Crew', namespaced: true }, { name: 'moots', kind: 'Moot', namespaced: false }, { name: 'mootarchetypes', kind: 'MootArchetype', namespaced: false }, { name: 'crewarchetypes', kind: 'CrewArchetype', namespaced: false }] });
     connection = { context: 'test', namespace: 'team', client: { request: async (_m: string, p: string) => (p.endsWith('/v1alpha1') ? kinds : (Object.entries(lists).find(([k]) => p.endsWith(k))?.[1] ?? '{"items":[]}')) } } as unknown as Connection;
     const { layers } = make(async () => []);
     const live = (await kids(layers))[0];
     const rows = await kids(layers, live);
     expect(rows.map((n) => labelOf(layers, n))).toEqual(['Archetypes', 'Crew archetype', 'dev']);
-    expect(layers.getTreeItem(rows[0]).description).toBe('commons (install default) / panel (install default)');
+    expect(layers.getTreeItem(rows[0]).description).toBe('commons / panel');
     expect(layers.getTreeItem(rows[2]).description).toContain('role not declared');
     await layers.showEffective(rows[2]);
     const last = shown.at(-1) as Extract<LiveTarget, { kind: 'text' }>;
     expect(last.text).toContain('Archetype text');
     expect(last.text).toContain('Poet text');
-    expect(last.text).toContain('install default');
-  });
-
-  it('reads the install default archetypes from the settings, and the operator defaults for empty or unset ones', () => {
-    expect(archetypeDefaultsSetting()).toEqual({ moot: 'commons', crew: 'panel' });
-    recorded.settings.set('crewforge.defaultMootArchetype', ' tribe ');
-    recorded.settings.set('crewforge.defaultCrewArchetype', '  ');
-    expect(archetypeDefaultsSetting()).toEqual({ moot: 'tribe', crew: 'panel' });
+    expect(last.text).toContain('CrewArchetype "panel" applies');
   });
 
   it('does nothing for a row that opens nothing, or a node without an agent', async () => {

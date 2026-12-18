@@ -7,12 +7,11 @@ import type { CrewSummary } from '../k8s/crews';
 import type { SourceEntry } from '../source/service';
 import type { LiveDocuments } from '../views/liveDocuments';
 import { errorText } from '../views/errors';
-import { INSTALL_DEFAULTS, type ArchetypeDefaults } from './archetype';
 import { checkFiles } from './checks';
 import { markRejections } from './resolve';
 import { SCHEMA_SUFFIX, type PromptFile } from './model';
 import { previewOf } from './preview';
-import { readBase, readCluster, readLocal, readLocalArchetypes } from './read';
+import { readBase, readCluster, readLocal } from './read';
 import { crewItems, effectiveOf, type CrewPrompts, type PromptItem, type PromptOpen } from './tree';
 
 export const PROMPTS_VIEW = 'crewforge.prompts';
@@ -37,15 +36,6 @@ export interface PromptDeps {
   onSourcesLoaded: vscode.Event<unknown>;
   /** Fires when the list of cluster crews changes; reading it again is the view's job and never reloads the crews. */
   onCrewsChanged: vscode.Event<unknown>;
-}
-
-/** The archetypes an install applies when a Moot or Crew names none, from the settings that mirror the operator chart's archetypes.defaultMoot and defaultCrew. */
-export function archetypeDefaultsSetting(): ArchetypeDefaults {
-  const settings = vscode.workspace.getConfiguration('crewforge');
-  return {
-    moot: settings.get<string>('defaultMootArchetype', INSTALL_DEFAULTS.moot).trim() || INSTALL_DEFAULTS.moot,
-    crew: settings.get<string>('defaultCrewArchetype', INSTALL_DEFAULTS.crew).trim() || INSTALL_DEFAULTS.crew,
-  };
 }
 
 const agentsOf = (entry: SourceEntry): string[] => (entry.rendered ?? []).filter((r) => r.manifest.kind === 'Agent').map((r) => r.manifest.metadata.name);
@@ -148,7 +138,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
       if (node.entry) return await this.readSource(node.entry);
       const connection = this.deps.connection();
       if (!node.crew || !connection) return { files: [], agents: [], skills: [], problem: 'No cluster connection.' };
-      return { skills: [], ...(await readCluster(connection.client, node.crew, operatorNamespaceSetting(), archetypeDefaultsSetting())) };
+      return { skills: [], ...(await readCluster(connection.client, node.crew, operatorNamespaceSetting())) };
     } catch (err) {
       return { files: [], agents: [], skills: [], problem: errorText(err) };
     }
@@ -158,8 +148,7 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   private async readSource(entry: SourceEntry): Promise<CrewPrompts & { problem?: string }> {
     const local = await readLocal(entry.source.root, agentsOf(entry));
     const base = await this.baseLayer();
-    const archetypes = await this.archetypeLayers(entry);
-    return { ...local, files: markRejections([...base, ...archetypes.files, ...local.files]), archetypes: archetypes.archetypes };
+    return { ...local, files: markRejections([...base, ...local.files]) };
   }
 
   /** The cluster's base layer, read once for all the charts until the next refresh; empty when it cannot be read. */
@@ -171,16 +160,6 @@ export class PromptLayers implements vscode.TreeDataProvider<PromptNode>, vscode
   private connectionForCharts(): Connection | undefined {
     this.chartConnection ??= { value: this.deps.connection() };
     return this.chartConnection.value;
-  }
-
-  /** The archetype layers of a chart, from the cluster's archetype modules; empty when the cluster cannot be read. */
-  private async archetypeLayers(entry: SourceEntry): Promise<Awaited<ReturnType<typeof readLocalArchetypes>>> {
-    try {
-      const connection = this.connectionForCharts();
-      return connection ? await readLocalArchetypes(connection.client, (entry.rendered ?? []).map((r) => r.manifest), operatorNamespaceSetting(), archetypeDefaultsSetting()) : { files: [] };
-    } catch {
-      return { files: [] };
-    }
   }
 
   private async readBaseLayer(): Promise<PromptFile[]> {

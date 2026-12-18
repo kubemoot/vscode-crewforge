@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { KubeTransport } from '../src/k8s/request';
-import { archetypeModulesFor, archetypeNotes, archetypeSummary, chooseCrewArchetype, chooseMootArchetype, mootDefaultCrewArchetype, mootOfNamespace, resolveArchetypes, rolesOf, roleNote, type Archetypes } from '../src/prompts/archetype';
+import { archetypeModulesFor, archetypeOf, archetypeSummary, mootOfNamespace, resolveArchetypes, rolesOf, roleNote, type Archetypes } from '../src/prompts/archetype';
 import { effectiveFor, replacedBy } from '../src/prompts/merge';
 import { layerRank, rankOf } from '../src/prompts/model';
 import { previewOf, sectionMarker } from '../src/prompts/preview';
-import { readArchetypes, readCluster, readLocalArchetypes } from '../src/prompts/read';
+import { readArchetypes, readCluster } from '../src/prompts/read';
 import { resolveModule } from '../src/prompts/resolve';
 import { clusterPrompts, layerOf, moduleOf } from '../src/prompts/sources';
 import { crewItems } from '../src/prompts/tree';
@@ -16,34 +16,31 @@ const OPS = 'kubemoot';
 const NS = 'moot-ns';
 const crew = { name: 'c', namespace: NS };
 const obj = (kind: string, name: string, spec: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, namespace?: string): Manifest => ({ apiVersion: 'kubemoot.ai/v1alpha1', kind, metadata: { name, namespace }, spec, ...extra });
-const mootNamed = (archetype?: string, allowed?: string[]): Manifest => obj('Moot', 'm', { ...(archetype ? { archetype: { name: archetype } } : {}), ...(allowed ? { allowedCrewArchetypes: allowed } : {}) }, { status: { namespace: NS } });
-const crewNamed = (archetype?: string): Manifest => obj('Crew', 'c', archetype ? { archetype: { name: archetype } } : {}, {}, NS);
+const cond = (message: string, status = 'True'): Record<string, unknown> => ({ type: 'ArchetypeResolved', status, message });
+/** A Moot as the operator reports it: the archetype that applies in status, with the ArchetypeResolved message. */
+const mootNamed = (archetype = '', message = 'MootArchetype "commons" applies'): Manifest => obj('Moot', 'm', {}, { status: { namespace: NS, archetype, conditions: [cond(message)] } });
+const crewNamed = (archetype = '', message = 'CrewArchetype "panel" applies'): Manifest => obj('Crew', 'c', {}, { status: { archetype, conditions: [cond(message)] } }, NS);
 const crewArchetype = (name: string, roles: string[]): Manifest => obj('CrewArchetype', name, { roles: roles.map((r) => ({ name: r })) });
 const mootArchetype = (name: string): Manifest => obj('MootArchetype', name);
 const prompt = (name: string, namespace: string, labels: Record<string, string>, file: string, content: string): Manifest => ({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'PromptModule', metadata: { name, namespace, labels }, spec: { file, content } });
 const archFile = (layer: string, archetype: string, file: string, content: string, role?: string): Manifest => prompt(`${archetype}-${role ?? 'any'}-${file}`, OPS, { 'kubemoot.ai/layer': layer, 'kubemoot.ai/archetype': archetype, ...(role ? { 'kubemoot.ai/role': role } : {}) }, file, content);
 const agent = (name: string, discussRole?: string): Manifest => ({ apiVersion: 'kubemoot.ai/v1alpha1', kind: 'Agent', metadata: { name, namespace: NS, labels: { 'kubemoot.ai/crew': 'c' } }, spec: discussRole ? { discussRole } : {} });
-const panel = (roles = ['coordinator', 'analyst']): Archetypes => resolveArchetypes({ moot: mootNamed(), crew: crewNamed(), mootArchetypes: [mootArchetype('commons')], crewArchetypes: [crewArchetype('panel', roles)] });
+const panel = (roles = ['coordinator', 'analyst']): Archetypes => resolveArchetypes({ moot: mootNamed('commons'), crew: crewNamed('panel'), crewArchetypes: [crewArchetype('panel', roles)] });
 const system = (mods: Manifest[], agents: Manifest[], who: string, a: Archetypes | undefined = panel()): string => effectiveFor(clusterPrompts(mods, agents, crew, OPS, a).files, who).system.map((f) => f.body).join('\n\n');
 
-describe('choosing the archetypes as the operator does (archetype_resolve.go)', () => {
-  it('takes the one a Moot or Crew names, else the install default, and says a default was used', () => {
-    expect(chooseMootArchetype(mootNamed('swarm'))).toEqual({ name: 'swarm', defaulted: false });
-    expect(chooseMootArchetype(mootNamed())).toEqual({ name: 'commons', defaulted: true });
-    expect(chooseMootArchetype(undefined, { moot: 'custom', crew: 'x' })).toEqual({ name: 'custom', defaulted: true });
-    expect(chooseCrewArchetype(crewNamed('debate'), undefined)).toEqual({ name: 'debate', defaulted: false });
-    expect(chooseCrewArchetype(crewNamed(), mootNamed())).toEqual({ name: 'panel', defaulted: true });
-    expect(chooseCrewArchetype(undefined, undefined)).toEqual({ name: 'panel', defaulted: true });
-    expect(chooseCrewArchetype(obj('Crew', 'c', { archetype: { name: '' } }), undefined).defaulted).toBe(true);
+describe('the archetypes the operator reports (status.archetype)', () => {
+  it('reads the names from the status of the Moot and the Crew, and an empty name when there is none', () => {
+    expect(archetypeOf(crewNamed('debate'))).toBe('debate');
+    expect(archetypeOf(crewNamed(''))).toBe('');
+    expect(archetypeOf(obj('Crew', 'c'))).toBe('');
+    expect(archetypeOf(undefined)).toBe('');
+    const a = resolveArchetypes({ moot: mootNamed('swarm'), crew: crewNamed('debate'), crewArchetypes: [crewArchetype('debate', ['judge'])] });
+    expect(a).toMatchObject({ moot: 'swarm', crew: 'debate', roles: ['judge'] });
+    expect(archetypeSummary(a)).toBe('swarm / debate');
   });
 
-  it('applies the Moot allow-list: the default when allowed, else the first listed, and a named one outside the list is refused', () => {
-    expect(mootDefaultCrewArchetype(mootNamed(undefined, ['debate', 'panel']))).toBe('panel');
-    expect(mootDefaultCrewArchetype(mootNamed(undefined, ['debate', 'hierarchy']))).toBe('debate');
-    expect(mootDefaultCrewArchetype(mootNamed(undefined, []))).toBe('panel');
-    expect(chooseCrewArchetype(crewNamed('hierarchy'), mootNamed(undefined, ['debate']))).toEqual({ name: 'debate', defaulted: false, refused: 'hierarchy' });
-    expect(chooseCrewArchetype(crewNamed('debate'), mootNamed(undefined, ['debate']))).toEqual({ name: 'debate', defaulted: false });
-    expect(chooseCrewArchetype(crewNamed(), mootNamed(undefined, ['debate']))).toEqual({ name: 'debate', defaulted: true });
+  it('works nothing out itself: a Crew with no spec.archetype takes whatever the status says', () => {
+    expect(resolveArchetypes({ crew: crewNamed('whatever-the-operator-chose'), crewArchetypes: [] }).crew).toBe('whatever-the-operator-chose');
   });
 
   it('finds the Moot of a namespace by its status, and none for an unknown or empty namespace', () => {
@@ -62,34 +59,56 @@ describe('choosing the archetypes as the operator does (archetype_resolve.go)', 
 });
 
 describe('notes', () => {
-  it('says an install default was used, a name applies, an archetype is missing, or one was refused', () => {
-    expect(archetypeNotes(panel())).toEqual(['MootArchetype commons applies: spec.archetype names none, so this is the install default.', 'CrewArchetype panel applies: spec.archetype names none, so this is the install default.']);
-    expect(archetypeSummary(panel())).toBe('commons (install default) / panel (install default)');
-    const named = resolveArchetypes({ moot: mootNamed('swarm'), crew: crewNamed('debate'), mootArchetypes: [mootArchetype('swarm')], crewArchetypes: [crewArchetype('debate', [])] });
-    expect(archetypeNotes(named)).toEqual(['MootArchetype swarm applies.', 'CrewArchetype debate applies.']);
-    expect(archetypeSummary(named)).toBe('swarm / debate');
-    const missing = resolveArchetypes({ mootArchetypes: [], crewArchetypes: [] });
-    expect(archetypeNotes(missing)[1]).toMatch(/panel is not installed/);
-    const refused = resolveArchetypes({ moot: mootNamed(undefined, ['debate']), crew: crewNamed('hierarchy'), mootArchetypes: [], crewArchetypes: [crewArchetype('debate', [])] });
-    expect(archetypeNotes(refused)[1]).toMatch(/hierarchy is not in the Moot's allowedCrewArchetypes; debate applies instead/);
+  it("shows the operator's ArchetypeResolved message as it is: install default, not allowed, not installed", () => {
+    const defaulted = 'spec.archetype names no CrewArchetype, so the install\'s default "panel" applies; name one to choose how it is coordinated';
+    const refused = 'CrewArchetype "hierarchy" is not in the Moot\'s allowedCrewArchetypes; "debate" applies instead';
+    const a = resolveArchetypes({ moot: mootNamed('commons', 'MootArchetype "commons" is not installed, so no archetype files reach the agents'), crew: crewNamed('debate', refused), crewArchetypes: [] });
+    expect(a.notes).toEqual(['MootArchetype "commons" is not installed, so no archetype files reach the agents', refused]);
+    expect(resolveArchetypes({ crew: crewNamed('panel', defaulted), crewArchetypes: [] }).notes[1]).toBe(defaulted);
   });
 
-  it('notes an undeclared role, and nothing for a declared role, no role or an archetype that is not installed', () => {
-    expect(roleNote(panel(), 'poet')).toMatch(/declares no role "poet".*ArchetypeRoleUnknown/);
-    expect(roleNote(panel(), 'coordinator')).toBeUndefined();
-    expect(roleNote(panel(), undefined)).toBeUndefined();
-    expect(roleNote(panel(), '')).toBeUndefined();
-    expect(roleNote(resolveArchetypes({ mootArchetypes: [], crewArchetypes: [] }), 'poet')).toBeUndefined();
+  it('says why no archetype layer is shown when the status carries no name or no message (an older operator, or nothing resolves)', () => {
+    const a = resolveArchetypes({ moot: obj('Moot', 'm'), crew: obj('Crew', 'c'), crewArchetypes: [] });
+    expect(a).toMatchObject({ moot: '', crew: '' });
+    expect(a.notes[0]).toMatch(/reports no MootArchetype for this Moot.*older operator/);
+    expect(a.notes[1]).toMatch(/reports no CrewArchetype for this Crew/);
+    expect(resolveArchetypes({ crewArchetypes: [] }).notes[0]).toMatch(/for this Moot/);
+    expect(archetypeSummary(a)).toBe('none / none');
+  });
+
+  const rolePlay = (spec: Record<string, unknown>, conditions?: unknown[]): Manifest => ({ ...agent('x'), spec, status: { conditions } } as Manifest);
+
+  it("reads the Agent's ArchetypeRole condition when it carries one", () => {
+    const flagged = rolePlay({ discussRole: 'poet' }, [{ type: 'ArchetypeRole', status: 'False', reason: 'ArchetypeRoleUnknown', message: 'CrewArchetype "panel" declares no role "poet"' }]);
+    expect(roleNote(panel(), flagged)).toBe('CrewArchetype "panel" declares no role "poet"');
+  });
+
+  it('works out an undeclared role when there is no condition, and notes nothing for a declared role, no role or no archetype', () => {
+    expect(roleNote(panel(), rolePlay({ discussRole: 'poet' }))).toMatch(/declares no role "poet"/);
+    expect(roleNote(panel(), rolePlay({ discussRole: 'coordinator' }))).toBeUndefined();
+    expect(roleNote(panel(), rolePlay({}))).toBeUndefined();
+    expect(roleNote(panel([]), rolePlay({ discussRole: 'poet' }))).toBeUndefined();
+    expect(roleNote(resolveArchetypes({ crewArchetypes: [] }), rolePlay({ discussRole: 'poet' }))).toBeUndefined();
+  });
+
+  it('trusts a cleared condition: a present ArchetypeRole condition that is not False means the role is declared', () => {
+    expect(roleNote(panel(), rolePlay({ discussRole: 'poet' }, [{ type: 'ArchetypeRole', status: 'True', message: 'ok' }]))).toBeUndefined();
   });
 });
 
 describe('which modules make the archetype layers', () => {
   const mods = [archFile('moot-archetype', 'commons', 'asking.md', 'a'), archFile('moot-archetype', 'other', 'x.md', 'x'), archFile('crew-archetype', 'panel', 'part.md', 'p'), archFile('crew-archetype', 'panel', 'open.md', 'o', 'coordinator'), archFile('crew-archetype', 'panel', 'craft.md', 'c', 'analyst'), archFile('crew-archetype', 'debate', 'd.md', 'd'), prompt('wrong-ns', 'elsewhere', { 'kubemoot.ai/layer': 'moot-archetype', 'kubemoot.ai/archetype': 'commons' }, 'w.md', 'w')];
-  const names = (role?: string): string[] => archetypeModulesFor(mods, OPS, panel(), role).map((m) => String(m.spec && (m.spec as { file: string }).file)).sort();
+  const names = (role?: string): string[] => archetypeModulesFor(mods, OPS, panel(), agent('x', role)).map((m) => String(m.spec && (m.spec as { file: string }).file)).sort();
 
   it('takes the Moot archetype files, the role-less crew files and the agent role files, from the operator namespace only', () => {
     expect(names('coordinator')).toEqual(['asking.md', 'open.md', 'part.md']);
     expect(names('analyst')).toEqual(['asking.md', 'craft.md', 'part.md']);
+  });
+
+  it('adds no file for a side the operator names no archetype for', () => {
+    const none = resolveArchetypes({ crewArchetypes: [] });
+    expect(archetypeModulesFor(mods, OPS, none, agent('x', 'coordinator'))).toEqual([]);
+    expect(archetypeModulesFor(mods, OPS, { ...none, crew: 'panel' }, agent('x')).map((m) => m.metadata.name)).toEqual(['panel-any-part.md']);
   });
 
   it('gives an agent with an unknown role or none only the role-less files', () => {
@@ -180,7 +199,7 @@ describe('preview and tree', () => {
     expect(text).toContain('### open.md (crew-archetype layer, role coordinator)');
     expect(text).toContain('### a.md (moot-archetype layer)');
     expect(text).toContain('## Archetypes');
-    expect(text).toContain('install default');
+    expect(text).toContain('MootArchetype "commons" applies');
     expect(text.indexOf('ma')).toBeLessThan(text.indexOf('open'));
   });
 
@@ -191,8 +210,8 @@ describe('preview and tree', () => {
   it('lists the archetype layers with their files and role, an Archetypes row, and the role note on an agent row', () => {
     const rows = crewItems({ ...files, skills: [] }, 'k');
     expect(rows.map((r) => r.label)).toEqual(['Archetypes', 'Moot archetype', 'Crew archetype', 'boss', 'poet']);
-    expect(rows[0]).toMatchObject({ description: 'commons (install default) / panel (install default)' });
-    expect(rows[0].tooltip).toContain('install default');
+    expect(rows[0]).toMatchObject({ description: 'commons / panel' });
+    expect(rows[0].tooltip).toContain('CrewArchetype "panel" applies');
     const crewArch = rows[2].children?.[0];
     expect(crewArch).toMatchObject({ label: 'open.md', description: 'system - role coordinator' });
     expect(crewArch?.tooltip).toContain('role coordinator');
@@ -224,30 +243,33 @@ function cluster(routes: Record<string, string | Error>): KubeTransport {
 const full = (over: Record<string, string | Error> = {}): Record<string, string | Error> => ({
   '/promptmodules': list(archFile('moot-archetype', 'commons', 'ma.md', 'ma'), archFile('crew-archetype', 'panel', 'part.md', 'part'), archFile('crew-archetype', 'panel', 'open.md', 'open', 'coordinator')),
   '/agents': list(agent('boss', 'coordinator'), agent('poet', 'poet')),
-  '/crews': list(crewNamed()), '/moots': list(mootNamed()),
+  '/crews': list(crewNamed('panel')), '/moots': list(mootNamed('commons')),
   '/mootarchetypes': list(mootArchetype('commons')), '/crewarchetypes': list(crewArchetype('panel', ['coordinator'])),
   ...over,
 });
 
 describe('reading the archetypes from the cluster', () => {
-  it('reads a live crew with the archetype layers, the install default note and the role note', async () => {
+  it('reads a live crew with the archetype layers, the operator message and the role note', async () => {
     const out = await readCluster(cluster(full()), crew, 'kubemoot');
-    const boss = effectiveFor(out.files, 'boss');
-    expect(boss.system.map((f) => f.file).sort()).toEqual(['ma.md', 'open.md', 'part.md']);
+    expect(effectiveFor(out.files, 'boss').system.map((f) => f.file).sort()).toEqual(['ma.md', 'open.md', 'part.md']);
     expect(effectiveFor(out.files, 'poet').system.map((f) => f.file).sort()).toEqual(['ma.md', 'part.md']);
-    expect(out.archetypes?.summary).toBe('commons (install default) / panel (install default)');
+    expect(out.archetypes?.summary).toBe('commons / panel');
+    expect(out.archetypes?.notes).toEqual(['MootArchetype "commons" applies', 'CrewArchetype "panel" applies']);
     expect(Object.keys(out.archetypes?.roleNotes ?? {})).toEqual(['poet']);
   });
 
-  it('uses the settings defaults, a named archetype and the Moot allow-list', async () => {
-    const routes = full({ '/crews': list(crewNamed('hierarchy')), '/moots': list(mootNamed('swarm', ['debate'])), '/crewarchetypes': list(crewArchetype('debate', [])), '/mootarchetypes': list(mootArchetype('swarm')) });
-    const a = await readArchetypes(cluster(routes), await discoverKinds(cluster(routes)), { crew: 'c', namespace: NS });
-    expect(a).toMatchObject({ moot: { name: 'swarm', installed: true }, crew: { name: 'debate', refused: 'hierarchy', installed: true } });
-    const other = await readArchetypes(cluster(full()), await discoverKinds(cluster(full())), { crew: 'c', namespace: NS }, { moot: 'tribe', crew: 'cell' });
-    expect(other).toMatchObject({ moot: { name: 'tribe', installed: false }, crew: { name: 'cell', installed: false } });
+  it('follows the status: another archetype, and none when the operator names none', async () => {
+    const other = full({ '/crews': list(crewNamed('debate')), '/crewarchetypes': list(crewArchetype('debate', [])) });
+    const a = await readArchetypes(cluster(other), await discoverKinds(cluster(other)), { crew: 'c', namespace: NS });
+    expect(a).toMatchObject({ moot: 'commons', crew: 'debate', roles: [] });
+    const silent = full({ '/crews': list(obj('Crew', 'c', {}, {}, NS)), '/moots': list(obj('Moot', 'm', {}, { status: { namespace: NS } })) });
+    const out = await readCluster(cluster(silent), crew, 'kubemoot');
+    expect(out.files).toEqual([]);
+    expect(out.archetypes?.summary).toBe('none / none');
+    expect(out.archetypes?.notes[0]).toMatch(/older operator/);
   });
 
-  it('has no archetype layers when the cluster serves no archetype kinds, or an archetype list fails', async () => {
+  it('has no archetype layers when the cluster serves no archetype kinds, or the CrewArchetype list fails', async () => {
     const old = { request: async (_m: string, p: string) => (p.endsWith('/v1alpha1') ? JSON.stringify({ resources: [{ name: 'promptmodules', kind: 'PromptModule', namespaced: true }, { name: 'agents', kind: 'Agent', namespaced: true }] }) : list()) } as KubeTransport;
     expect(await readArchetypes(old, await discoverKinds(old), { crew: 'c', namespace: NS })).toBeUndefined();
     const broken = cluster(full({ '/crewarchetypes': new Error('forbidden') }));
@@ -255,23 +277,8 @@ describe('reading the archetypes from the cluster', () => {
     expect((await readCluster(broken, crew, 'kubemoot')).archetypes).toBeUndefined();
   });
 
-  it('falls back to the defaults when the Moot or Crew cannot be read', async () => {
+  it('reads the status as empty when the Moot or Crew cannot be read', async () => {
     const t = cluster(full({ '/moots': new Error('forbidden'), '/crews': new Error('forbidden') }));
-    expect(await readArchetypes(t, await discoverKinds(t), { crew: 'c', namespace: NS })).toMatchObject({ moot: { defaulted: true }, crew: { defaulted: true } });
-  });
-
-  it('reads the archetype files of a workspace chart from its rendered Crew and agents, by role', async () => {
-    const rendered = [crewNamed('panel'), agent('boss', 'coordinator'), agent('poet', 'poet')];
-    const out = await readLocalArchetypes(cluster(full()), rendered, 'kubemoot');
-    expect(effectiveFor(out.files, 'boss').system.map((f) => f.file).sort()).toEqual(['ma.md', 'open.md', 'part.md']);
-    expect(effectiveFor(out.files, 'poet').system.map((f) => f.file).sort()).toEqual(['ma.md', 'part.md']);
-    expect(out.archetypes?.summary).toBe('commons (install default) / panel');
-    expect(Object.keys(out.archetypes?.roleNotes ?? {})).toEqual(['poet']);
-  });
-
-  it('gives a chart nothing when the archetypes cannot be read, and the defaults when it has no Crew', async () => {
-    expect(await readLocalArchetypes(cluster(full({ '/mootarchetypes': new Error('x') })), [agent('a')], 'kubemoot')).toEqual({ files: [] });
-    const out = await readLocalArchetypes(cluster(full()), [agent('boss', 'coordinator')], 'kubemoot');
-    expect(out.archetypes?.summary).toBe('commons (install default) / panel (install default)');
+    expect(await readArchetypes(t, await discoverKinds(t), { crew: 'c', namespace: NS })).toMatchObject({ moot: '', crew: '' });
   });
 });

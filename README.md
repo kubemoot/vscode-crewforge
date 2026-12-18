@@ -45,7 +45,7 @@ CrewForge writes only Kubemoot resources and Helm releases of them to the cluste
 
 A crew's prompts are markdown files in layers: the Kubemoot base, the Moot archetype, the Moot,
 the crew archetype (with the files of each agent's role), the crew, and each agent. The **Prompt Layers** view lists them by layer for each crew in your workspace and on the
-cluster, shows which archetypes apply (and when an install default was used), marks which file overrides a lower one, and opens an agent's **Effective prompt**, the
+cluster, shows which archetypes the operator reports for the crew, marks which file overrides a lower one, and opens an agent's **Effective prompt**, the
 merged result with the file and layer of each part. Warnings in the editor flag an override
 that changes placeholders or markers, an unknown `use`, and a `schema` that names an absent
 file. See [Prompt layers and the effective prompt](docs/prompt-layers.md).
