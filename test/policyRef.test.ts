@@ -5,6 +5,13 @@ import { obj } from './fakeCluster';
 const CREW = 'apiVersion: kubemoot.ai/v1alpha1\nkind: Crew\nmetadata:\n  name: lab\nspec:\n  description: d\n';
 
 describe('the crew names its scheduling policy', () => {
+  it('indents by two when spec holds only Helm lines, and leaves a Crew whose spec is not a block', () => {
+    const helm = 'kind: Crew\nmetadata:\n  name: lab\nspec:\n{{- if .Values.x }}\n{{- end }}\n';
+    expect(setSchedulingPolicyRef(helm, 'p')).toContain('spec:\n  schedulingPolicyRef: "p"\n');
+    expect(setSchedulingPolicyRef('kind: Crew\nmetadata:\n  name: lab\nspec: {}\n', 'p')).toBeUndefined();
+    expect(setSchedulingPolicyRef('kind: Agent\nmetadata:\n  name: a\n', 'p')).toBeUndefined();
+  });
+
   it('reads the name from the Crew, and finds the policy it names among the objects', () => {
     const objects = [obj('Crew', 'lab', 'n', { schedulingPolicyRef: 'shared' }), obj('Crew', 'other', 'n', {}), obj('CrewSchedulingPolicy', 'shared', 'n', {}), obj('CrewSchedulingPolicy', 'unused', 'n', {})];
     expect(policyNameOf(objects, 'lab')).toBe('shared');
