@@ -142,6 +142,34 @@ describe('createArgs', () => {
   });
 });
 
+describe('the CrewArchetype of a new crew', () => {
+  const request = { name: 'demo', displayName: 'Demo', parent: '/w', members: 1, archetype: 'panel' };
+
+  it('is passed as --archetype only to a kmoot that has --template, where --archetype no longer names the scaffold shape', () => {
+    expect(createArgs(request, undefined, { crewInit: true, template: true })).toEqual(['crew', 'init', 'demo', '--display-name', 'Demo', '--chart', '--no-input', '--dir', '/w', '--archetype', 'panel']);
+    expect(createArgs(request, 'lab', { crewInit: true, template: true }).slice(-2)).toEqual(['--context', 'lab']);
+    expect(createArgs(request, undefined, { crewInit: true })).not.toContain('--archetype');
+    expect(createArgs({ ...request, archetype: undefined }, undefined, { crewInit: true, template: true })).not.toContain('--archetype');
+    expect(createArgs(request)).not.toContain('--archetype');
+    expect(createArgs(request, undefined, { crewInit: true, template: true })).not.toContain('--template');
+  });
+
+  it('is offered when crew init answers its help with --template, and not otherwise', async () => {
+    help = { code: 0, stdout: 'kubectl kmoot crew init\n --display-name\n --template string\n --archetype string\n', stderr: '' };
+    await scaffoldCrew(exec, request);
+    expect(ran[0].args).toEqual(expect.arrayContaining(['--archetype', 'panel']));
+    help = { code: 0, stdout: 'kubectl kmoot crew init\n --display-name\n --archetype string\n', stderr: '' };
+    await scaffoldCrew(exec, request);
+    expect(ran[1].args).not.toContain('--archetype');
+  });
+
+  it('is named in the message when kmoot refuses it', async () => {
+    help = { code: 0, stdout: 'crew init --template\n', stderr: '' };
+    answer = { code: 1, stdout: '', stderr: 'Error: CrewArchetype "ring" not found' };
+    await expect(scaffoldCrew(exec, { ...request, archetype: 'ring' })).rejects.toThrow(/did not accept the CrewArchetype ring.*archetype list.*panel/);
+  });
+});
+
 describe('kubectl kmoot crew init', () => {
   it('is used when kmoot answers its help, and `kubectl kmoot create` otherwise', async () => {
     expect(await supportsCrewInit(exec)).toBe(false);

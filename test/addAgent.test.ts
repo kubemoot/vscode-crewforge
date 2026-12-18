@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { AddAgentPage, writeNew, agentAddArgs, agentFile, agentManifests, agentProblem, ROLES, supportsAgentAdd, type AddAgentDeps, type AgentRequest } from '../src/create/addAgent';
+import { AddAgentPage, appendLine, writeNew, agentAddArgs, agentFile, agentManifests, agentOnlyManifest, agentPromptFile, agentPromptPath, agentProblem, orderFile, orderLine, ROLES, supportsAgentAdd, type AddAgentDeps, type AgentRequest } from '../src/create/addAgent';
 import { shortName } from '../src/crew/displayName';
 import { agentView, relatedView, serverView } from '../src/views/crewDetailsTree';
 import type { Exec } from '../src/source/render';
@@ -45,17 +45,31 @@ describe('the short name of a per-crew object', () => {
 });
 
 describe('the agent the form writes', () => {
-  it('writes an Agent and its PromptModule with the crew prefix, the role, the category label and the display-name annotation', () => {
+  it('writes an Agent and its AGENT.md PromptModule in the agent layer, with the crew prefix, the role, the category label and the display-name annotation', () => {
     const [agent, prompt] = loadAll(agentManifests(request)) as { metadata: { name: string; labels: Record<string, string>; annotations?: Record<string, string> }; spec: Record<string, unknown> }[];
     expect(agent.metadata.name).toBe('lab-events');
     expect(agent.metadata.labels).toEqual({ 'kubemoot.ai/crew': 'lab', 'kubemoot.ai/category': 'Observer' });
     expect(agent.metadata.annotations).toEqual({ 'kubemoot.ai/display-name': 'events' });
-    expect(agent.spec).toMatchObject({ discussRole: 'tooler', description: 'Reads Warning events.', promptRefs: ['discussion-protocol', 'response-style', 'lab-events-system'] });
-    expect(prompt.metadata.name).toBe('lab-events-system');
-    expect(prompt.spec.content).toBe('Reads Warning events.\nAnd restarts.\n');
+    expect(agent.spec).toMatchObject({ discussRole: 'tooler', description: 'Reads Warning events.', promptRefs: ['lab-events'] });
+    expect(JSON.stringify(agent.spec)).not.toMatch(/discussion-protocol|response-style|-system/);
+    expect(prompt.metadata).toMatchObject({ name: 'lab-events', labels: { 'kubemoot.ai/crew': 'lab', 'kubemoot.ai/layer': 'agent', 'kubemoot.ai/agent': 'lab-events' } });
+    expect(prompt.spec).toMatchObject({ file: 'AGENT.md', order: 30 });
+    expect(prompt.spec.content).toBe(agentPromptFile(request));
+    expect(prompt.spec.content).toContain('\nuse: system\n---\n\nReads Warning events.\nAnd restarts.\n');
     const bare = loadAll(agentManifests({ ...request, category: '' })) as { metadata: { labels: Record<string, string> } }[];
     expect(bare[0].metadata.labels).toEqual({ 'kubemoot.ai/crew': 'lab' });
     expect(load('a: ' + JSON.stringify('x: "y"'))).toEqual({ a: 'x: "y"' });
+  });
+
+  it('writes the prompt as a markdown file with frontmatter, and the chart files an agent needs beside the reference crews\' layout', () => {
+    const file = load(agentPromptFile(request).split('---\n')[1]) as Record<string, string>;
+    expect(file).toEqual({ name: 'lab-events', description: 'Reads Warning events.', use: 'system' });
+    expect(agentPromptPath('/w/lab', request)).toBe('/w/lab/prompts/agents/lab-events/AGENT.md');
+    expect(orderFile('/w/lab')).toBe('/w/lab/prompts/order.yaml');
+    expect(orderLine(request)).toBe('lab-events: 30\n');
+    const [agent] = loadAll(agentOnlyManifest(request, 'lab')) as { spec: Record<string, unknown> }[];
+    expect(agent.spec.promptRefs).toEqual(['lab', 'lab-events']);
+    expect((loadAll(agentOnlyManifest(request)) as { spec: Record<string, unknown> }[])[0].spec.promptRefs).toEqual(['lab-events']);
   });
 
   it('offers the discussion roles besides the coordinator, from the docs', () => {
@@ -150,6 +164,29 @@ describe('the Add Agent page', () => {
     expect(written['/w/lab/templates/agent-events.yaml']).toContain('discussRole: analyst');
     expect(done).toBe(1);
     expect(closed).toBe(1);
+  });
+
+  it('writes AGENT.md, the Agent and an order.yaml line in a chart whose prompts are files, and no PromptModule of its own', async () => {
+    const appended: Record<string, string> = {};
+    const page = make({ hasPromptFiles: () => true, append: async (f, t) => void (appended[f] = t) });
+    type(page, 'name', 'events');
+    type(page, 'what', 'Reads events');
+    await page.actions.create();
+    expect(Object.keys(written).sort()).toEqual(['/w/lab/prompts/agents/lab-events/AGENT.md', '/w/lab/templates/agent-events.yaml']);
+    expect(written['/w/lab/prompts/agents/lab-events/AGENT.md']).toContain('Reads events');
+    expect(written['/w/lab/templates/agent-events.yaml']).not.toContain('kind: PromptModule');
+    expect(appended).toEqual({ '/w/lab/prompts/order.yaml': 'lab-events: 30\n' });
+    expect(done).toBe(1);
+  });
+
+  it('appends to a file after its last line, whether or not it ends in a newline', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crewforge-order-'));
+    const file = path.join(dir, 'order.yaml');
+    fs.writeFileSync(file, 'a: 10');
+    await appendLine(file, 'b: 30\n');
+    expect(fs.readFileSync(file, 'utf8')).toBe('a: 10\nb: 30\n');
+    await appendLine(file, 'c: 30\n');
+    expect(fs.readFileSync(file, 'utf8')).toBe('a: 10\nb: 30\nc: 30\n');
   });
 
   it('uses kubectl kmoot agent add when kmoot has it', async () => {

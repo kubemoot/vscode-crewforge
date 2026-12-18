@@ -175,6 +175,35 @@ describe('Create a new crew', () => {
     expect(page.state.error).toBeUndefined();
   });
 
+  it('offers the cluster\'s CrewArchetypes with panel chosen, and writes the one picked with --archetype when kmoot has --template', async () => {
+    const page = make({ archetypes: async () => ['panel', 'ring'], exec: async (_c, args) => (args[0] === 'version' ? { code: 0, stdout: '0.23.0\n', stderr: '' } : args.at(-1) === '--help' ? { code: 0, stdout: 'crew init\n --display-name\n --template string\n', stderr: '' } : (ran.push(args), kmoot)) });
+    expect(page.state.archetype).toBe('panel');
+    const html = await page.render();
+    expect(html).toContain('<select id="f-archetype" data-field="archetype"');
+    expect(html).toContain('<option value="panel" selected>panel</option>');
+    expect(html).toContain('<option value="ring">ring</option>');
+    type(page, 'name', 'demo');
+    type(page, 'archetype', 'ring');
+    await page.actions.create();
+    expect(ran.at(-1)).toEqual(expect.arrayContaining(['--archetype', 'ring']));
+  });
+
+  it('asks for the CrewArchetype as text when the cluster cannot list them, and refuses a name that is not a Kubernetes name', async () => {
+    const page = make({ archetypes: async () => Promise.reject(new Error('no cluster')) });
+    const html = await page.render();
+    expect(html).toContain('id="f-archetype"');
+    expect(html).toContain("The cluster's archetypes could not be listed.");
+    expect(html).not.toContain('<select id="f-archetype"');
+    type(page, 'name', 'demo');
+    type(page, 'archetype', 'Not A Name');
+    expect(page.createBlocked).toMatch(/^CrewArchetype: use lowercase/);
+    expect(await page.render()).toContain('aria-invalid="true"');
+    await page.actions.create();
+    expect(ran).toEqual([]);
+    type(page, 'archetype', 'ring');
+    expect(page.createBlocked).toBeUndefined();
+  });
+
   it('uses the name as the display name when none is given, and passes kmoot warnings on', async () => {
     kmoot = { code: 0, stdout: '', stderr: 'warning: no model' };
     const page = make();
