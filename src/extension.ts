@@ -318,6 +318,10 @@ export function activate(context: vscode.ExtensionContext): CrewForgeApi {
       new AddCrewPage({
         exec: execProgram,
         connection: () => currentConnection(tree),
+        archetypes: async () => {
+          const { client } = tree.connection ?? connect();
+          return listNames(client, await discoverKinds(client), 'CrewArchetype');
+        },
         list: sourceList,
         find: (folder) => service.find(folder),
         reload: () => sources.reload(),

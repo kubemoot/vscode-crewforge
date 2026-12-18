@@ -1,9 +1,11 @@
+import { existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { DISPLAY_NAME_ANNOTATION } from '../crew/displayName';
 import { escape, heading } from '../dashboard/html';
 import type { PageModel } from '../dashboard/pagePanel';
 import type { Exec } from '../source/render';
+import { AGENT_LABEL, LAYER_LABEL, SYSTEM_USE } from '../prompts/model';
 import { textField } from './addCrewPage';
 
 /** How an agent takes part in a discussion, by Kubemoot's `spec.discussRole`. */
@@ -56,17 +58,21 @@ export function agentProblem(request: AgentRequest, taken: string[]): string | u
 
 const quoted = (text: string): string => JSON.stringify(text);
 
-/** The agent's manifests as YAML: the Agent, and the PromptModule that holds its system prompt. */
-export function agentManifests(request: AgentRequest): string {
+/** The order an agent's prompt gets among the files of the agent layer, as the chart's prompts/order.yaml gives its specialists. */
+export const AGENT_PROMPT_ORDER = 30;
+
+/** The agent's prompt as the markdown file the operator reads: frontmatter naming it, then what it does in the person's words. */
+export function agentPromptFile(request: AgentRequest): string {
+  const full = agentFullName(request.crew, request.name.trim());
+  const what = request.what.trim();
+  return ['---', `name: ${full}`, `description: ${quoted(what.split(/\r?\n/)[0])}`, `use: ${SYSTEM_USE}`, '---', '', what, ''].join('\n');
+}
+
+/** The Agent object of a new agent; it composes the one PromptModule of its AGENT.md, named for the agent, after the crew's own when the chart has one. */
+function agentObject(request: AgentRequest, promptRefs: string[]): string[] {
   const full = agentFullName(request.crew, request.name.trim());
   const category = request.category.trim();
   const labels = [`    kubemoot.ai/crew: ${quoted(request.crew)}`, ...(category ? [`    ${CATEGORY_LABEL}: ${quoted(category)}`] : [])].join('\n');
-  const prompt = request.what
-    .trim()
-    .split(/\r?\n/)
-    .map((l) => (l === '' ? '' : `    ${l}`))
-    .join('\n');
-  const discuss = [`  discussRole: ${request.role}`];
   return [
     'apiVersion: kubemoot.ai/v1alpha1',
     'kind: Agent',
@@ -79,25 +85,60 @@ export function agentManifests(request: AgentRequest): string {
     'spec:',
     '  type: chat',
     `  description: ${quoted(request.what.trim().split(/\r?\n/)[0])}`,
-    ...discuss,
-    `  promptRefs: [discussion-protocol, response-style, ${full}-system]`,
+    `  discussRole: ${request.role}`,
+    `  promptRefs: [${promptRefs.join(', ')}]`,
     '  deployment:',
     '    replicas: 1',
     '    port: 8080',
+    '',
+  ];
+}
+
+/** The Agent alone, for a chart whose prompts folder renders the PromptModules from the files under it. */
+export function agentOnlyManifest(request: AgentRequest, crewModule?: string): string {
+  const full = agentFullName(request.crew, request.name.trim());
+  return agentObject(request, [...(crewModule ? [crewModule] : []), full]).join('\n');
+}
+
+/**
+ * The agent's manifests as YAML for a source with no prompts folder: the Agent, and the PromptModule that holds its AGENT.md, in
+ * the agent layer (labels kubemoot.ai/layer and kubemoot.ai/agent, spec.file AGENT.md). The agent's own file is all it composes:
+ * the operator brings the base and archetype layers.
+ */
+export function agentManifests(request: AgentRequest): string {
+  const full = agentFullName(request.crew, request.name.trim());
+  const prompt = agentPromptFile(request)
+    .split('\n')
+    .map((l) => (l === '' ? '' : `    ${l}`))
+    .join('\n');
+  return [
+    ...agentObject(request, [full]),
     '---',
     'apiVersion: kubemoot.ai/v1alpha1',
     'kind: PromptModule',
     'metadata:',
-    `  name: ${full}-system`,
+    `  name: ${full}`,
     '  labels:',
     `    kubemoot.ai/crew: ${quoted(request.crew)}`,
+    `    ${LAYER_LABEL}: agent`,
+    `    ${AGENT_LABEL}: ${full}`,
     'spec:',
-    '  order: 30',
+    '  file: AGENT.md',
+    `  order: ${AGENT_PROMPT_ORDER}`,
     '  content: |',
     prompt,
     '',
   ].join('\n');
 }
+
+/** Where the agent's prompt goes in a chart whose prompts folder holds the files (as the reference crews do): prompts/agents/<agent>/AGENT.md. */
+export const agentPromptPath = (root: string, request: AgentRequest): string => path.join(root, 'prompts', 'agents', agentFullName(request.crew, request.name.trim()), 'AGENT.md');
+
+/** The chart's prompts/order.yaml, which gives each prompt module its order. */
+export const orderFile = (root: string): string => path.join(root, 'prompts', 'order.yaml');
+
+/** The line of prompts/order.yaml for a new agent. */
+export const orderLine = (request: AgentRequest): string => `${agentFullName(request.crew, request.name.trim())}: ${AGENT_PROMPT_ORDER}\n`;
 
 /** Where the agent's file goes in a source: a chart's templates folder, or the bundle's own folder. */
 export const agentFile = (root: string, kind: 'helm' | 'bundle', name: string): string => path.join(root, kind === 'helm' ? 'templates' : '', `agent-${name.trim()}.yaml`);
@@ -128,6 +169,10 @@ export interface AddAgentDeps {
   done: () => Promise<void>;
   close: () => Thenable<unknown>;
   write?: (file: string, text: string) => Promise<void>;
+  /** Adds a line to the end of a file; the chart's prompts/order.yaml takes the agent's. */
+  append?: (file: string, text: string) => Promise<void>;
+  /** Whether the source keeps its prompts as files under prompts/ (a prompts/order.yaml beside the chart); a plain YAML source does not. */
+  hasPromptFiles?: (root: string) => boolean;
 }
 
 interface AgentForm extends AgentRequest {
@@ -139,6 +184,12 @@ interface AgentForm extends AgentRequest {
 export async function writeNew(file: string, text: string): Promise<void> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, text, { flag: 'wx' });
+}
+
+/** Adds a line to the end of a file, after a newline if the file does not end in one. */
+export async function appendLine(file: string, text: string): Promise<void> {
+  const have = await fs.readFile(file, 'utf8');
+  await fs.appendFile(file, `${have === '' || have.endsWith('\n') ? '' : '\n'}${text}`);
 }
 
 /** The Add Agent form: a name, what the agent does, how it takes part, and an optional category of the person's own. */
@@ -233,6 +284,15 @@ export class AddAgentPage implements PageModel {
       if (result.code !== 0) throw new Error(`kmoot could not add the agent: ${result.stderr.trim() || result.stdout.trim()}`);
       return;
     }
-    await (this.deps.write ?? writeNew)(agentFile(this.deps.root, this.deps.kind, s.name), agentManifests(s));
+    const write = this.deps.write ?? writeNew;
+    const files = this.deps.hasPromptFiles ?? ((root: string) => existsSync(orderFile(root)));
+    if (this.deps.kind === 'helm' && files(this.deps.root)) {
+      const crewModule = existsSync(path.join(this.deps.root, 'prompts', 'crew', 'CREW.md')) ? this.deps.crew : undefined;
+      await write(agentPromptPath(this.deps.root, s), agentPromptFile(s));
+      await write(agentFile(this.deps.root, 'helm', s.name), agentOnlyManifest(s, crewModule));
+      await (this.deps.append ?? appendLine)(orderFile(this.deps.root), orderLine(s));
+      return;
+    }
+    await write(agentFile(this.deps.root, this.deps.kind, s.name), agentManifests(s));
   }
 }

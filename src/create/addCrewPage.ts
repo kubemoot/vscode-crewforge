@@ -12,7 +12,7 @@ import type { CrewSource } from '../source/discover';
 import type { Exec } from '../source/render';
 import type { SourceNode } from '../views/sourceTree';
 import { logOutput, showErrorText, showOutput } from '../views/notify';
-import { KMOOT_RELEASES, kmootProblem, ScaffoldError, scaffoldCrew } from './scaffold';
+import { DEFAULT_CREW_ARCHETYPE, KMOOT_RELEASES, kmootProblem, ScaffoldError, scaffoldCrew } from './scaffold';
 
 /** Where the Open dialog was last pointed, kept so the next one starts there. */
 export const LAST_FOLDER_KEY = 'crewforge.lastFolder';
@@ -34,6 +34,10 @@ export interface FormState {
   /** True once the person typed in the Kubernetes name, so it stops following the display name. */
   nameEdited: boolean;
   folder: string;
+  /** The CrewArchetype the new crew runs on, as `Crew.spec.archetype`. */
+  archetype: string;
+  /** The CrewArchetypes the cluster has, when it could be read; the field is text when it could not. */
+  archetypes?: string[];
   found?: Found[];
   /** The roots of the found crews that are ticked. */
   ticked: Set<string>;
@@ -48,14 +52,18 @@ export interface FormState {
   moot?: { name: string; namespace: string };
 }
 
+const ARCHETYPE_NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
+const ARCHETYPE_PROBLEM = "CrewArchetype: use lowercase letters, digits and '-', starting and ending with a letter or digit.";
+
 /** The first thing wrong with a Create form, in plain words, or undefined when it can be created. */
-export function createProblem(state: Pick<FormState, 'display' | 'name' | 'folder'>, isFolder: (dir: string) => boolean, exists: (target: string) => boolean): string | undefined {
+export function createProblem(state: Pick<FormState, 'display' | 'name' | 'folder'> & { archetype?: string }, isFolder: (dir: string) => boolean, exists: (target: string) => boolean): string | undefined {
   if (state.display.trim() !== '') {
     const shown = displayNameProblem(state.display);
     if (shown) return `Display name: ${shown}`;
   }
   const named = crewNameProblem(state.name);
   if (named) return `Kubernetes name: ${named}`;
+  if (state.archetype !== undefined && !ARCHETYPE_NAME.test(state.archetype.trim())) return ARCHETYPE_PROBLEM;
   if (state.folder.trim() === '') return 'Choose a folder.';
   if (!isFolder(state.folder.trim())) return `The folder ${state.folder.trim()} does not exist.`;
   const target = path.join(state.folder.trim(), state.name.trim());
@@ -77,6 +85,8 @@ function addLabel(n: number): string {
 export interface AddCrewDeps {
   exec: Exec;
   connection: () => Pick<Connection, 'source' | 'context'> | undefined;
+  /** The names of the CrewArchetypes the cluster has; rejects or is absent when it cannot be read. */
+  archetypes?: () => Promise<string[]>;
   list: { add(roots: string[]): Promise<void>; roots(): string[] };
   find: (folder: string) => Promise<CrewSource[]>;
   reload: () => Promise<SourceNode[]>;
@@ -128,7 +138,7 @@ export class AddCrewPage implements PageModel {
 
   constructor(private readonly deps: AddCrewDeps) {
     const folder = deps.memory?.get<string>(LAST_FOLDER_KEY) ?? deps.workspaceFolders()[0] ?? '';
-    this.state = { mode: 'create', display: '', name: '', nameEdited: false, folder, ticked: new Set(), busy: false, kmootError: false };
+    this.state = { mode: 'create', display: '', name: '', nameEdited: false, folder, archetype: DEFAULT_CREW_ARCHETYPE, ticked: new Set(), busy: false, kmootError: false };
   }
 
   title(): string {
@@ -168,6 +178,7 @@ export class AddCrewPage implements PageModel {
   }
 
   async render(): Promise<string> {
+    if (this.state.mode === 'create' && this.state.archetypes === undefined) this.state.archetypes = await this.deps.archetypes?.().catch(() => []) ?? [];
     return renderForm(this.state, this.createBlocked, this.chosen.length);
   }
 
@@ -214,6 +225,7 @@ export class AddCrewPage implements PageModel {
     if (field.startsWith('pick:')) (value === 'true' ? this.tickOn : this.tickOff).call(this, field.slice('pick:'.length));
     else if (field === 'mode') s.mode = value === 'add' ? 'add' : 'create';
     else if (field === 'display') this.typeDisplay(value);
+    else if (field === 'archetype') s.archetype = value;
     else if (field === 'name') {
       s.name = value;
       s.nameEdited = value.trim() !== '';
@@ -283,7 +295,7 @@ export class AddCrewPage implements PageModel {
       const parent = this.state.folder.trim();
       const name = this.state.name.trim();
       const displayName = this.state.display.trim() || name;
-      const created = await scaffoldCrew(this.deps.exec, { name, displayName, parent, members: 1 }, this.deps.connection());
+      const created = await scaffoldCrew(this.deps.exec, { name, displayName, parent, members: 1, archetype: this.state.archetype.trim() }, this.deps.connection());
       if (created.warnings) logOutput(`kmoot: ${created.warnings}`);
       await this.deps.memory?.update(LAST_FOLDER_KEY, parent);
       await this.deps.list.add([created.root]);
@@ -362,6 +374,20 @@ export function textField(id: string, label: string, field: string, value: strin
   return `<div class="field"><label for="${id}">${escape(label)}</label><input type="text" id="${id}" data-field="${field}" value="${escape(value)}" aria-describedby="${described}" autocomplete="off" spellcheck="false"${invalid}${af}>${shown}<p class="muted" id="${described}">${hint}</p></div>`;
 }
 
+const ARCHETYPE_HINT = "How the crew's agents work together: its roles, phases and signals (a CrewArchetype). The crew names it in spec.archetype.";
+
+/** The CrewArchetype choice: the cluster's archetypes to pick from when they could be read, a name to type when not. */
+function archetypeField(state: FormState): string {
+  const names = state.archetypes ?? [];
+  if (names.length === 0) {
+    const problem = ARCHETYPE_NAME.test(state.archetype.trim()) ? undefined : ARCHETYPE_PROBLEM;
+    return textField('f-archetype', 'CrewArchetype', 'archetype', state.archetype, `${ARCHETYPE_HINT} The cluster's archetypes could not be listed.`, problem);
+  }
+  const all = names.includes(state.archetype) ? names : [state.archetype, ...names];
+  const options = all.map((n) => `<option value="${escape(n)}"${n === state.archetype ? ' selected' : ''}>${escape(n)}</option>`).join('');
+  return `<div class="field"><label for="f-archetype">CrewArchetype</label><select id="f-archetype" data-field="archetype" aria-describedby="f-archetype-hint">${options}</select><p class="muted" id="f-archetype-hint">${escape(ARCHETYPE_HINT)}</p></div>`;
+}
+
 const NAME_RULE = `Lowercase letters, digits and '-', at most ${MAX_CREW_NAME} characters. <button type="button" class="link" data-action="learnNames" title="Opens the Kubernetes page on names">Learn more about Kubernetes names</button>`;
 
 function createForm(state: FormState): string {
@@ -372,6 +398,7 @@ function createForm(state: FormState): string {
   const fields =
     textField('f-display', 'Display name', 'display', state.display, 'The name people read; any text. Optional: the Kubernetes name is used when it is empty.', displayProblem, true) +
     textField('f-name', 'Kubernetes name', 'name', state.name, state.nameEdited ? NAME_RULE : `Follows the display name until you change it. ${NAME_RULE}`, nameProblem) +
+    archetypeField(state) +
     folderField(state, 'f-folder');
   return `${fields}<p class="preview" aria-live="polite">${escape(preview)}</p>`;
 }
