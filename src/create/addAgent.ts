@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { load } from 'js-yaml';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { DISPLAY_NAME_ANNOTATION } from '../crew/displayName';
@@ -61,11 +62,16 @@ const quoted = (text: string): string => JSON.stringify(text);
 /** The order an agent's prompt gets among the files of the agent layer, as the chart's prompts/order.yaml gives its specialists. */
 export const AGENT_PROMPT_ORDER = 30;
 
-/** The agent's prompt as the markdown file the operator reads: frontmatter naming it, then what it does in the person's words. */
+/** The agent's prompt as the markdown file the operator reads: frontmatter naming it, then an ADL domain of what it does, each of the person's lines an ASSERT. */
 export function agentPromptFile(request: AgentRequest): string {
   const full = agentFullName(request.crew, request.name.trim());
   const what = request.what.trim();
-  return ['---', `name: ${full}`, `description: ${quoted(what.split(/\r?\n/)[0])}`, `use: ${SYSTEM_USE}`, '---', '', what, ''].join('\n');
+  const first = what.split(/\r?\n/)[0];
+  const asserts = what
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== '')
+    .map((l) => `ASSERT ${l.trim()}`);
+  return ['---', `name: ${full}`, `description: ${quoted(first)}`, `use: ${SYSTEM_USE}`, '---', '', `DEFINE DOMAIN ${request.name.trim()}`, `DESCRIPTION ${first}`, '', ...asserts, ''].join('\n');
 }
 
 /** The Agent object of a new agent; it composes the one PromptModule of its AGENT.md, named for the agent, after the crew's own when the chart has one. */
@@ -173,6 +179,18 @@ export interface AddAgentDeps {
   append?: (file: string, text: string) => Promise<void>;
   /** Whether the source keeps its prompts as files under prompts/ (a prompts/order.yaml beside the chart); a plain YAML source does not. */
   hasPromptFiles?: (root: string) => boolean;
+  /** The name of the chart at `root`, which the crew's own module (CREW.md) is named for; undefined when it has none. */
+  chartName?: (root: string) => string | undefined;
+}
+
+/** The name in the chart's Chart.yaml, or undefined when the file or the name is missing. */
+export function chartNameIn(root: string): string | undefined {
+  try {
+    const name = (load(readFileSync(path.join(root, 'Chart.yaml'), 'utf8')) as { name?: unknown } | undefined)?.name;
+    return typeof name === 'string' && name !== '' ? name : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 interface AgentForm extends AgentRequest {
@@ -286,13 +304,17 @@ export class AddAgentPage implements PageModel {
     }
     const write = this.deps.write ?? writeNew;
     const files = this.deps.hasPromptFiles ?? ((root: string) => existsSync(orderFile(root)));
-    if (this.deps.kind === 'helm' && files(this.deps.root)) {
-      const crewModule = existsSync(path.join(this.deps.root, 'prompts', 'crew', 'CREW.md')) ? this.deps.crew : undefined;
-      await write(agentPromptPath(this.deps.root, s), agentPromptFile(s));
-      await write(agentFile(this.deps.root, 'helm', s.name), agentOnlyManifest(s, crewModule));
-      await (this.deps.append ?? appendLine)(orderFile(this.deps.root), orderLine(s));
-      return;
-    }
+    if (this.deps.kind === 'helm' && files(this.deps.root)) return this.addPromptFiles(write);
     await write(agentFile(this.deps.root, this.deps.kind, s.name), agentManifests(s));
+  }
+
+  /** An agent of a chart whose prompts are files: its AGENT.md, its Agent, and its line in order.yaml. */
+  private async addPromptFiles(write: (file: string, text: string) => Promise<void>): Promise<void> {
+    const s = this.state;
+    const root = this.deps.root;
+    const crewModule = existsSync(path.join(root, 'prompts', 'crew', 'CREW.md')) ? (this.deps.chartName ?? chartNameIn)(root) : undefined;
+    await write(agentPromptPath(root, s), agentPromptFile(s));
+    await write(agentFile(root, 'helm', s.name), agentOnlyManifest(s, crewModule));
+    await (this.deps.append ?? appendLine)(orderFile(root), orderLine(s));
   }
 }

@@ -12,7 +12,7 @@ import type { Located } from '../src/source/locate';
 import type { Manifest } from '../src/source/manifests';
 import { referrersOf, removalPlan } from '../src/source/removeObject';
 import type { SourceEntry } from '../src/source/service';
-import { collectionOf, head, labelsHelperIn, promptContent, type Answers, type SourceStyle } from '../src/source/templates';
+import { head, labelsHelperIn, promptContent, type Answers, type SourceStyle } from '../src/source/templates';
 import type { SourceNode } from '../src/views/sourceTree';
 import { obj } from './fakeCluster';
 import { fixture } from './fakes';
@@ -75,7 +75,6 @@ describe('the templates of Add <Kind>', () => {
     const model = load(DEFINITIONS.Model.yaml(BUNDLE, { ...ANSWERS.Model, contextLength: '' })) as { metadata: { labels: Record<string, string> }; spec: Record<string, unknown> };
     expect(model.spec.contextLength).toBeUndefined();
     expect(model.metadata.labels['capability/reasoning']).toBe('true');
-    expect(collectionOf('team-docs')).toBe('team_docs');
   });
 
   it('write a crew-local Model with its size and abilities and no latencyClass, saying it replaces the catalog', () => {
@@ -395,7 +394,7 @@ describe('Add <Kind> and Remove from Source', () => {
       expect((spec?.fields[4] as { value?: string }).value).toBe('0');
       expect((await rulesIn())[1]).toEqual({ phase: 'triage', require: { matchLabels: { 'capability/tool-calling': 'true', 'capability/reasoning': 'true' } }, preferFaster: 30, prefer: [{ weight: 100, selector: { matchLabels: { 'kubemoot.ai/size': 'small' } } }] });
       expect(recorded.executed.map((e) => e.id)).toEqual(['vscode.open', 'crewforge.lintCrew']);
-      expect(recorded.executed[0].args[1]).toMatchObject({ selection: { startLine: 46 } });
+      expect(recorded.executed[0].args[1]).toMatchObject({ selection: { startLine: 50 } });
       expect(reloads).toBe(1);
       expect(revealed).toEqual([policyFile()]);
     });

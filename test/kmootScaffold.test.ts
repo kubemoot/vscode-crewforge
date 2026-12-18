@@ -62,8 +62,8 @@ describe('an undeployed kubectl kmoot scaffold in Crew Sources', () => {
     expect(click.command).toBe('crewforge.openObjectPage');
     const item = (click.arguments![0] as Extract<SourceNode, { kind: 'declared' }>).item;
     expect(item.file).toBe(path.join(SCAFFOLD, 'templates', 'agents.yaml'));
-    expect(item.line).toBe(48);
-    expect(await provider.getChildren(children[2])).toHaveLength(7);
+    expect(item.line).toBe(52);
+    expect(await provider.getChildren(children[2])).toHaveLength(4);
     // The crew ships no Models: the cluster's model catalog supplies them.
     expect(await provider.getChildren(children[4])).toEqual([]);
     expect(provider.getTreeItem(children[4]).description).toBe("the cluster's model catalog");

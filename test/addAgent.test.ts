@@ -55,7 +55,7 @@ describe('the agent the form writes', () => {
     expect(prompt.metadata).toMatchObject({ name: 'lab-events', labels: { 'kubemoot.ai/crew': 'lab', 'kubemoot.ai/layer': 'agent', 'kubemoot.ai/agent': 'lab-events' } });
     expect(prompt.spec).toMatchObject({ file: 'AGENT.md', order: 30 });
     expect(prompt.spec.content).toBe(agentPromptFile(request));
-    expect(prompt.spec.content).toContain('\nuse: system\n---\n\nReads Warning events.\nAnd restarts.\n');
+    expect(prompt.spec.content).toContain('\nuse: system\n---\n\nDEFINE DOMAIN events\nDESCRIPTION Reads Warning events.\n\nASSERT Reads Warning events.\nASSERT And restarts.\n');
     const bare = loadAll(agentManifests({ ...request, category: '' })) as { metadata: { labels: Record<string, string> } }[];
     expect(bare[0].metadata.labels).toEqual({ 'kubemoot.ai/crew': 'lab' });
     expect(load('a: ' + JSON.stringify('x: "y"'))).toEqual({ a: 'x: "y"' });
@@ -177,6 +177,24 @@ describe('the Add Agent page', () => {
     expect(written['/w/lab/templates/agent-events.yaml']).not.toContain('kind: PromptModule');
     expect(appended).toEqual({ '/w/lab/prompts/order.yaml': 'lab-events: 30\n' });
     expect(done).toBe(1);
+  });
+
+  it('lists the crew module under the chart\'s name, which is not always the crew\'s', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-chart-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'prompts', 'crew'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'prompts', 'crew', 'CREW.md'), '---\nname: help-desk\n---\n');
+      fs.writeFileSync(path.join(dir, 'Chart.yaml'), 'apiVersion: v2\nname: help-desk\nversion: 0.0.0\n');
+      const page = make({ root: dir, hasPromptFiles: () => true, append: async () => undefined });
+      type(page, 'name', 'events');
+      type(page, 'what', 'Reads events');
+      await page.actions.create();
+      const agent = written[path.join(dir, 'templates', 'agent-events.yaml')];
+      expect(agent).toMatch(/promptRefs: \[help-desk, lab-events\]/);
+      expect(agent).not.toContain('promptRefs: [lab,');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('appends to a file after its last line, whether or not it ends in a newline', async () => {

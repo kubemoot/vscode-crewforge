@@ -244,13 +244,13 @@ async function listClusterKind(client: KubeTransport, kinds: Map<string, Kubemoo
   }
 }
 
-const MEMBER_KINDS = ['Agent', 'Skill', 'PromptModule', 'MCPServer', 'CrewSchedulingPolicy'] as const;
+export const MEMBER_KINDS = ['Agent', 'Skill', 'PromptModule', 'MCPServer', 'CrewSchedulingPolicy'] as const;
 
 /** The kinds in the crew's namespace whose objects the crew may use beyond its members. */
-const NAMESPACE_KINDS = ['Model', 'ModelServer', 'EmbeddingModel', 'RAGSource', 'MCPGateway', 'MCPQualityPolicy', 'MCPCatalog', 'MCPServerReport', 'NotificationSink', 'CrewFitness', 'CrewFitnessSuite', 'RerankModel', 'Recruitment'] as const;
+export const NAMESPACE_KINDS = ['Model', 'ModelServer', 'EmbeddingModel', 'RAGSource', 'MCPGateway', 'MCPQualityPolicy', 'MCPCatalog', 'MCPServerReport', 'NotificationSink', 'CrewFitness', 'CrewFitnessSuite', 'RerankModel', 'Recruitment'] as const;
 
 /** Cluster-scoped kinds a crew uses: its archetypes, its Moot, the bus access grants, and the operator's defaults. */
-const CLUSTER_KINDS = ['MootArchetype', 'CrewArchetype', 'Moot', 'BusAccess', 'KubemootConfig'] as const;
+export const CLUSTER_KINDS = ['MootArchetype', 'CrewArchetype', 'Moot', 'BusAccess', 'KubemootConfig'] as const;
 
 /**
  * Reads every kind a crew may use. A failure to read a kind in the crew's namespace is a

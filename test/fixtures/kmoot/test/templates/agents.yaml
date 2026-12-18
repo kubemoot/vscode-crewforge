@@ -7,18 +7,18 @@ metadata:
     kubemoot.ai/role: coordinator
 spec:
   type: chat
-  description: "Coordinator for the test crew: picks the specialists for each question and writes the answer."
+  description: "Coordinator for the test crew: picks the agents for each question and writes the answer."
   discussRole: coordinator
   capabilities: [tool-calling, reasoning]
   discussChannels: [kubernetes, general]
-  promptRefs: [advisory-prompt, coordinator-decision-logic, synthesis-prompt]
+  promptRefs: [test-coordinator]
   temperature: "0.1"
   maxTokens: 4096
   deployment:
     replicas: 1
     port: 8080
     env:
-      # The coordinator calls no tools: the specialists gather, it writes the answer.
+      # The coordinator calls no tools: the agents gather, it writes the answer.
       - name: KUBEMOOT_GATEWAY_ENABLED
         value: "false"
 ---
@@ -34,11 +34,15 @@ spec:
   description: "Pods, Deployments, ReplicaSets, StatefulSets, and Jobs."
   triageSummary: "Lists and inspects Pods, Deployments, ReplicaSets, StatefulSets, and Jobs: phase, readiness, replicas, conditions, and logs."
   discussRole: tooler
+  # What the agent does with the discussion's workspace, where every tool result is
+  # stored as a file: a tooler writes what it fetched, the analyst reads it.
+  workspace:
+    access: write
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [pod, pods, deployment, deployments, replicaset, statefulset, job, jobs, replicas, workload, logs, running]
-  promptRefs: [discussion-protocol, response-style, test-workloads-system]
-  # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
+  promptRefs: [test, test-workloads]
+  # Only this agent's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [pods_list_in_namespace, pods_get, pods_log, resources_list, resources_get]
   temperature: "0.3"
   maxTokens: 4096
@@ -58,11 +62,15 @@ spec:
   description: "Warning events, container restarts, and recent failures."
   triageSummary: "Reads Warning events, container restart counts, and the reasons for recent failures (crashes, failed probes, failed pulls)."
   discussRole: tooler
+  # What the agent does with the discussion's workspace, where every tool result is
+  # stored as a file: a tooler writes what it fetched, the analyst reads it.
+  workspace:
+    access: write
   capabilities: [tool-calling, kubernetes]
   discussChannels: [kubernetes]
   discussKeywords: [event, events, warning, warnings, restart, restarts, crash, failing, failed, error, unhealthy, problem]
-  promptRefs: [discussion-protocol, response-style, test-events-system]
-  # Only this specialist's tools from the crew's Kubernetes MCP server (tools.yaml).
+  promptRefs: [test, test-events]
+  # Only this agent's tools from the crew's Kubernetes MCP server (tools.yaml).
   enabledTools: [events_list, pods_list_in_namespace, pods_get, pods_log]
   temperature: "0.3"
   maxTokens: 4096

@@ -7,7 +7,7 @@ import { badge, button, escape, formBar, heading, note, type ButtonSpec } from '
 import { redact } from '../redact';
 import { said } from '../views/said';
 import type { PageModel } from '../dashboard/pagePanel';
-import { NAMES_URL } from '../k8s/paths';
+import { NAMES_URL, nameProblem } from '../k8s/paths';
 import type { CrewSource } from '../source/discover';
 import type { Exec } from '../source/render';
 import type { SourceNode } from '../views/sourceTree';
@@ -52,8 +52,11 @@ export interface FormState {
   moot?: { name: string; namespace: string };
 }
 
-const ARCHETYPE_NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
-const ARCHETYPE_PROBLEM = "CrewArchetype: use lowercase letters, digits and '-', starting and ending with a letter or digit.";
+/** Why a CrewArchetype name is not a Kubernetes name, or undefined when it is. */
+const archetypeProblem = (name: string): string | undefined => {
+  const problem = nameProblem('CrewArchetype', name);
+  return problem && `CrewArchetype: ${problem}`;
+};
 
 /** The first thing wrong with a Create form, in plain words, or undefined when it can be created. */
 export function createProblem(state: Pick<FormState, 'display' | 'name' | 'folder'> & { archetype?: string }, isFolder: (dir: string) => boolean, exists: (target: string) => boolean): string | undefined {
@@ -63,7 +66,8 @@ export function createProblem(state: Pick<FormState, 'display' | 'name' | 'folde
   }
   const named = crewNameProblem(state.name);
   if (named) return `Kubernetes name: ${named}`;
-  if (state.archetype !== undefined && !ARCHETYPE_NAME.test(state.archetype.trim())) return ARCHETYPE_PROBLEM;
+  const archetype = state.archetype === undefined ? undefined : archetypeProblem(state.archetype);
+  if (archetype) return archetype;
   if (state.folder.trim() === '') return 'Choose a folder.';
   if (!isFolder(state.folder.trim())) return `The folder ${state.folder.trim()} does not exist.`;
   const target = path.join(state.folder.trim(), state.name.trim());
@@ -380,7 +384,7 @@ const ARCHETYPE_HINT = "How the crew's agents work together: its roles, phases a
 function archetypeField(state: FormState): string {
   const names = state.archetypes ?? [];
   if (names.length === 0) {
-    const problem = ARCHETYPE_NAME.test(state.archetype.trim()) ? undefined : ARCHETYPE_PROBLEM;
+    const problem = archetypeProblem(state.archetype);
     return textField('f-archetype', 'CrewArchetype', 'archetype', state.archetype, `${ARCHETYPE_HINT} The cluster's archetypes could not be listed.`, problem);
   }
   const all = names.includes(state.archetype) ? names : [state.archetype, ...names];
