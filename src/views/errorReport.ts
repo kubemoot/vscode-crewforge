@@ -64,6 +64,22 @@ export function errorRows(err: unknown, at?: SourceLocation): MessageNode[] {
   return [{ ...first, context: ERROR_ROW, report: failureOf(err) }, ...rest];
 }
 
+const LOCATION = '[address]';
+/** Where a message names a machine: a URL's host, an IPv4 address with or without a port, a dotted host name with a port. Each has no nested repetition, so none backtracks badly. */
+const ADDRESSES: RegExp[] = [/\b[a-z][a-z0-9+.-]{1,15}:\/\/[^\s/"'<>)\]]+/gi, /\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?\b/g, /\b[a-z0-9-]+(?:\.[a-z0-9-]+)+:\d{2,5}\b/gi, /\blocalhost:\d{2,5}\b/gi];
+const MIN_KNOWN = 3;
+
+/**
+ * The one place a report loses where the person connected: the context name, the server address and the kubeconfig path the
+ * connection reported, wherever they appear (a ConnectionError's message, a relay or gateway message, the raw detail), then any
+ * URL host, IP address or host:port pattern. A message a report carries goes through here, so no field can leak a location.
+ */
+export function scrubLocation(text: string, info: ConnectionInfo | undefined): string {
+  const known = [info?.server, info?.kubeconfig, info?.context].filter((v): v is string => typeof v === 'string' && v.length >= MIN_KNOWN).sort((a, b) => b.length - a.length);
+  const withoutKnown = known.reduce((out, value) => out.split(value).join(LOCATION), text);
+  return ADDRESSES.reduce((out, pattern) => out.replace(pattern, LOCATION), withoutKnown);
+}
+
 /** What a report adds beyond the failure: the CrewForge and VS Code versions, what is known of the cluster, and the time. */
 export interface ReportContext {
   crewforge: string;
@@ -104,7 +120,7 @@ export function buildErrorReport(failure: FailureReport, context: ReportContext)
     ...(context.vscode ? [`VS Code:    ${context.vscode}`] : []),
     ...versionLines(context.info),
   ];
-  return redact(lines.join('\n'));
+  return scrubLocation(redact(lines.join('\n')), context.info);
 }
 
 /**
@@ -142,7 +158,7 @@ export async function copyReport(failure: FailureReport): Promise<void> {
 
 /** Open an issue: the new-issue page of the CrewForge repository, with the report as its body, to read and edit before it is sent. */
 export async function openIssue(failure: FailureReport): Promise<void> {
-  await vscode.env.openExternal(vscode.Uri.parse(issueUrl(failure.message, reportFor(failure))));
+  await vscode.env.openExternal(vscode.Uri.parse(issueUrl(scrubLocation(failure.message, known?.()), reportFor(failure))));
 }
 
 export const COPY_REPORT = 'Copy report';

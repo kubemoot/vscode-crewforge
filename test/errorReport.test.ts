@@ -2,7 +2,7 @@ import manifest from '../package.json';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectionInfo } from '../src/connectionInfo';
 import { ConnectionError, CredentialsError, KubeError, ResponseTooLargeError } from '../src/k8s/request';
-import { buildErrorReport, copyReport, errorRows, failureOf, ISSUE_URL, issueUrl, likelyReason, openIssue, reportFor, unreachableFailure, useReportSource } from '../src/views/errorReport';
+import { scrubLocation, buildErrorReport, copyReport, errorRows, failureOf, ISSUE_URL, issueUrl, likelyReason, openIssue, reportFor, unreachableFailure, useReportSource } from '../src/views/errorReport';
 import { showError, useErrorOutput } from '../src/views/notify';
 import { recorded, resetFake } from './vscodeFake';
 
@@ -64,6 +64,40 @@ describe('the report', () => {
     expect(report).toContain('VS Code:    1.100.0');
     expect(report).toContain('Kubemoot:   0.99.1');
     expect(unreachableFailure('No response from context c. Is the cluster running?').reason).toMatch(/could not reach the cluster/);
+  });
+});
+
+describe('where the person connected never reaches a report', () => {
+  const where: ConnectionInfo = { ...info, context: 'prod-eu-west', server: 'https://k8s.corp.example.com:6443', kubeconfig: '/home/u/.kube/work-config' };
+  const messages = [
+    new ConnectionError('No response from context prod-eu-west. Is the cluster running?'),
+    new ConnectionError('request to https://k8s.corp.example.com:6443/apis failed: connect ECONNREFUSED 10.20.30.40:6443'),
+    new Error('relay: dial tcp 10.20.30.40:6443: i/o timeout (context prod-eu-west)'),
+    new Error('gateway: GET https://gw.internal.example.net:8443/mcp returned 502 for k8s.corp.example.com:6443'),
+    new KubeError('The server at 192.168.1.5 refused', 500, 'read /home/u/.kube/work-config failed; localhost:8001 down'),
+  ];
+  const leaks = ['prod-eu-west', 'k8s.corp.example.com', '10.20.30.40', 'gw.internal.example.net', '192.168.1.5', '/home/u/.kube/work-config', 'localhost:8001', ':6443', ':8443'];
+
+  it.each(messages.map((m) => [m.message.slice(0, 40), m] as const))('scrubs %s from every field of the report', (_name, err) => {
+    const report = buildErrorReport(failureOf(err), { crewforge: '0.99.0', info: where, now });
+    for (const leaked of leaks) expect(report, leaked).not.toContain(leaked);
+    expect(report).toContain('[address]');
+  });
+
+  it('scrubs the title and body of the issue, and keeps the rest of the message', async () => {
+    resetFake();
+    useReportSource(() => where, '0.99.0');
+    await openIssue(failureOf(new ConnectionError('No response from context prod-eu-west. Is the cluster running?')));
+    const url = decodeURIComponent(recorded.opened[0]);
+    expect(url).not.toContain('prod-eu-west');
+    expect(url).toContain('CrewForge error: No response from context [address]. Is the cluster running?');
+  });
+
+  it('scrubs by pattern when no connection is known, and leaves versions, times and plain words alone', () => {
+    expect(scrubLocation('connect ECONNREFUSED 10.0.0.1:6443 and https://u.example.org/x and a.b.example:8080', undefined)).toBe('connect ECONNREFUSED [address] and [address]/x and [address]');
+    expect(scrubLocation('Kubemoot 0.99.1 (chart 0.99.1) at 2026-12-18T10:00:00.000Z, Kubernetes v1.33.0', undefined)).toBe('Kubemoot 0.99.1 (chart 0.99.1) at 2026-12-18T10:00:00.000Z, Kubernetes v1.33.0');
+    expect(scrubLocation('a context ab and the word prod', { crewforge: 'x', context: 'ab' })).toBe('a context ab and the word prod');
+    expect(scrubLocation('x', undefined)).toBe('x');
   });
 });
 
