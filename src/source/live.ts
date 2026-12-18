@@ -64,6 +64,12 @@ export async function listKind(client: KubeTransport, kind: KubemootKind, namesp
   return (body.items ?? []).map((m) => ({ ...m, apiVersion: m.apiVersion ?? `${KUBEMOOT_GROUP}/v1alpha1`, kind: kind.kind }));
 }
 
+/** Every object of one cluster-scoped Kubemoot kind, with its kind and apiVersion filled in. */
+export async function listCluster(client: KubeTransport, kind: KubemootKind): Promise<Manifest[]> {
+  const body = JSON.parse(await client.request('GET', clusterPath(kind))) as { items?: Manifest[] };
+  return (body.items ?? []).map((m) => ({ ...m, apiVersion: m.apiVersion ?? `${KUBEMOOT_GROUP}/v1alpha1`, kind: kind.kind }));
+}
+
 /**
  * Every live object of a crew without a source to say which: its Crew, and the objects of
  * any namespaced Kubemoot kind made for it. A kind that cannot be read is left out, since

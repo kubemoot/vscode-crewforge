@@ -2,7 +2,7 @@ import { CORE_SCHEMA, load } from 'js-yaml';
 import { byCodeUnits } from '../text';
 
 /** The layers of a prompt, lowest first: a higher layer replaces a lower one's file of the same name. */
-export const LAYERS = ['base', 'moot', 'crew', 'agent'] as const;
+export const LAYERS = ['base', 'moot-archetype', 'moot', 'crew-archetype', 'crew', 'agent'] as const;
 export type Layer = (typeof LAYERS)[number];
 
 /** What a prompt file is for: `system` files join into the system prompt, the others are looked up by name. */
@@ -15,6 +15,8 @@ export const DEFAULT_ORDER = 100;
 
 export const LAYER_LABEL = 'kubemoot.ai/layer';
 export const AGENT_LABEL = 'kubemoot.ai/agent';
+export const ARCHETYPE_LABEL = 'kubemoot.ai/archetype';
+export const ROLE_LABEL = 'kubemoot.ai/role';
 export const ANSWERS_LABEL = 'kubemoot.ai/answers';
 export const SCHEMA_SUFFIX = '.schema.json';
 /** The key of a module with no spec.file: a system file that only joins the system prompt, and never replaces a named file. */
@@ -49,6 +51,10 @@ export interface PromptFile {
   layer: Layer;
   /** The agent an agent-layer file belongs to, from its label. */
   agent?: string;
+  /** The archetype an archetype-layer file belongs to, from its label. */
+  archetype?: string;
+  /** The discussion role a crew-archetype file is written for, from its label; undefined for a file that names no role. */
+  role?: string;
   /** The agents that read it; undefined when every agent does. */
   scope?: string[];
   /** The module's name, which breaks ties in the system join. */
@@ -150,9 +156,12 @@ export function parseFile(content: string): { meta: Frontmatter; body: string } 
 
 export const layerRank = (layer: Layer): number => LAYERS.indexOf(layer);
 
+/** The rank files are replaced by, as the operator's rankOf: the layer, then a file written for a role above one that names no role. */
+export const rankOf = (f: Pick<PromptFile, 'layer' | 'role'>): number => layerRank(f.layer) * 2 + (f.role ? 1 : 0);
+
 /** A name for a file's source in messages: the chart path or the module. */
 export const sourceName = (f: PromptFile): string => (f.source.kind === 'file' ? f.source.path : `${f.source.namespace}/${f.source.name}`);
 
 /** Files in the order they are listed: layer, agent, file name, then source, so a result never depends on the order a list came in. */
 export const byLayerThenName = (a: PromptFile, b: PromptFile): number =>
-  layerRank(a.layer) - layerRank(b.layer) || byCodeUnits(a.agent ?? '', b.agent ?? '') || byCodeUnits(a.file, b.file) || byCodeUnits(sourceName(a), sourceName(b));
+  rankOf(a) - rankOf(b) || byCodeUnits(a.agent ?? '', b.agent ?? '') || byCodeUnits(a.file, b.file) || byCodeUnits(sourceName(a), sourceName(b));
