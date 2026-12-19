@@ -311,6 +311,9 @@ view	kubemoot	crewforge.crews
 view	kubemoot	crewforge.prompts
 view	kubemoot	crewforge.sources
 views-container	activitybar	kubemoot
-views-welcome	crewforge.crews
-views-welcome	crewforge.prompts
-views-welcome	crewforge.sources
+views-welcome	crewforge.crews	da146692c4b1
+views-welcome	crewforge.crews	e66f0d9f5656
+views-welcome	crewforge.crews	fbbbd8a64a93
+views-welcome	crewforge.prompts	5fe9bfdbdc46
+views-welcome	crewforge.sources	21228c4907ab
+views-welcome	crewforge.sources	88400c32ea13
