@@ -1,0 +1,26 @@
+# A pull request removes no test and no contributed command, view, setting, menu entry or other
+# package.json contribution (scripts/surface-inventory.txt) without a recorded decision: a feat!
+# commit, a BREAKING CHANGE line or a Removes: line. The check lives in kubemoot/release-actions.
+# This workflow has no path filter, so every pull request is guarded.
+name: No Silent Removal
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard against silent removal
+        uses: kubemoot/release-actions/no-silent-removal@ad1d641d857d96564f1938e33150ccea7c72a8a2 # release-actions main (kubemoot/release-actions#51)
+        with:
+          inventory: scripts/surface-inventory.txt
+          inventory-command: bash scripts/surface-inventory.sh

@@ -60,6 +60,12 @@ tests, typecheck, lint and the unit tests with coverage thresholds (run `npm ci`
 for you; enable it once per clone with `pre-commit install --hook-type pre-push` (install
 [pre-commit](https://pre-commit.com) with `pipx install pre-commit`). CI stays the authority.
 
+The `no-silent-removal` check fails a pull request that removes a test, or a contribution listed in
+`scripts/surface-inventory.txt` (a command, view, setting, menu entry and so on), without a recorded decision;
+regenerate the inventory with `bash scripts/surface-inventory.sh > scripts/surface-inventory.txt` in the same pull
+request. To remove one on purpose, say so in a commit: a `feat!:` subject, a `BREAKING CHANGE:` line, or a
+`Removes:` line naming it.
+
 ## Release notes
 
 Release notes list only user-facing commits (breaking, `feat`, `fix`, `perf`). Add the trailer `Release-Notes: keep` to a commit of another kind that users should read about; see the release-actions README.

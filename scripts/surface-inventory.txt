@@ -1,0 +1,316 @@
+auth-provider	crewforge-oidc
+command	crewforge.addAgent
+command	crewforge.addCrew
+command	crewforge.addCrewSchedulingPolicy
+command	crewforge.addEmbeddingModel
+command	crewforge.addExistingCrew
+command	crewforge.addMCPServer
+command	crewforge.addMemoryFact
+command	crewforge.addModel
+command	crewforge.addNotificationSink
+command	crewforge.addPromptModule
+command	crewforge.addRAGSource
+command	crewforge.addScenario
+command	crewforge.addSkill
+command	crewforge.applyResource
+command	crewforge.askAboutSelection
+command	crewforge.askCrew
+command	crewforge.clearMemory
+command	crewforge.collapseCrews
+command	crewforge.collapseSources
+command	crewforge.continueConversation
+command	crewforge.copyErrorReport
+command	crewforge.copyName.Agent
+command	crewforge.copyName.Crew
+command	crewforge.copyName.CrewSchedulingPolicy
+command	crewforge.copyName.EmbeddingModel
+command	crewforge.copyName.MCPServer
+command	crewforge.copyName.Model
+command	crewforge.copyName.Moot
+command	crewforge.copyName.NotificationSink
+command	crewforge.copyName.Object
+command	crewforge.copyName.PromptModule
+command	crewforge.copyName.RAGSource
+command	crewforge.copyName.Run
+command	crewforge.copyName.Scenario
+command	crewforge.copyName.Skill
+command	crewforge.copyName.Source
+command	crewforge.copyName.Tool
+command	crewforge.createCrew
+command	crewforge.createCrewHere
+command	crewforge.crewActions
+command	crewforge.deleteMoot
+command	crewforge.deleteScenario
+command	crewforge.deleteSource
+command	crewforge.deployRevision
+command	crewforge.deploySourceHere
+command	crewforge.deployToNamespace
+command	crewforge.editMoot
+command	crewforge.editSchedulingNeeds
+command	crewforge.editSource
+command	crewforge.exportConversation
+command	crewforge.exportMemory
+command	crewforge.followRollout
+command	crewforge.groupByNamespace
+command	crewforge.importMemory
+command	crewforge.lintCrew
+command	crewforge.listFlat
+command	crewforge.newCrewHere
+command	crewforge.newMoot
+command	crewforge.openConversationsFolder
+command	crewforge.openCrewDashboard
+command	crewforge.openCrewMemory
+command	crewforge.openCrewsOverview
+command	crewforge.openErrorIssue
+command	crewforge.openFitnessDashboard
+command	crewforge.openMootPage
+command	crewforge.openObjectPage
+command	crewforge.openPodLogs
+command	crewforge.openText
+command	crewforge.pauseRun
+command	crewforge.prompts.chooseView
+command	crewforge.prompts.filter
+command	crewforge.prompts.open
+command	crewforge.prompts.refresh
+command	crewforge.prompts.showEffective
+command	crewforge.redeploy
+command	crewforge.refreshCrews
+command	crewforge.refreshObject
+command	crewforge.refreshSources
+command	crewforge.removeDeployment
+command	crewforge.removeFromList
+command	crewforge.removeFromSource
+command	crewforge.renameCrew
+command	crewforge.renameMoot
+command	crewforge.renameScenario
+command	crewforge.resumeRun
+command	crewforge.runDeployedFitness
+command	crewforge.runFitness
+command	crewforge.runScenario
+command	crewforge.runScenarioBatch
+command	crewforge.runSelectedScenarios
+command	crewforge.selectContext
+command	crewforge.selectKubeconfig
+command	crewforge.showConnectionInfo
+command	crewforge.showCrewBundleYaml
+command	crewforge.showDeployedScenario
+command	crewforge.showDrift
+command	crewforge.showLiveYaml
+command	crewforge.showLiveYamlRaw
+command	crewforge.showRun
+command	crewforge.showSourceYaml
+command	crewforge.showToolDetails
+command	crewforge.signIn
+command	crewforge.signOut
+command	crewforge.stopRun
+command	crewforge.updateDeployment
+command	crewforge.viewInCrewForge
+grammar	kubemoot.adl.injection
+grammar	source.adl
+language	adl
+menu	commandPalette	crewforge.addAgent
+menu	commandPalette	crewforge.addCrewSchedulingPolicy
+menu	commandPalette	crewforge.addEmbeddingModel
+menu	commandPalette	crewforge.addExistingCrew
+menu	commandPalette	crewforge.addMCPServer
+menu	commandPalette	crewforge.addMemoryFact
+menu	commandPalette	crewforge.addModel
+menu	commandPalette	crewforge.addNotificationSink
+menu	commandPalette	crewforge.addPromptModule
+menu	commandPalette	crewforge.addRAGSource
+menu	commandPalette	crewforge.addScenario
+menu	commandPalette	crewforge.addSkill
+menu	commandPalette	crewforge.applyResource
+menu	commandPalette	crewforge.askAboutSelection
+menu	commandPalette	crewforge.clearMemory
+menu	commandPalette	crewforge.collapseCrews
+menu	commandPalette	crewforge.collapseSources
+menu	commandPalette	crewforge.copyErrorReport
+menu	commandPalette	crewforge.copyName.Agent
+menu	commandPalette	crewforge.copyName.Crew
+menu	commandPalette	crewforge.copyName.CrewSchedulingPolicy
+menu	commandPalette	crewforge.copyName.EmbeddingModel
+menu	commandPalette	crewforge.copyName.MCPServer
+menu	commandPalette	crewforge.copyName.Model
+menu	commandPalette	crewforge.copyName.Moot
+menu	commandPalette	crewforge.copyName.NotificationSink
+menu	commandPalette	crewforge.copyName.Object
+menu	commandPalette	crewforge.copyName.PromptModule
+menu	commandPalette	crewforge.copyName.RAGSource
+menu	commandPalette	crewforge.copyName.Run
+menu	commandPalette	crewforge.copyName.Scenario
+menu	commandPalette	crewforge.copyName.Skill
+menu	commandPalette	crewforge.copyName.Source
+menu	commandPalette	crewforge.copyName.Tool
+menu	commandPalette	crewforge.createCrew
+menu	commandPalette	crewforge.createCrewHere
+menu	commandPalette	crewforge.crewActions
+menu	commandPalette	crewforge.crews.focus
+menu	commandPalette	crewforge.deleteMoot
+menu	commandPalette	crewforge.deleteScenario
+menu	commandPalette	crewforge.deleteSource
+menu	commandPalette	crewforge.deployRevision
+menu	commandPalette	crewforge.deploySourceHere
+menu	commandPalette	crewforge.deployToNamespace
+menu	commandPalette	crewforge.editMoot
+menu	commandPalette	crewforge.editSchedulingNeeds
+menu	commandPalette	crewforge.editSource
+menu	commandPalette	crewforge.exportConversation
+menu	commandPalette	crewforge.exportMemory
+menu	commandPalette	crewforge.followRollout
+menu	commandPalette	crewforge.groupByNamespace
+menu	commandPalette	crewforge.importMemory
+menu	commandPalette	crewforge.lintCrew
+menu	commandPalette	crewforge.listFlat
+menu	commandPalette	crewforge.newCrewHere
+menu	commandPalette	crewforge.openCrewDashboard
+menu	commandPalette	crewforge.openCrewMemory
+menu	commandPalette	crewforge.openErrorIssue
+menu	commandPalette	crewforge.openFitnessDashboard
+menu	commandPalette	crewforge.openMootPage
+menu	commandPalette	crewforge.openObjectPage
+menu	commandPalette	crewforge.openPodLogs
+menu	commandPalette	crewforge.openText
+menu	commandPalette	crewforge.pauseRun
+menu	commandPalette	crewforge.prompts.open
+menu	commandPalette	crewforge.prompts.showEffective
+menu	commandPalette	crewforge.redeploy
+menu	commandPalette	crewforge.refreshObject
+menu	commandPalette	crewforge.removeDeployment
+menu	commandPalette	crewforge.removeFromList
+menu	commandPalette	crewforge.removeFromSource
+menu	commandPalette	crewforge.renameCrew
+menu	commandPalette	crewforge.renameMoot
+menu	commandPalette	crewforge.renameScenario
+menu	commandPalette	crewforge.resumeRun
+menu	commandPalette	crewforge.runDeployedFitness
+menu	commandPalette	crewforge.runFitness
+menu	commandPalette	crewforge.runScenario
+menu	commandPalette	crewforge.runScenarioBatch
+menu	commandPalette	crewforge.runSelectedScenarios
+menu	commandPalette	crewforge.showCrewBundleYaml
+menu	commandPalette	crewforge.showDeployedScenario
+menu	commandPalette	crewforge.showDrift
+menu	commandPalette	crewforge.showLiveYaml
+menu	commandPalette	crewforge.showLiveYamlRaw
+menu	commandPalette	crewforge.showRun
+menu	commandPalette	crewforge.showSourceYaml
+menu	commandPalette	crewforge.showToolDetails
+menu	commandPalette	crewforge.sources.focus
+menu	commandPalette	crewforge.stopRun
+menu	commandPalette	crewforge.updateDeployment
+menu	commandPalette	crewforge.viewInCrewForge
+menu	commandPalette	workbench.view.extension.kubemoot
+menu	editor/context	crewforge.askAboutSelection
+menu	editor/title	crewforge.showLiveYaml
+menu	editor/title	crewforge.showLiveYamlRaw
+menu	editor/title	crewforge.showSourceYaml
+menu	explorer/context	crewforge.newCrewHere
+menu	explorer/context	crewforge.viewInCrewForge
+menu	view/item/context	crewforge.addAgent
+menu	view/item/context	crewforge.addCrewSchedulingPolicy
+menu	view/item/context	crewforge.addEmbeddingModel
+menu	view/item/context	crewforge.addMCPServer
+menu	view/item/context	crewforge.addMemoryFact
+menu	view/item/context	crewforge.addModel
+menu	view/item/context	crewforge.addNotificationSink
+menu	view/item/context	crewforge.addPromptModule
+menu	view/item/context	crewforge.addRAGSource
+menu	view/item/context	crewforge.addScenario
+menu	view/item/context	crewforge.addSkill
+menu	view/item/context	crewforge.applyResource
+menu	view/item/context	crewforge.askCrew
+menu	view/item/context	crewforge.clearMemory
+menu	view/item/context	crewforge.copyErrorReport
+menu	view/item/context	crewforge.copyName.Agent
+menu	view/item/context	crewforge.copyName.Crew
+menu	view/item/context	crewforge.copyName.CrewSchedulingPolicy
+menu	view/item/context	crewforge.copyName.EmbeddingModel
+menu	view/item/context	crewforge.copyName.MCPServer
+menu	view/item/context	crewforge.copyName.Model
+menu	view/item/context	crewforge.copyName.Moot
+menu	view/item/context	crewforge.copyName.NotificationSink
+menu	view/item/context	crewforge.copyName.Object
+menu	view/item/context	crewforge.copyName.PromptModule
+menu	view/item/context	crewforge.copyName.RAGSource
+menu	view/item/context	crewforge.copyName.Run
+menu	view/item/context	crewforge.copyName.Scenario
+menu	view/item/context	crewforge.copyName.Skill
+menu	view/item/context	crewforge.copyName.Source
+menu	view/item/context	crewforge.copyName.Tool
+menu	view/item/context	crewforge.createCrewHere
+menu	view/item/context	crewforge.deleteMoot
+menu	view/item/context	crewforge.deleteScenario
+menu	view/item/context	crewforge.deleteSource
+menu	view/item/context	crewforge.deployRevision
+menu	view/item/context	crewforge.deploySourceHere
+menu	view/item/context	crewforge.deployToNamespace
+menu	view/item/context	crewforge.editMoot
+menu	view/item/context	crewforge.editSchedulingNeeds
+menu	view/item/context	crewforge.editSource
+menu	view/item/context	crewforge.exportMemory
+menu	view/item/context	crewforge.followRollout
+menu	view/item/context	crewforge.importMemory
+menu	view/item/context	crewforge.lintCrew
+menu	view/item/context	crewforge.openCrewMemory
+menu	view/item/context	crewforge.openErrorIssue
+menu	view/item/context	crewforge.openFitnessDashboard
+menu	view/item/context	crewforge.openObjectPage
+menu	view/item/context	crewforge.pauseRun
+menu	view/item/context	crewforge.prompts.showEffective
+menu	view/item/context	crewforge.redeploy
+menu	view/item/context	crewforge.refreshObject
+menu	view/item/context	crewforge.removeDeployment
+menu	view/item/context	crewforge.removeFromList
+menu	view/item/context	crewforge.removeFromSource
+menu	view/item/context	crewforge.renameCrew
+menu	view/item/context	crewforge.renameMoot
+menu	view/item/context	crewforge.renameScenario
+menu	view/item/context	crewforge.resumeRun
+menu	view/item/context	crewforge.runDeployedFitness
+menu	view/item/context	crewforge.runFitness
+menu	view/item/context	crewforge.runScenario
+menu	view/item/context	crewforge.runScenarioBatch
+menu	view/item/context	crewforge.runSelectedScenarios
+menu	view/item/context	crewforge.showDeployedScenario
+menu	view/item/context	crewforge.showDrift
+menu	view/item/context	crewforge.showLiveYaml
+menu	view/item/context	crewforge.showRun
+menu	view/item/context	crewforge.showSourceYaml
+menu	view/item/context	crewforge.signIn
+menu	view/item/context	crewforge.signOut
+menu	view/item/context	crewforge.stopRun
+menu	view/item/context	crewforge.updateDeployment
+menu	view/title	crewforge.addCrew
+menu	view/title	crewforge.collapseCrews
+menu	view/title	crewforge.collapseSources
+menu	view/title	crewforge.continueConversation
+menu	view/title	crewforge.groupByNamespace
+menu	view/title	crewforge.listFlat
+menu	view/title	crewforge.newMoot
+menu	view/title	crewforge.openConversationsFolder
+menu	view/title	crewforge.openCrewsOverview
+menu	view/title	crewforge.prompts.chooseView
+menu	view/title	crewforge.prompts.filter
+menu	view/title	crewforge.prompts.refresh
+menu	view/title	crewforge.refreshCrews
+menu	view/title	crewforge.refreshSources
+menu	view/title	crewforge.selectContext
+menu	view/title	crewforge.selectKubeconfig
+setting	crewforge.context
+setting	crewforge.dashboardUrl
+setting	crewforge.kubeconfig
+setting	crewforge.namespaces
+setting	crewforge.oidcClientId
+setting	crewforge.operatorNamespace
+setting	crewforge.streamTimeoutSeconds
+setting	crewforge.tokenAudiences
+setting	crewforge.tokenServiceAccount
+setting	crewforge.yamlFormat
+view	kubemoot	crewforge.crews
+view	kubemoot	crewforge.prompts
+view	kubemoot	crewforge.sources
+views-container	activitybar	kubemoot
+views-welcome	crewforge.crews
+views-welcome	crewforge.prompts
+views-welcome	crewforge.sources
