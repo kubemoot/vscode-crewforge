@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,10 +10,14 @@ const scratch = mkdtempSync(join(tmpdir(), 'surface-'));
 
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-function inventoryOf(contributes: object): string[] {
+function run(manifest: object) {
   const file = join(scratch, 'package.json');
-  writeFileSync(file, JSON.stringify({ contributes }));
-  return execFileSync('bash', [script, file], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  writeFileSync(file, JSON.stringify(manifest));
+  return spawnSync('bash', [script, file], { encoding: 'utf8' });
+}
+
+function inventoryOf(contributes: object): string[] {
+  return run({ contributes }).stdout.split('\n').filter(Boolean);
 }
 
 describe('the surface inventory of package.json', () => {
@@ -27,27 +31,65 @@ describe('the surface inventory of package.json', () => {
       authentication: [{ id: 'x-oidc' }],
       languages: [{ id: 'adl' }],
       grammars: [{ scopeName: 'source.adl' }, { scopeName: 'inject.adl' }],
-      viewsWelcome: [{ view: 'x.view' }, { view: 'x.view' }],
+      viewsWelcome: [{ view: 'x.view', contents: 'one' }, { view: 'x.view', contents: 'two' }],
+      submenus: [{ id: 'x.sub' }],
+      keybindings: [{ command: 'x.a', key: 'ctrl+k' }, { command: 'x.b', key: 'ctrl+j', when: 'editorFocus' }],
+      icons: { 'x-icon': {} },
     });
-    expect(lines).toEqual([
+    const welcome = lines.filter((line) => line.startsWith('views-welcome\t'));
+    expect(welcome).toHaveLength(2);
+    expect(new Set(welcome).size).toBe(2);
+    expect(lines.filter((line) => !line.startsWith('views-welcome\t'))).toEqual([
       'auth-provider\tx-oidc',
       'command\tx.a',
       'command\tx.b',
+      'contributes\ticons',
       'grammar\tinject.adl',
       'grammar\tsource.adl',
+      'keybinding\tx.a\tctrl+k\t',
+      'keybinding\tx.b\tctrl+j\teditorFocus',
       'language\tadl',
       'menu\tview/title\tx.a',
       'menu\tview/title\tx.sub',
       'setting\tx.other',
       'setting\tx.setting',
+      'submenu\tx.sub',
       'view\tbox\tx.view',
       'views-container\tactivitybar\tbox',
-      'views-welcome\tx.view',
     ]);
   });
 
   it('reads a configuration written as a list of sections', () => {
     expect(inventoryOf({ configuration: [{ properties: { 'x.one': {} } }, { properties: { 'x.two': {} } }] })).toEqual(['setting\tx.one', 'setting\tx.two']);
+  });
+
+  it('shows the removal of one of several welcome entries of a view', () => {
+    const both = inventoryOf({ viewsWelcome: [{ view: 'x.view', contents: 'one' }, { view: 'x.view', contents: 'two' }] });
+    const one = inventoryOf({ viewsWelcome: [{ view: 'x.view', contents: 'one' }] });
+    expect(one).toHaveLength(1);
+    expect(both).toContain(one[0]);
+    expect(both).toHaveLength(2);
+  });
+
+  it('fails clearly on a menu entry with neither command nor submenu', () => {
+    const result = run({ contributes: { menus: { 'view/title': [{ when: 'x' }] } } });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('names neither a command nor a submenu');
+    expect(result.stdout).not.toContain('null');
+  });
+
+  it('fails clearly on a missing package.json', () => {
+    const result = spawnSync('bash', [script, join(scratch, 'absent.json')], { encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('does not exist');
+  });
+
+  it('fails clearly on an invalid package.json', () => {
+    const file = join(scratch, 'broken.json');
+    writeFileSync(file, '{ not json');
+    const result = spawnSync('bash', [script, file], { encoding: 'utf8' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('not a JSON object');
   });
 
   it('is empty for a manifest that contributes nothing', () => {
