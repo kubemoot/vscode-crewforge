@@ -334,6 +334,9 @@ describe('the chat page', () => {
   });
 
   it('lists saved conversations and opens one; the header buttons reach the host', () => {
+    // One fixed time for both the saved start and the page's reading of it: the start is exactly an hour old.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime('2026-09-27T12:00:00Z');
     const c = newConversation('ctx', 'team-a', 'lab-ops');
     post(c, {}, [{ id: 'old-1', title: 'Earlier question', startedAt: new Date(Date.now() - 3_600_000).toISOString(), crewName: 'lab-ops', namespace: 'team-a', context: 'ctx' }]);
     const item = $('history').querySelector('[data-id="old-1"]') as HTMLElement;
