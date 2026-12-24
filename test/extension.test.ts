@@ -425,18 +425,21 @@ describe('the inner loop in the extension', () => {
     const source = (await loadBundle()) as { kind: string; entry: { source: { root: string }; crewName?: string } };
     await run('crewforge.addAgent', { kind: 'message', text: 'x' });
     expect(recorded.panels).toHaveLength(0);
-    await run('crewforge.addAgent', source);
-    expect(recorded.panels).toHaveLength(1);
-    const key = `add-agent:${source.entry.source.root}`;
-    const field = (name: string, value: string) => exported.press(key, 'field', JSON.stringify({ field: name, value }));
-    await field('name', 'events');
-    await field('what', 'Reads events');
-    await exported.press(key, 'create');
-    const file = path.join(source.entry.source.root, 'agent-events.yaml');
-    expect(fs.existsSync(file)).toBe(true);
-    fs.rmSync(file);
-    await run('crewforge.addAgent', source);
-    await exported.press(key, 'cancel');
+    // With no kmoot to run, CrewForge writes the agent file itself, whatever the host has installed.
+    await withoutPrograms(async () => {
+      await run('crewforge.addAgent', source);
+      expect(recorded.panels).toHaveLength(1);
+      const key = `add-agent:${source.entry.source.root}`;
+      const field = (name: string, value: string) => exported.press(key, 'field', JSON.stringify({ field: name, value }));
+      await field('name', 'events');
+      await field('what', 'Reads events');
+      await exported.press(key, 'create');
+      const file = path.join(source.entry.source.root, 'agent-events.yaml');
+      expect(fs.existsSync(file)).toBe(true);
+      fs.rmSync(file);
+      await run('crewforge.addAgent', source);
+      await exported.press(key, 'cancel');
+    });
   });
 
   it('opens the Add Crew form and the New Moot form as pages, browses with the folder picker, and closes them on Cancel', async () => {
